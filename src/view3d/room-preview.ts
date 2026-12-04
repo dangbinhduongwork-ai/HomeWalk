@@ -8,11 +8,15 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  Raycaster,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HouseFile } from '../schema/house-file';
+import { selectionLevel } from '../schema/house-selection';
+import type { HouseSelection } from '../schema/house-selection';
 import { HouseScene } from './house-scene';
 import { mountWalkthrough } from './walk/walkthrough';
 
@@ -22,6 +26,8 @@ export function mountRoomPreview(
   container: HTMLElement,
   house: HouseFile,
   goToEditor: () => void,
+  onSelect: (selection?: HouseSelection) => void,
+  goToBlueprint: () => void,
 ) {
   const viewport = document.createElement('div');
   viewport.className = 'preview walk-viewport';
@@ -83,6 +89,10 @@ export function mountRoomPreview(
   reset.type = 'button';
   reset.textContent = 'Đặt lại góc nhìn';
   orbitActions.append(levelLabel, reset);
+  const blueprint = document.createElement('button');
+  blueprint.type = 'button';
+  blueprint.textContent = 'Xem bản vẽ';
+  blueprint.hidden = true;
   const empty = document.createElement('p');
   empty.textContent = 'Chưa có mặt bằng để hiển thị mô hình 3D.';
   viewport.append(canvas, empty);
@@ -94,8 +104,16 @@ export function mountRoomPreview(
   let needsFit = true;
   let frame = 0;
   let levelSignature = '';
+  let currentHouse = house;
   const walk = mountWalkthrough(viewport, canvas, walkCamera, requestRender);
-  toolbar.append(editor, mode, walk.toolbar, orbitActions, night);
+  toolbar.append(editor, mode, walk.toolbar, orbitActions, night, blueprint);
+
+  function showLevels() {
+    model.showThrough(
+      walking ? '' : levels.value,
+      !walking && Boolean(levels.value),
+    );
+  }
 
   function render(time: number): void {
     frame = 0;
@@ -212,6 +230,7 @@ export function mountRoomPreview(
   }
 
   function update(next: HouseFile, refit = false): void {
+    currentHouse = next;
     walk.update(next, refit);
     const signature = JSON.stringify(
       next.levels.map(({ id, name, elevation }) => [id, name, elevation]),
@@ -234,7 +253,7 @@ export function mountRoomPreview(
     }
     const changed = model.update(next);
     if (changed || levelsChanged || refit) {
-      model.showThrough(walking ? '' : levels.value);
+      showLevels();
       updateStage();
       if (needsFit) fit();
       requestRender();
@@ -252,7 +271,7 @@ export function mountRoomPreview(
       walking ? 'Góc nhìn thứ nhất' : 'Mô hình 3D của ngôi nhà',
     );
     walk.setActive(active, walking);
-    model.showThrough(walking ? '' : levels.value);
+    showLevels();
     updateStage();
     resize();
   }
@@ -261,7 +280,7 @@ export function mountRoomPreview(
   observer.observe(viewport);
   orbit.addEventListener('change', requestRender);
   levels.addEventListener('change', () => {
-    model.showThrough(levels.value);
+    showLevels();
     updateStage();
     fit();
   });
@@ -269,14 +288,67 @@ export function mountRoomPreview(
     setNight(night.getAttribute('aria-pressed') !== 'true'),
   );
   editor.addEventListener('click', goToEditor);
+  blueprint.addEventListener('click', goToBlueprint);
   mode.addEventListener('click', () => setMode(!walking));
   reset.addEventListener('click', fit);
+  const ray = new Raycaster();
+  let pressed: { id: number; x: number; y: number } | undefined;
+  canvas.addEventListener('pointerdown', (event) => {
+    if (
+      event.button !== 0 ||
+      !event.isPrimary ||
+      (walking && document.pointerLockElement !== canvas)
+    )
+      return;
+    pressed = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  canvas.addEventListener('pointermove', (event) => {
+    if (
+      pressed?.id === event.pointerId &&
+      Math.hypot(pressed.x - event.clientX, pressed.y - event.clientY) > 5
+    )
+      pressed = undefined;
+  });
+  canvas.addEventListener('pointercancel', () => {
+    pressed = undefined;
+  });
+  canvas.addEventListener('pointerup', (event) => {
+    if (pressed?.id !== event.pointerId) return;
+    const wasClick =
+      Math.hypot(pressed.x - event.clientX, pressed.y - event.clientY) <= 5;
+    pressed = undefined;
+    if (!wasClick) return;
+    const viewport = canvas.getBoundingClientRect();
+    const coordinates = walking
+      ? new Vector2()
+      : new Vector2(
+          ((event.clientX - viewport.left) / viewport.width) * 2 - 1,
+          1 - ((event.clientY - viewport.top) / viewport.height) * 2,
+        );
+    const activeCamera = walking ? walkCamera : camera;
+    activeCamera.updateMatrixWorld();
+    ray.setFromCamera(coordinates, activeCamera);
+    onSelect(model.pick(ray));
+  });
   setNight(false);
   update(house);
   setMode(true);
 
   return {
     update,
+    setSelection(selection?: HouseSelection, reveal = false) {
+      blueprint.hidden = !selection;
+      if (model.setSelection(currentHouse, selection)) requestRender();
+      const level = reveal
+        ? selectionLevel(currentHouse, selection)
+        : undefined;
+      if (level) {
+        const shouldFit = walking || levels.value !== level;
+        levels.value = level;
+        if (shouldFit) needsFit = true;
+        setMode(false);
+      }
+    },
     setActive(visible: boolean) {
       active = visible;
       walk.setActive(active, walking);

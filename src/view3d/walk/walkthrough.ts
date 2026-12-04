@@ -1,5 +1,6 @@
 import type { PerspectiveCamera } from 'three';
-import { createBlueprintPreview } from '../../blueprint/blueprint-preview';
+import { defaultCut, drawFloorPlan } from '../../blueprint/plan';
+import { ink, svg } from '../../blueprint/svg';
 import type { HouseFile, Point2D } from '../../schema/house-file';
 import { EYE_HEIGHT } from './collision';
 import { bindWalkInput } from './input';
@@ -87,11 +88,22 @@ export function mountWalkthrough(
     if (blueprint.hidden || !position || blueprintLevel === position.levelId)
       return;
     blueprintLevel = position.levelId;
-    blueprintTitle.textContent =
-      world.levels.get(blueprintLevel)?.name ?? 'Bản vẽ';
-    blueprintContent.replaceChildren(
-      createBlueprintPreview(world.house, blueprintLevel),
-    );
+    const level = world.levels.get(blueprintLevel);
+    blueprintTitle.textContent = level?.name ?? 'Bản vẽ';
+    const plan =
+      level && drawFloorPlan(world.house, level, 10, defaultCut(world.house));
+    if (plan) {
+      const { left, top, right, bottom } = plan.bounds;
+      blueprintContent.innerHTML = svg(
+        'svg',
+        {
+          viewBox: `${left} ${top} ${right - left} ${bottom - top}`,
+          'aria-label': `Mặt bằng ${level.name}`,
+          fill: ink,
+        },
+        plan.content,
+      );
+    } else blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
   }
 
   function setBlueprint(open: boolean) {

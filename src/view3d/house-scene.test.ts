@@ -5,6 +5,33 @@ import { HouseStore } from '../editor2d/house-store';
 import { parseHouseFile } from '../schema/house-file';
 import { HouseScene } from './house-scene';
 
+it('picks the visible room or wall and restores the wall finish when selection changes', () => {
+  const house = parseHouseFile(sample);
+  const model = new HouseScene(house);
+  const wallRay = new Raycaster(new Vector3(0.5, 1, -1), new Vector3(0, 0, 1));
+  const wall = model.pick(wallRay);
+  expect(wall).toEqual({ kind: 'walls', id: 't1-mat-tien' });
+  const facade = model.scene.getObjectByName('wall:t1-mat-tien')?.children[0];
+  expect(facade).toBeInstanceOf(Mesh);
+  if (!(facade instanceof Mesh)) return;
+  const original = facade.material;
+  const frame =
+    model.scene.getObjectByName('opening:cua-chinh')?.children[0]?.children[0];
+  expect(frame).toBeInstanceOf(Mesh);
+  expect(model.setSelection(house, wall)).toBe(true);
+  expect(facade.material).not.toBe(original);
+  if (frame instanceof Mesh) expect(frame.material).toBe(facade.material);
+
+  model.showThrough('tang-1', true);
+  const room = model.pick(
+    new Raycaster(new Vector3(2.5, 8, 3), new Vector3(0, -1, 0)),
+  );
+  expect(room).toEqual({ kind: 'rooms', id: 'khach' });
+  expect(model.setSelection(house, room)).toBe(true);
+  expect(facade.material).toBe(original);
+  model.dispose();
+});
+
 it('renders the sample facade openings and connects the stairs through the slab and ceiling', () => {
   const model = new HouseScene(parseHouseFile(sample));
   const hit = (name: string, at: Vector3, direction: Vector3) => {

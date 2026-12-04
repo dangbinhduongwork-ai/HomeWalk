@@ -1,0 +1,352 @@
+import { detectRooms } from '../editor2d/geometry';
+import {
+  GEOMETRY_TOLERANCE,
+  pointOnWall,
+  wallLength,
+} from '../schema/geometry';
+import type { HouseFile, Point2D, Wall } from '../schema/house-file';
+import type { HouseSelection } from '../schema/house-selection';
+import {
+  stairFootprint,
+  stairSteps,
+  subtractFootprint,
+  wallFootprint,
+} from '../view3d/geometry';
+import { openingCut, wallPanels } from '../view3d/wall-panels';
+import type { CutLine } from './plan';
+
+const epsilon = GEOMETRY_TOLERANCE;
+
+export type Projector = (point: Point2D) => Point2D;
+export type Finish = 'wall' | 'slab' | 'door' | 'window' | 'stair' | 'cut';
+
+type Surface = {
+  key: string;
+  finish: Finish;
+  selection?: HouseSelection;
+};
+
+type Face = {
+  a: Point2D;
+  b: Point2D;
+  low: number;
+  high: number;
+  surface: Surface;
+};
+
+export function projector(
+  origin: Point2D,
+  direction: Point2D,
+): Projector | undefined {
+  const [x, y] = direction;
+  const length = Math.hypot(x, y);
+  if (length <= epsilon) return undefined;
+  const [ux, uy] = [x / length, y / length];
+  return ([px, py]) => {
+    const dx = px - origin[0];
+    const dy = py - origin[1];
+    return [ux * dx + uy * dy, uy * dx - ux * dy];
+  };
+}
+
+export function sectionProjector([a, b]: CutLine) {
+  return projector(a, [b[0] - a[0], b[1] - a[1]]);
+}
+
+function stops(values: number[]) {
+  return values
+    .sort((a, b) => a - b)
+    .filter((value, i) => i === 0 || value - values[i - 1]! > epsilon);
+}
+
+function facesOf(
+  outline: Point2D[],
+  low: number,
+  high: number,
+  surface: Surface,
+  project: Projector,
+  section: boolean,
+): Face[] {
+  if (high - low <= epsilon) return [];
+  const faces: Face[] = [];
+  const crossings: number[] = [];
+  const boundary: [number, number][] = [];
+  const points = outline
+    .map(project)
+    .map(([x, depth]): Point2D => [x, Math.abs(depth) <= epsilon ? 0 : depth]);
+  const add = (a: Point2D, b: Point2D, finish = surface) => {
+    if (Math.abs(b[0] - a[0]) <= epsilon) return;
+    faces.push(
+      a[0] < b[0]
+        ? { a, b, low, high, surface: finish }
+        : { a: b, b: a, low, high, surface: finish },
+    );
+  };
+  let a = points.at(-1);
+  for (const b of points) {
+    if (a) {
+      if (!section) add(a, b);
+      else if (a[1] === 0 && b[1] === 0) {
+        boundary.push([Math.min(a[0], b[0]), Math.max(a[0], b[0])]);
+      } else {
+        if (a[1] > 0 !== b[1] > 0) {
+          const x = a[0] + ((b[0] - a[0]) * a[1]) / (a[1] - b[1]);
+          crossings.push(x);
+          const intersection: Point2D = [x, 0];
+          if (a[1] > 0) add(a, intersection);
+          else add(intersection, b);
+        } else if (a[1] >= 0 && b[1] >= 0) add(a, b);
+      }
+    }
+    a = b;
+  }
+  if (section) {
+    const intersections = crossings.sort((a, b) => a - b);
+    const cut: Surface =
+      surface.finish === 'window' || surface.finish === 'door'
+        ? surface
+        : { ...surface, key: `cut:${surface.key}`, finish: 'cut' };
+    for (let i = 0; i + 1 < intersections.length; i += 2)
+      add([intersections[i]!, 0], [intersections[i + 1]!, 0], cut);
+    for (const [left, right] of boundary) add([left, 0], [right, 0], cut);
+  }
+  return faces;
+}
+
+function wallStrip(wall: Wall, left: number, right: number, width: number) {
+  const angle = Math.atan2(
+    wall.end[1] - wall.start[1],
+    wall.end[0] - wall.start[0],
+  );
+  return wallFootprint(
+    {
+      ...wall,
+      start: pointOnWall(wall, left),
+      end: pointOnWall(wall, right),
+      thickness: width,
+    },
+    angle,
+  );
+}
+
+function projectHouse(house: HouseFile, project: Projector, section: boolean) {
+  const faces: Face[] = [];
+  const levels = new Map(house.levels.map((level) => [level.id, level]));
+  const stairs = house.stairs.flatMap((stair) => {
+    const from = levels.get(stair.levelId);
+    const to = levels.get(stair.toLevelId);
+    if (!from || !to) return [];
+    const rise = to.elevation - from.elevation;
+    if (Math.abs(rise) <= epsilon) return [];
+    return [
+      {
+        stair,
+        rise,
+        low: Math.min(from.elevation, to.elevation),
+        high: Math.max(from.elevation, to.elevation),
+        outline: stairFootprint(stair),
+      },
+    ];
+  });
+  const add = (
+    outline: Point2D[],
+    low: number,
+    high: number,
+    surface: Surface,
+  ) => faces.push(...facesOf(outline, low, high, surface, project, section));
+
+  for (const level of house.levels) {
+    const walls = house.walls.filter(({ levelId }) => levelId === level.id);
+    const rooms = house.rooms.filter(({ levelId }) => levelId === level.id);
+    const slabSurface: Surface = { key: `slab:${level.id}`, finish: 'slab' };
+    const { elevation } = level;
+    const slabBottom = elevation - level.floorThickness;
+    const slab = (outline: Point2D[], surface: Surface) => {
+      if (level.floorThickness <= epsilon) return;
+      let pieces = [outline];
+      for (const stair of stairs)
+        if (
+          elevation - stair.low > epsilon &&
+          elevation <= stair.high + epsilon
+        )
+          pieces = pieces.flatMap((piece) =>
+            subtractFootprint(piece, stair.outline),
+          );
+      for (const piece of pieces) add(piece, slabBottom, elevation, surface);
+    };
+    for (const room of rooms)
+      slab(room.polygon, {
+        ...slabSurface,
+        selection: { kind: 'rooms', id: room.id },
+      });
+    if (rooms.length === 0)
+      for (const outline of detectRooms(walls)) slab(outline, slabSurface);
+
+    for (const wall of walls) {
+      const length = wallLength(wall);
+      if (length <= epsilon) continue;
+      const height = wall.height ?? level.height;
+      const openings = house.openings
+        .filter(({ wallId }) => wallId === wall.id)
+        .map((opening) => ({
+          opening,
+          cut: openingCut(length, height, opening),
+        }))
+        .filter(
+          ({ cut }) =>
+            cut.right - cut.left > epsilon && cut.high - cut.low > epsilon,
+        );
+      const selection: HouseSelection = { kind: 'walls', id: wall.id };
+      const surface: Surface = {
+        key: `wall:${wall.id}`,
+        finish: 'wall',
+        selection,
+      };
+      for (const { left, right, low, high } of wallPanels(
+        length,
+        height,
+        openings.map(({ cut }) => cut),
+      ))
+        add(
+          wallStrip(wall, left, right, wall.thickness),
+          elevation + low,
+          elevation + high,
+          surface,
+        );
+      slab(wallStrip(wall, 0, length, wall.thickness), {
+        ...slabSurface,
+        selection,
+      });
+      for (const { opening, cut } of openings) {
+        const { left, right, low, high } = cut;
+        add(
+          wallStrip(wall, left, right, Math.min(wall.thickness / 3, 0.055)),
+          elevation + low,
+          elevation + high,
+          { key: `opening:${opening.id}`, finish: opening.type, selection },
+        );
+      }
+    }
+  }
+
+  for (const { stair, rise, low } of stairs) {
+    const angle = ((stair.rotationDeg % 360) * Math.PI) / 180;
+    const surface: Surface = { key: `stair:${stair.id}`, finish: 'stair' };
+    for (const { z, depth, height } of stairSteps(rise, stair.length)) {
+      const position: Point2D = [
+        stair.position[0] - z * Math.sin(angle),
+        stair.position[1] + z * Math.cos(angle),
+      ];
+      add(
+        stairFootprint({ ...stair, position, length: depth }),
+        low,
+        low + height,
+        surface,
+      );
+    }
+  }
+  return faces;
+}
+
+const depthAt = ({ a, b }: Face, x: number) =>
+  a[1] + (b[1] - a[1]) * ((x - a[0]) / (b[0] - a[0]));
+
+function columnStops(faces: Face[]) {
+  const values = faces.flatMap(({ a, b }) => [a[0], b[0]]);
+  for (const [index, first] of faces.entries()) {
+    for (let i = index + 1; i < faces.length; i++) {
+      const second = faces[i]!;
+      const left = Math.max(first.a[0], second.a[0]);
+      const right = Math.min(first.b[0], second.b[0]);
+      if (
+        right - left <= epsilon ||
+        Math.min(first.high, second.high) - Math.max(first.low, second.low) <=
+          epsilon
+      )
+        continue;
+      const start = depthAt(first, left) - depthAt(second, left);
+      const end = depthAt(first, right) - depthAt(second, right);
+      if (
+        (start < -epsilon && end > epsilon) ||
+        (start > epsilon && end < -epsilon)
+      )
+        values.push(left + ((right - left) * start) / (start - end));
+    }
+  }
+  return stops(values);
+}
+
+type Band = { low: number; high: number; surface: Surface };
+type Column = { left: number; right: number; bands: Band[] };
+
+function visibleBands(faces: Face[], x: number) {
+  const active = faces
+    .filter(({ a, b }) => x > a[0] && x < b[0])
+    .map((face) => ({ ...face, depth: depthAt(face, x) }))
+    .sort(
+      (a, b) =>
+        a.depth - b.depth ||
+        Number(b.surface.finish === 'cut') - Number(a.surface.finish === 'cut'),
+    );
+  const values = stops(active.flatMap(({ low, high }) => [low, high]));
+  const bands: Band[] = [];
+  for (const [index, high] of values.slice(1).entries()) {
+    const low = values[index]!;
+    const middle = (low + high) / 2;
+    const nearest = active.find(
+      (face) => face.low < middle && face.high > middle,
+    );
+    if (!nearest) continue;
+    const previous = bands.at(-1);
+    if (
+      previous &&
+      low - previous.high <= epsilon &&
+      previous.surface.key === nearest.surface.key &&
+      previous.surface.selection?.id === nearest.surface.selection?.id &&
+      previous.surface.selection?.kind === nearest.surface.selection?.kind
+    )
+      previous.high = high;
+    else bands.push({ low, high, surface: nearest.surface });
+  }
+  return bands;
+}
+
+export function projectProfile(
+  house: HouseFile,
+  project: Projector,
+  section: boolean,
+) {
+  const faces = projectHouse(house, project, section);
+  const columns: Column[] = [];
+  const lines: { a: Point2D; b: Point2D }[] = [];
+  const values = columnStops(faces);
+  let previous: Band[] = [];
+  for (const [index, left] of values.entries()) {
+    const right = values[index + 1];
+    const bands =
+      right === undefined ? [] : visibleBands(faces, (left + right) / 2);
+    const heights = stops(
+      [...previous, ...bands].flatMap(({ low, high }) => [low, high]),
+    );
+    for (const [i, high] of heights.slice(1).entries()) {
+      const low = heights[i]!;
+      const y = (low + high) / 2;
+      const keyAt = (bands: Band[]) =>
+        bands.find((band) => band.low < y && band.high > y)?.surface.key;
+      if (keyAt(previous) !== keyAt(bands))
+        lines.push({ a: [left, low], b: [left, high] });
+    }
+    if (right !== undefined) {
+      const horizontal = stops(bands.flatMap(({ low, high }) => [low, high]));
+      for (const y of horizontal) {
+        const below = bands.find(({ high }) => Math.abs(high - y) <= epsilon);
+        const above = bands.find(({ low }) => Math.abs(low - y) <= epsilon);
+        if (below?.surface.key !== above?.surface.key)
+          lines.push({ a: [left, y], b: [right, y] });
+      }
+      if (bands.length) columns.push({ left, right, bands });
+    }
+    previous = bands;
+  }
+  return { columns, lines };
+}

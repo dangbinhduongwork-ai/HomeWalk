@@ -1,0 +1,92 @@
+.blueprint-toolbar,
+.blueprint-controls,
+.blueprint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.8rem;
+}
+
+.blueprint-toolbar {
+  margin-top: 1rem;
+}
+
+.blueprint-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.blueprint-toolbar select,
+.blueprint-toolbar button,
+.blueprint-controls button {
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  padding: 0.45rem 0.65rem;
+  background: #fff;
+  color: inherit;
+  font-size: 0.875rem;
+}
+
+.blueprint-toolbar .blueprint-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: white;
+}
+
+.blueprint-toolbar button:disabled,
+.blueprint-controls button:disabled {
+  opacity: 0.48;
+}
+
+.blueprint-controls {
+  margin-block: 0.7rem;
+}
+
+.blueprint-status {
+  margin: 0;
+  font-size: 0.875rem;
+  color: var(--muted);
+}
+
+.blueprint-surface {
+  display: grid;
+  justify-items: center;
+  padding: clamp(0.5rem, 1.8vw, 1.2rem);
+  border-radius: 0.55rem;
+  background: #e8eeed;
+  overflow: auto;
+}
+
+.blueprint-surface > svg {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 68rem;
+  box-shadow: 0 3px 13px #243b4230;
+}
+
+.blueprint-surface [data-kind] {
+  cursor: pointer;
+}
+
+.blueprint-surface[data-cutting],
+.blueprint-surface[data-cutting] [data-kind] {
+  cursor: crosshair;
+}
+
+.blueprint-surface [data-selected][data-highlight],
+.blueprint-surface [data-selected] [data-highlight],
+.blueprint-surface [data-kind]:focus-visible[data-highlight],
+.blueprint-surface [data-kind]:focus-visible [data-highlight] {
+  fill: #54bdd0;
+  stroke: #187284;
+  stroke-width: 0.3;
+}
+
+.blueprint-surface[data-overflow] {
+  background: #f4e8d9;
+}

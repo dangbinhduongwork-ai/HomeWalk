@@ -1,5 +1,5 @@
-import { Box3, Group, Mesh, Scene } from 'three';
-import type { Material } from 'three';
+import { Box3, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
+import type { Material, Object3D, Raycaster } from 'three';
 import { detectRooms } from '../editor2d/geometry';
 import { GEOMETRY_TOLERANCE, wallLength } from '../schema/geometry';
 import type {
@@ -9,6 +9,7 @@ import type {
   Point2D,
   Stair,
 } from '../schema/house-file';
+import type { HouseSelection } from '../schema/house-selection';
 import {
   footprintBounds,
   stairFootprint,
@@ -39,6 +40,14 @@ export class HouseScene {
   readonly scene = new Scene();
   readonly model = new Group();
   #materials = createMaterials();
+  #highlight = new MeshStandardMaterial({
+    color: 0x43b8ca,
+    emissive: 0x146c7c,
+    emissiveIntensity: 0.55,
+    roughness: 0.75,
+  });
+  #targets = new WeakMap<Object3D, HouseSelection>();
+  #selection?: HouseSelection;
   #levels = new Map<string, LevelGroup>();
   #parts = new Map<string, Part>();
   #inferredFloors = new Map<
@@ -47,6 +56,7 @@ export class HouseScene {
   >();
   #changed = false;
   #highestLevel = '';
+  #cutaway = false;
 
   constructor(house: HouseFile) {
     this.scene.add(this.model);
@@ -108,6 +118,7 @@ export class HouseScene {
         );
       const cuts = openings.map(({ cut }) => cut);
       const material = this.#materials[finishFor(wall.material, 'paint')];
+      const target: HouseSelection = { kind: 'walls', id: wall.id };
       const body = this.#sync(
         previous,
         `wall:${wall.id}`,
@@ -126,7 +137,8 @@ export class HouseScene {
           if (boxes.length) group.add(mesh(joinBoxes(boxes), material));
         },
       );
-      this.#finish(body, material);
+      this.#targets.set(body, target);
+      this.#finish(body.children[0], material, target);
       this.#place(body, parent, wall.start[0], 0, wall.start[1], -angle);
       if (level.floorThickness > 0) {
         this.#surface(
@@ -137,6 +149,7 @@ export class HouseScene {
           cutouts,
           false,
           this.#materials.slabEdge,
+          target,
         );
       }
 
@@ -160,6 +173,18 @@ export class HouseScene {
             );
           },
         );
+        this.#targets.set(frame, target);
+        const rails = frame.children[0]?.children.find(
+          (child) =>
+            child instanceof Mesh && child.material !== this.#materials.glass,
+        );
+        this.#finish(
+          rails,
+          opening.type === 'window'
+            ? this.#materials.windowFrame
+            : this.#materials.wood,
+          target,
+        );
         this.#place(
           frame,
           parent,
@@ -176,6 +201,7 @@ export class HouseScene {
       const level = levels.get(room.levelId);
       if (!level) continue;
       roomLevels.add(level.id);
+      const target: HouseSelection = { kind: 'rooms', id: room.id };
       this.#surface(
         previous,
         `floor:${room.id}`,
@@ -184,6 +210,7 @@ export class HouseScene {
         cutouts,
         false,
         this.#materials[finishFor(room.floorMaterial, 'tile')],
+        target,
       );
       this.#surface(
         previous,
@@ -193,6 +220,7 @@ export class HouseScene {
         cutouts,
         true,
         this.#materials[finishFor(room.ceilingMaterial, 'paint')],
+        target,
       );
     }
     for (const level of house.levels) {
@@ -233,8 +261,32 @@ export class HouseScene {
       this.#levels.delete(id);
       this.#inferredFloors.delete(id);
     }
-    this.showThrough(this.#highestLevel);
+    this.showThrough(this.#highestLevel, this.#cutaway);
     return this.#changed;
+  }
+
+  setSelection(house: HouseFile, selection?: HouseSelection): boolean {
+    if (
+      this.#selection?.kind === selection?.kind &&
+      this.#selection?.id === selection?.id
+    )
+      return false;
+    this.#selection = selection;
+    return this.update(house);
+  }
+
+  pick(ray: Raycaster): HouseSelection | undefined {
+    this.model.updateMatrixWorld(true);
+    for (const { object } of ray.intersectObject(this.model)) {
+      let node: Object3D | null = object;
+      let target: HouseSelection | undefined;
+      while (node && node.visible) {
+        target ??= this.#targets.get(node);
+        node = node.parent;
+      }
+      if (!node) return target;
+    }
+    return undefined;
   }
 
   #syncStairs(
@@ -290,11 +342,17 @@ export class HouseScene {
     return cutouts;
   }
 
-  showThrough(id: string): void {
+  showThrough(id: string, cutaway = false): void {
     this.#highestLevel = id;
+    this.#cutaway = cutaway;
     const highest = this.#levels.get(id)?.elevation ?? Infinity;
     for (const { group, elevation } of this.#levels.values()) {
       group.visible = elevation <= highest;
+    }
+    const ceilingLevel = cutaway ? this.#levels.get(id)?.group : undefined;
+    for (const [key, { group }] of this.#parts) {
+      if (key.startsWith('ceiling:'))
+        group.visible = group.parent !== ceilingLevel;
     }
   }
 
@@ -310,6 +368,7 @@ export class HouseScene {
   dispose(): void {
     disposeGeometry(this.model);
     for (const material of Object.values(this.#materials)) material.dispose();
+    this.#highlight.dispose();
     this.#parts.clear();
     this.#levels.clear();
     this.#inferredFloors.clear();
@@ -323,6 +382,7 @@ export class HouseScene {
     cutouts: Cutout[],
     ceiling: boolean,
     material: Material,
+    target?: HouseSelection,
   ) {
     const origin = polygon[0];
     const parent = this.#levels.get(level.id)?.group;
@@ -358,7 +418,8 @@ export class HouseScene {
         if (geometry) group.add(mesh(geometry, material, !ceiling));
       },
     );
-    this.#finish(group, material);
+    if (target) this.#targets.set(group, target);
+    this.#finish(group.children[0], material, target);
     this.#place(group, parent, origin[0], height, origin[1]);
   }
 
@@ -408,8 +469,17 @@ export class HouseScene {
     this.#changed = true;
   }
 
-  #finish(group: Group, material: Material): void {
-    const surface = group.children[0];
+  #finish(
+    surface: Object3D | undefined,
+    material: Material,
+    target?: HouseSelection,
+  ): void {
+    if (
+      target &&
+      this.#selection?.kind === target.kind &&
+      this.#selection.id === target.id
+    )
+      material = this.#highlight;
     if (surface instanceof Mesh && surface.material !== material) {
       surface.material = material;
       this.#changed = true;

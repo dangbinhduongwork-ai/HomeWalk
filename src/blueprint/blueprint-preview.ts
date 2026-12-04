@@ -1,59 +1,288 @@
-import {
-  drawPlan,
-  formatMeters,
-  levelPlan,
-  svgElement,
-} from '../editor2d/floor-plan';
-import { planBounds } from '../editor2d/geometry';
-import type { HouseFile } from '../schema/house-file';
+import { svgElement } from '../editor2d/floor-plan';
+import { pointsCoincide } from '../schema/geometry';
+import type { HouseFile, Point2D } from '../schema/house-file';
+import { selectionLevel } from '../schema/house-selection';
+import type { HouseSelection } from '../schema/house-selection';
+import { defaultCut } from './plan';
+import type { CutLine } from './plan';
+import { generateSheets } from './sheets';
+import type { Paper, Scale, Sheet } from './sheets';
+import './blueprint.css';
 
-export function createBlueprintPreview(
-  house: HouseFile,
-  levelId: string,
-): HTMLElement | SVGSVGElement {
-  const bounds = planBounds(house, levelId);
-  if (!bounds) {
-    const message = document.createElement('p');
-    message.textContent = 'Tầng này chưa có mặt bằng để lập bản vẽ.';
-    return message;
-  }
-  const { left, top, width, height } = bounds;
-  const padding = Math.max(width, height) * 0.16;
-  const axisWidth = padding / 44;
-  const fontSize = padding / 4.5;
-  const plan = svgElement('svg', {
-    class: 'blueprint-plan',
-    role: 'img',
-    'aria-label': `Mặt bằng rộng ${formatMeters(width)}, sâu ${formatMeters(height)}`,
-    viewBox: `${left - padding} ${top - padding} ${width + padding * 2} ${height + padding * 2}`,
-  });
-  const shapes = svgElement('g');
-  drawPlan(shapes, levelPlan(house, levelId), padding / 45);
-  plan.append(shapes);
+function button(text: string) {
+  const element = document.createElement('button');
+  element.type = 'button';
+  element.textContent = text;
+  return element;
+}
 
-  const y = top - padding * 0.38;
-  const x = left + width + padding * 0.38;
-  plan.append(
-    svgElement('path', {
-      d: `M ${left} ${top} V ${y} H ${left + width} V ${top} M ${left + width} ${top} H ${x} V ${top + height} H ${left + width}`,
-      fill: 'none',
-      stroke: 'currentColor',
-      'stroke-width': axisWidth,
-    }),
+function labeled(text: string, select: HTMLSelectElement) {
+  const label = document.createElement('label');
+  label.append(text, select);
+  return label;
+}
+
+function download(file: Blob, name: string) {
+  const url = URL.createObjectURL(file);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = name;
+  anchor.click();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export function mountBlueprint(
+  container: HTMLElement,
+  onSelect: (selection?: HouseSelection) => void,
+  goToModel: () => void,
+) {
+  const toolbar = document.createElement('div');
+  toolbar.className = 'blueprint-toolbar';
+  const drawing = document.createElement('select');
+  const paper = document.createElement('select');
+  paper.append(new Option('A3', 'A3'), new Option('A4', 'A4'));
+  const ratio = document.createElement('select');
+  ratio.append(new Option('1:100', '100'), new Option('1:50', '50'));
+  const svgButton = button('Xuất SVG');
+  const pdfButton = button('Xuất PDF');
+  pdfButton.className = 'blueprint-primary';
+  const actions = document.createElement('div');
+  actions.className = 'blueprint-actions';
+  actions.append(svgButton, pdfButton);
+  toolbar.append(
+    labeled('Bản vẽ', drawing),
+    labeled('Khổ giấy', paper),
+    labeled('Tỷ lệ', ratio),
+    actions,
   );
-  const span = svgElement('text', {
-    x: left + width / 2,
-    y: y - fontSize * 0.3,
-    'font-size': fontSize,
-    'text-anchor': 'middle',
+
+  const controls = document.createElement('div');
+  controls.className = 'blueprint-controls';
+  const setCut = button('Chọn đường cắt A–A');
+  const flipCut = button('Đảo hướng nhìn');
+  const modelButton = button('Xem trong 3D');
+  modelButton.hidden = true;
+  const status = document.createElement('p');
+  status.className = 'blueprint-status';
+  status.setAttribute('role', 'status');
+  controls.append(setCut, flipCut, modelButton, status);
+  const surface = document.createElement('div');
+  surface.className = 'blueprint-surface';
+  container.replaceChildren(toolbar, controls, surface);
+
+  let house: HouseFile | undefined;
+  let sheets: Sheet[] = [];
+  let current: Sheet | undefined;
+  let customCut: CutLine | undefined;
+  let selection: HouseSelection | undefined;
+  let editingCut = false;
+  let firstPoint: Point2D | undefined;
+  let exporting = false;
+  let exportMessage = '';
+  const date = () =>
+    new Intl.DateTimeFormat('vi-VN', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+    }).format(new Date());
+
+  function activeCut() {
+    return customCut ?? (house && defaultCut(house));
+  }
+
+  function showSelection() {
+    modelButton.hidden = !selection;
+    for (const target of surface.querySelectorAll('[data-kind][data-id]')) {
+      const selected =
+        target.getAttribute('data-kind') === selection?.kind &&
+        target.getAttribute('data-id') === selection?.id;
+      target.toggleAttribute('data-selected', selected);
+      if (target.getAttribute('role') === 'button')
+        target.setAttribute('aria-pressed', String(selected));
+    }
+  }
+
+  function showControls() {
+    const overflow = sheets.filter(({ fits }) => !fits);
+    const canCut = Boolean(current?.plan && activeCut());
+    setCut.disabled = !canCut;
+    setCut.textContent = editingCut
+      ? 'Hủy chọn đường cắt'
+      : 'Chọn đường cắt A–A';
+    setCut.setAttribute('aria-pressed', String(editingCut));
+    flipCut.disabled = !activeCut() || editingCut;
+    svgButton.disabled = !current?.fits;
+    pdfButton.disabled =
+      exporting || overflow.length > 0 || sheets.length === 0;
+    surface.toggleAttribute('data-cutting', editingCut);
+    status.textContent = editingCut
+      ? firstPoint
+        ? 'Chọn điểm cuối của đường cắt.'
+        : 'Chọn điểm đầu của đường cắt trên mặt bằng.'
+      : exportMessage ||
+        (overflow.length
+          ? `${overflow.length} bản vẽ vượt khổ giấy ở tỷ lệ đã chọn.`
+          : `Bộ PDF · ${sheets.length} tờ`);
+    surface.toggleAttribute('data-overflow', current?.fits === false);
+  }
+
+  function showSheet() {
+    editingCut = false;
+    firstPoint = undefined;
+    current = sheets.find(({ id }) => id === drawing.value);
+    surface.innerHTML = current?.svg ?? '';
+    const targets = new Set<string>();
+    for (const target of surface.querySelectorAll('[data-kind][data-id]')) {
+      const key = JSON.stringify([
+        target.getAttribute('data-kind'),
+        target.getAttribute('data-id'),
+      ]);
+      if (targets.has(key)) continue;
+      targets.add(key);
+      target.setAttribute('role', 'button');
+      target.setAttribute('tabindex', '0');
+    }
+    showSelection();
+    showControls();
+  }
+
+  function rebuild(preferred?: string) {
+    if (!house) return;
+    exportMessage = '';
+    const previous = preferred ?? drawing.value;
+    sheets = generateSheets(house, {
+      paper: paper.value as Paper,
+      scale: Number(ratio.value) as Scale,
+      date: date(),
+      cut: customCut,
+    });
+    drawing.replaceChildren(
+      ...sheets.map(({ id, title }) => new Option(title, id)),
+    );
+    if (sheets.some(({ id }) => id === previous)) drawing.value = previous;
+    showSheet();
+  }
+
+  function chooseTarget(target: EventTarget | null) {
+    if (!(target instanceof Element)) return;
+    const entity = target.closest('[data-kind][data-id]');
+    const kind = entity?.getAttribute('data-kind');
+    const id = entity?.getAttribute('data-id');
+    onSelect(
+      id && (kind === 'rooms' || kind === 'walls') ? { kind, id } : undefined,
+    );
+  }
+
+  surface.addEventListener('click', (event) => {
+    if (!editingCut) {
+      chooseTarget(event.target);
+      return;
+    }
+    if (
+      !(event.target instanceof Element) ||
+      !event.target.closest('[data-drawing], [data-cut-surface]')
+    )
+      return;
+    const root = surface.querySelector('svg');
+    const transform = root
+      ?.querySelector<SVGGElement>('[data-drawing]')
+      ?.getScreenCTM();
+    const canvas = current?.plan;
+    if (!root || !transform || !canvas) return;
+    const { x, y } = new DOMPoint(event.clientX, event.clientY).matrixTransform(
+      transform.inverse(),
+    );
+    const position: Point2D = [x / canvas.scale, y / canvas.scale];
+    if (firstPoint) {
+      if (pointsCoincide(firstPoint, position)) return;
+      customCut = [firstPoint, position];
+      rebuild();
+    } else {
+      firstPoint = position;
+      root.querySelector('[data-drawing]')?.append(
+        svgElement('circle', {
+          cx: x,
+          cy: y,
+          r: 1.35,
+          fill: '#186071',
+          'data-cut-point': '',
+        }),
+      );
+      showControls();
+    }
   });
-  const depth = svgElement('text', {
-    transform: `translate(${x + fontSize * 0.95} ${top + height / 2}) rotate(90)`,
-    'font-size': fontSize,
-    'text-anchor': 'middle',
+  surface.addEventListener('keydown', (event) => {
+    if (
+      editingCut ||
+      !(event.target instanceof Element) ||
+      !event.target.matches('[role=button]')
+    )
+      return;
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    chooseTarget(event.target);
   });
-  span.textContent = formatMeters(width);
-  depth.textContent = formatMeters(height);
-  plan.append(span, depth);
-  return plan;
+  drawing.addEventListener('change', () => {
+    exportMessage = '';
+    showSheet();
+  });
+  paper.addEventListener('change', () => rebuild());
+  ratio.addEventListener('change', () => rebuild());
+  modelButton.addEventListener('click', goToModel);
+  setCut.addEventListener('click', () => {
+    editingCut = !editingCut;
+    firstPoint = undefined;
+    surface.querySelector('[data-cut-point]')?.remove();
+    showControls();
+  });
+  flipCut.addEventListener('click', () => {
+    const cut = activeCut();
+    if (cut) {
+      customCut = [cut[1], cut[0]];
+      rebuild();
+    }
+  });
+  svgButton.addEventListener('click', () => {
+    if (current?.fits)
+      download(
+        new Blob([current.svg], { type: 'image/svg+xml;charset=utf-8' }),
+        `HomeWalk-${drawing.selectedIndex + 1}.svg`,
+      );
+  });
+  pdfButton.addEventListener('click', async () => {
+    if (exporting) return;
+    const pages = sheets;
+    exporting = true;
+    exportMessage = 'Đang tạo PDF…';
+    showControls();
+    try {
+      const { exportPdf } = await import('./pdf');
+      download(await exportPdf(pages), 'HomeWalk-ban-ve.pdf');
+      exportMessage = `Đã xuất PDF · ${pages.length} tờ`;
+    } catch (error) {
+      console.error('Failed to export the drawing set', error);
+      exportMessage = 'Không thể xuất PDF. Vui lòng thử lại.';
+    } finally {
+      exporting = false;
+      showControls();
+    }
+  });
+
+  return {
+    update(next: HouseFile, levelId: string, replace = false) {
+      if (house === next) return;
+      const first = house === undefined;
+      house = next;
+      if (replace) customCut = undefined;
+      rebuild(first || replace ? `plan:${levelId}` : undefined);
+    },
+    setSelection(next: HouseSelection | undefined, reveal = false) {
+      selection = next;
+      const level = reveal && house ? selectionLevel(house, next) : undefined;
+      if (level && drawing.value !== `plan:${level}`) {
+        drawing.value = `plan:${level}`;
+        showSheet();
+      } else showSelection();
+    },
+  };
 }

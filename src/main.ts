@@ -1,6 +1,8 @@
-import { createBlueprintPreview } from './blueprint/blueprint-preview';
+import { mountBlueprint } from './blueprint/blueprint-preview';
 import { mountEditor } from './editor2d/editor';
 import { HouseStore } from './editor2d/house-store';
+import { selectionLevel } from './schema/house-selection';
+import type { HouseSelection } from './schema/house-selection';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
 
@@ -13,7 +15,6 @@ function getElement(id: string): HTMLElement {
 const heading = getElement('house-name');
 const editor = getElement('editor-preview');
 const walk = getElement('walk-preview');
-const blueprint = getElement('blueprint-preview');
 const store = new HouseStore({
   getItem: (key) => window.localStorage.getItem(key),
   setItem: (key, value) => window.localStorage.setItem(key, value),
@@ -21,9 +22,30 @@ const store = new HouseStore({
 let levelId = '';
 let activeTab = 'editor-tab';
 let loadingWalk = false;
+let selection: HouseSelection | undefined;
+let selectedFromBlueprint = false;
+let revealBlueprint = false;
+let resetBlueprint = false;
 let walkPreview:
   | ReturnType<typeof import('./view3d/room-preview').mountRoomPreview>
   | undefined;
+
+function openTab(id: string) {
+  const tab = getElement(id);
+  tab.click();
+  tab.focus();
+}
+
+const blueprint = mountBlueprint(
+  getElement('blueprint-preview'),
+  (next) => {
+    selection = next;
+    selectedFromBlueprint = Boolean(selection);
+    blueprint.setSelection(selection);
+    walkPreview?.setSelection(selection, selectedFromBlueprint);
+  },
+  () => openTab('walk-tab'),
+);
 
 setupTabs(getElement('view-tabs'), (tab) => {
   activeTab = tab.id;
@@ -33,34 +55,54 @@ setupTabs(getElement('view-tabs'), (tab) => {
 mountEditor(editor, store, (activeLevel) => {
   levelId = activeLevel;
   heading.textContent = store.house.meta.name;
-  refreshPreviews();
 });
 
-store.subscribe((change) =>
-  walkPreview?.update(store.house, change === 'replace'),
-);
+store.subscribe((change) => {
+  if (change === 'replace') resetBlueprint = true;
+  if (change === 'replace' || !selectionLevel(store.house, selection)) {
+    selection = undefined;
+    selectedFromBlueprint = false;
+    revealBlueprint = false;
+  }
+  walkPreview?.update(store.house, change === 'replace');
+  walkPreview?.setSelection(selection);
+  if (activeTab === 'blueprint-tab') refreshBlueprint();
+});
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) walkPreview?.dispose();
 });
 
 function refreshPreviews(): void {
-  if (activeTab === 'blueprint-tab') {
-    blueprint.replaceChildren(createBlueprintPreview(store.house, levelId));
-  }
+  if (activeTab === 'blueprint-tab') refreshBlueprint();
   const walking = activeTab === 'walk-tab';
   walkPreview?.setActive(walking);
   if (walking && !walkPreview && !loadingWalk) void showWalkPreview();
+}
+
+function refreshBlueprint() {
+  blueprint.update(store.house, levelId, resetBlueprint);
+  resetBlueprint = false;
+  blueprint.setSelection(selection, revealBlueprint);
+  revealBlueprint = false;
 }
 
 async function showWalkPreview(): Promise<void> {
   loadingWalk = true;
   try {
     const { mountRoomPreview } = await import('./view3d/room-preview');
-    walkPreview = mountRoomPreview(walk, store.house, () => {
-      const tab = getElement('editor-tab');
-      tab.click();
-      tab.focus();
-    });
+    walkPreview = mountRoomPreview(
+      walk,
+      store.house,
+      () => openTab('editor-tab'),
+      (next) => {
+        selection = next;
+        selectedFromBlueprint = false;
+        revealBlueprint = Boolean(next);
+        walkPreview?.setSelection(selection);
+      },
+      () => openTab('blueprint-tab'),
+    );
+    walkPreview.setSelection(selection, selectedFromBlueprint);
     walkPreview.setActive(activeTab === 'walk-tab');
   } catch (error) {
     console.error('Failed to render the room preview', error);
