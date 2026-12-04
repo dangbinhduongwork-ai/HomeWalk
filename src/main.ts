@@ -3,6 +3,7 @@ import { mountEditor } from './editor2d/editor';
 import { HouseStore } from './editor2d/house-store';
 import { selectionLevel } from './schema/house-selection';
 import type { HouseSelection } from './schema/house-selection';
+import { mountTakeoff } from './takeoff/panel';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
 
@@ -46,6 +47,7 @@ const blueprint = mountBlueprint(
   },
   () => openTab('walk-tab'),
 );
+const takeoff = mountTakeoff(getElement('takeoff-preview'));
 
 setupTabs(getElement('view-tabs'), (tab) => {
   activeTab = tab.id;
@@ -67,6 +69,7 @@ store.subscribe((change) => {
   walkPreview?.update(store.house, change === 'replace');
   walkPreview?.setSelection(selection);
   if (activeTab === 'blueprint-tab') refreshBlueprint();
+  if (activeTab === 'takeoff-tab') takeoff.update(store.house);
 });
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) walkPreview?.dispose();
@@ -74,6 +77,7 @@ window.addEventListener('pagehide', (event) => {
 
 function refreshPreviews(): void {
   if (activeTab === 'blueprint-tab') refreshBlueprint();
+  if (activeTab === 'takeoff-tab') takeoff.update(store.house);
   const walking = activeTab === 'walk-tab';
   walkPreview?.setActive(walking);
   if (walking && !walkPreview && !loadingWalk) void showWalkPreview();

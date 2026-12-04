@@ -224,6 +224,7 @@ body {
   }
 
   .tabs {
+    flex-wrap: wrap;
     font-size: 0.875rem;
   }
 }

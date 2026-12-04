@@ -57,6 +57,16 @@
           >
             Bản vẽ
           </button>
+          <button
+            id="takeoff-tab"
+            type="button"
+            role="tab"
+            aria-controls="takeoff"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Khối lượng vật liệu
+          </button>
         </div>
 
         <section
@@ -89,6 +99,16 @@
         >
           <h3>Hồ sơ bản vẽ</h3>
           <div id="blueprint-preview"></div>
+        </section>
+        <section
+          id="takeoff"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="takeoff-tab"
+          tabindex="0"
+          hidden
+        >
+          <div id="takeoff-preview"></div>
         </section>
       </section>
     </main>
