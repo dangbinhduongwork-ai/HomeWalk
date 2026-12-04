@@ -1,6 +1,6 @@
 # HomeWalk
 
-HomeWalk is a browser-only scaffold for creating a first-person 3D walkthrough and detailed 2D blueprints from a single `house.json` file. The starter previews one rectangular room from [the sample house](public/samples/house.json). All dimensions are in meters.
+HomeWalk is a browser-only floor plan editor with 3D and dimensioned 2D previews derived from the same `house.json` file. All dimensions are in meters.
 
 ## Run locally
 
@@ -13,13 +13,13 @@ npm run dev
 
 Open the URL Vite prints, usually `http://localhost:5173`.
 
-| Tab       | Starter view                  |
-| --------- | ----------------------------- |
-| Chỉnh sửa | Read-only 2D layout preview   |
-| Tham quan | Three.js room preview         |
-| Bản vẽ    | Dimensioned footprint preview |
+| Tab       | View                        |
+| --------- | --------------------------- |
+| Chỉnh sửa | Interactive 2D floor editor |
+| Tham quan | Three.js house preview      |
+| Bản vẽ    | Dimensioned floor preview   |
 
-Interactive editing, first-person movement, and detailed blueprint generation are future work. The Three.js preview requires WebGL 2.
+The editor starts with two empty floors and restores the last autosave on subsequent visits. Choose **Tải nhà mẫu** to load the [two-story sample](public/samples/nha-ong-5x20.json). The Three.js preview requires WebGL 2.
 
 ## Check and build
 
@@ -30,4 +30,4 @@ npm run lint
 npm run format:check
 ```
 
-The production build is written to `dist/` and can be served by a static host. Run `npm run format` to apply Prettier formatting. See [AGENTS.md](AGENTS.md) for contributor rules and [the sample format](docs/house-json.md) for the current data contract.
+The production build is written to `dist/` and can be served by a static host. Run `npm run format` to apply Prettier formatting. See [AGENTS.md](AGENTS.md) for contributor rules and [the schema](docs/SCHEMA.md) for the current data contract.

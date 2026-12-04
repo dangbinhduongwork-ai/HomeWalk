@@ -1,7 +1,6 @@
 import { createBlueprintPreview } from './blueprint/blueprint-preview';
-import { createFloorPlan } from './editor2d/floor-plan';
-import { parseHouse } from './schema/house';
-import type { House } from './schema/house';
+import { mountEditor } from './editor2d/editor';
+import { HouseStore } from './editor2d/house-store';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
 
@@ -15,46 +14,45 @@ const heading = getElement('house-name');
 const editor = getElement('editor-preview');
 const walk = getElement('walk-preview');
 const blueprint = getElement('blueprint-preview');
-const house = loadSample();
-let walkStarted = false;
+const store = new HouseStore({
+  getItem: (key) => window.localStorage.getItem(key),
+  setItem: (key, value) => window.localStorage.setItem(key, value),
+});
+let levelId = '';
+let activeTab = 'editor-tab';
+let walkRequest = 0;
+let disposeWalk: (() => void) | undefined;
 
 setupTabs(getElement('view-tabs'), (tab) => {
-  if (tab.id === 'walk-tab' && !walkStarted) {
-    walkStarted = true;
-    void showWalkPreview();
-  }
+  activeTab = tab.id;
+  refreshPreviews();
 });
 
-async function loadSample(): Promise<House | undefined> {
-  try {
-    const response = await fetch(
-      `${import.meta.env.BASE_URL}samples/house.json`,
-    );
-    if (!response.ok) throw new Error(`Sample load failed: ${response.status}`);
+mountEditor(editor, store, (activeLevel) => {
+  levelId = activeLevel;
+  heading.textContent = store.house.meta.name;
+  refreshPreviews();
+});
 
-    const data: unknown = await response.json();
-    const model = parseHouse(data);
-    heading.textContent = model.name;
-    editor.replaceChildren(createFloorPlan(model));
-    blueprint.replaceChildren(createBlueprintPreview(model));
-    return model;
-  } catch (error) {
-    console.error('Failed to load house.json', error);
-    heading.textContent = 'Không thể tải nhà mẫu';
-    for (const preview of [editor, walk, blueprint]) {
-      preview.textContent = 'Không thể đọc tệp house.json.';
-    }
+function refreshPreviews(): void {
+  if (activeTab === 'blueprint-tab') {
+    blueprint.replaceChildren(createBlueprintPreview(store.house, levelId));
+  }
+  const request = ++walkRequest;
+  disposeWalk?.();
+  disposeWalk = undefined;
+  if (activeTab === 'walk-tab') {
+    void showWalkPreview(request);
   }
 }
 
-async function showWalkPreview(): Promise<void> {
-  const model = await house;
-  if (!model) return;
-
+async function showWalkPreview(request: number): Promise<void> {
   try {
     const { mountRoomPreview } = await import('./view3d/room-preview');
-    mountRoomPreview(walk, model);
+    if (request === walkRequest)
+      disposeWalk = mountRoomPreview(walk, store.house);
   } catch (error) {
+    if (request !== walkRequest) return;
     console.error('Failed to render the room preview', error);
     walk.textContent =
       'Không thể hiển thị mô hình 3D. Hãy kiểm tra hỗ trợ WebGL 2.';
