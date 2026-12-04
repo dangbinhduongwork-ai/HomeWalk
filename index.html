@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Mặt bằng, mô hình 3D và bản vẽ từ một tệp house.json."
+    />
+    <title>HomeWalk</title>
+  </head>
+  <body>
+    <header class="site-header">
+      <div class="site-header-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <h1>HomeWalk</h1>
+        </div>
+        <span class="units">Đơn vị: mét (m)</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <div class="workspace-heading">
+        <p class="source-file">house.json</p>
+        <h2 id="house-name">Đang tải…</h2>
+      </div>
+
+      <section class="workbench" aria-label="Không gian làm việc">
+        <div id="view-tabs" class="tabs" role="tablist" aria-label="Chế độ xem">
+          <button
+            id="editor-tab"
+            type="button"
+            role="tab"
+            aria-controls="editor"
+            aria-selected="true"
+          >
+            Chỉnh sửa
+          </button>
+          <button
+            id="walk-tab"
+            type="button"
+            role="tab"
+            aria-controls="walk"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Tham quan
+          </button>
+          <button
+            id="blueprint-tab"
+            type="button"
+            role="tab"
+            aria-controls="blueprint"
+            aria-selected="false"
+            tabindex="-1"
+          >
+            Bản vẽ
+          </button>
+        </div>
+
+        <section
+          id="editor"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="editor-tab"
+          tabindex="0"
+        >
+          <h3>Mặt bằng 2D</h3>
+          <p class="panel-note">Bản xem trước chỉ đọc.</p>
+          <div id="editor-preview" class="preview">Đang tải mặt bằng…</div>
+        </section>
+        <section
+          id="walk"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="walk-tab"
+          tabindex="0"
+          hidden
+        >
+          <h3>Mô hình 3D</h3>
+          <p class="panel-note">Góc nhìn tổng quan.</p>
+          <div id="walk-preview" class="preview">Đang tải mô hình…</div>
+        </section>
+        <section
+          id="blueprint"
+          class="panel"
+          role="tabpanel"
+          aria-labelledby="blueprint-tab"
+          tabindex="0"
+          hidden
+        >
+          <h3>Bản vẽ kích thước</h3>
+          <div id="blueprint-preview" class="preview">Đang tải bản vẽ…</div>
+        </section>
+      </section>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
