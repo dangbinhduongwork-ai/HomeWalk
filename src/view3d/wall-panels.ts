@@ -8,6 +8,10 @@ export type WallPanel = {
   high: number;
 };
 
+export function openingFrameRail(width: number, height: number): number {
+  return Math.min(0.055, width / 5, height / 5);
+}
+
 export function openingCut(
   length: number,
   height: number,

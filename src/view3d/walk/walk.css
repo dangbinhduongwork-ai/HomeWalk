@@ -1,0 +1,180 @@
+.walk-actions {
+  display: contents;
+}
+
+.walk-toolbar [hidden] {
+  display: none;
+}
+
+.walk-toolbar label {
+  min-inline-size: 0;
+  white-space: nowrap;
+}
+
+.walk-toolbar select {
+  min-inline-size: 0;
+}
+
+.walk-viewport[data-walking] {
+  position: relative;
+  block-size: clamp(24rem, 64dvh, 43rem);
+}
+
+.walk-viewport[data-walking] canvas {
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.walk-hud {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  text-align: left;
+  color: #fff;
+}
+
+.walk-location,
+.walk-hint {
+  position: absolute;
+  margin: 0;
+  padding: 0.4rem 0.65rem;
+  border-radius: 0.35rem;
+  background: #183630ed;
+  font-size: 0.8rem;
+  font-weight: 550;
+}
+
+.walk-location {
+  inset: 0.6rem auto auto 0.6rem;
+  max-inline-size: calc(100% - 1.2rem);
+}
+
+.walk-hint {
+  inset: auto 0.6rem 0.6rem auto;
+  max-inline-size: calc(100% - 1.2rem);
+  text-align: right;
+}
+
+.walk-minimap {
+  position: absolute;
+  inset: 2.8rem auto auto 0.6rem;
+  inline-size: clamp(5rem, 13vw, 9rem);
+  block-size: clamp(5rem, 13vw, 9rem);
+  border: 1px solid #dce6e3;
+  border-radius: 0.5rem;
+  background: #fcfdfaf5;
+  box-shadow: 0 2px 12px #172d2838;
+}
+
+.walk-minimap .plan-room-label,
+.walk-minimap .plan-door-swing {
+  display: none;
+}
+
+.walk-map-stair {
+  fill: #456d8a48;
+  stroke: #476f8c;
+}
+
+.walk-map-marker {
+  fill: #ac4330;
+  stroke: #fff;
+  stroke-width: 0.24;
+  stroke-linejoin: round;
+}
+
+.walk-crosshair {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  inline-size: 1rem;
+  block-size: 1rem;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(white, white) center / 2px 100% no-repeat,
+    linear-gradient(white, white) center / 100% 2px no-repeat;
+  filter: drop-shadow(0 0 2px #112a27);
+}
+
+.walk-joystick {
+  display: none;
+  position: absolute;
+  inset: auto auto 0.75rem 0.75rem;
+  inline-size: 6rem;
+  block-size: 6rem;
+  place-items: center;
+  border: 2px solid #fff9;
+  border-radius: 50%;
+  background: #18363085;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.walk-joystick span {
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: 50%;
+  background: #f5faf7df;
+  pointer-events: none;
+}
+
+.walk-blueprint {
+  position: absolute;
+  inset: 0.6rem 0.6rem 3.25rem auto;
+  inline-size: min(25rem, 62%);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0.5rem;
+  padding: 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  color: #203736;
+  background: #f4f8f6;
+  box-shadow: 0 2px 14px #112b2840;
+  pointer-events: auto;
+}
+
+.walk-blueprint header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.walk-blueprint header button {
+  padding: 0.3rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.3rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.walk-touch-hint {
+  display: none;
+}
+
+.walk-joystick-touch {
+  display: grid;
+}
+
+@media (any-pointer: coarse), (max-width: 36rem) {
+  .walk-joystick {
+    display: grid;
+  }
+
+  .walk-hint {
+    max-inline-size: calc(100% - 8rem);
+  }
+}
+
+@media (any-pointer: coarse) {
+  .walk-key-hint {
+    display: none;
+  }
+
+  .walk-touch-hint {
+    display: inline;
+  }
+}

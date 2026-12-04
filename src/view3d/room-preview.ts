@@ -14,10 +14,15 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HouseFile } from '../schema/house-file';
 import { HouseScene } from './house-scene';
+import { mountWalkthrough } from './walk/walkthrough';
 
 const viewingDirection = new Vector3(1.05, 0.99, -1.15).normalize();
 
-export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
+export function mountRoomPreview(
+  container: HTMLElement,
+  house: HouseFile,
+  goToEditor: () => void,
+) {
   const viewport = document.createElement('div');
   viewport.className = 'preview walk-viewport';
   const canvas = document.createElement('canvas');
@@ -53,12 +58,21 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
   scene.add(ambient, sun, sun.target, ground);
 
   const camera = new PerspectiveCamera(38, 1, 0.01, 1000);
+  const walkCamera = new PerspectiveCamera(65, 1, 0.025, 1000);
   const orbit = new OrbitControls(camera, canvas);
+  orbit.enabled = false;
   orbit.maxPolarAngle = Math.PI * 0.51;
   orbit.listenToKeyEvents(canvas);
 
   const toolbar = document.createElement('div');
   toolbar.className = 'walk-toolbar';
+  const editor = document.createElement('button');
+  editor.type = 'button';
+  editor.textContent = 'Về chỉnh sửa';
+  const mode = document.createElement('button');
+  mode.type = 'button';
+  const orbitActions = document.createElement('div');
+  orbitActions.className = 'walk-actions';
   const levels = document.createElement('select');
   const levelLabel = document.createElement('label');
   levelLabel.append('Hiển thị', levels);
@@ -68,7 +82,7 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.textContent = 'Đặt lại góc nhìn';
-  toolbar.append(levelLabel, night, reset);
+  orbitActions.append(levelLabel, reset);
   const empty = document.createElement('p');
   empty.textContent = 'Chưa có mặt bằng để hiển thị mô hình 3D.';
   viewport.append(canvas, empty);
@@ -76,13 +90,19 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
 
   let bounds = new Box3();
   let active = false;
+  let walking = true;
   let needsFit = true;
   let frame = 0;
   let levelSignature = '';
+  const walk = mountWalkthrough(viewport, canvas, walkCamera, requestRender);
+  toolbar.append(editor, mode, walk.toolbar, orbitActions, night);
 
-  function render(): void {
+  function render(time: number): void {
     frame = 0;
-    if (active && !bounds.isEmpty()) renderer.render(scene, camera);
+    if (!active || bounds.isEmpty()) return;
+    const moving = walking && walk.tick(time);
+    renderer.render(scene, walking ? walkCamera : camera);
+    if (moving) requestRender();
   }
 
   function requestRender(): void {
@@ -116,15 +136,18 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
     ground.position.set(center.x, bounds.min.y - radius * 0.002, center.z);
     camera.near = Math.max(radius / 2000, 0.001);
     camera.far = radius * 80;
+    walkCamera.far = Math.max(camera.far, 100);
     orbit.minDistance = radius * 0.05;
     orbit.maxDistance = radius * 25;
     camera.updateProjectionMatrix();
+    walkCamera.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
   }
 
   function fit(): void {
     if (
       !active ||
+      walking ||
       bounds.isEmpty() ||
       !viewport.clientWidth ||
       !viewport.clientHeight
@@ -169,8 +192,9 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
   function resize(): void {
     const { clientWidth: width, clientHeight: height } = viewport;
     if (!active || !width || !height) return;
-    camera.aspect = width / height;
+    walkCamera.aspect = camera.aspect = width / height;
     camera.updateProjectionMatrix();
+    walkCamera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
     if (needsFit) fit();
     requestRender();
@@ -188,6 +212,7 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
   }
 
   function update(next: HouseFile, refit = false): void {
+    walk.update(next, refit);
     const signature = JSON.stringify(
       next.levels.map(({ id, name, elevation }) => [id, name, elevation]),
     );
@@ -209,11 +234,27 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
     }
     const changed = model.update(next);
     if (changed || levelsChanged || refit) {
-      model.showThrough(levels.value);
+      model.showThrough(walking ? '' : levels.value);
       updateStage();
       if (needsFit) fit();
       requestRender();
     }
+  }
+
+  function setMode(firstPerson: boolean): void {
+    walking = firstPerson;
+    mode.textContent = walking ? 'Xem tổng thể' : 'Đi bộ';
+    orbitActions.hidden = walking;
+    orbit.enabled = !walking;
+    viewport.toggleAttribute('data-walking', walking);
+    canvas.setAttribute(
+      'aria-label',
+      walking ? 'Góc nhìn thứ nhất' : 'Mô hình 3D của ngôi nhà',
+    );
+    walk.setActive(active, walking);
+    model.showThrough(walking ? '' : levels.value);
+    updateStage();
+    resize();
   }
 
   const observer = new ResizeObserver(resize);
@@ -227,14 +268,18 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
   night.addEventListener('click', () =>
     setNight(night.getAttribute('aria-pressed') !== 'true'),
   );
+  editor.addEventListener('click', goToEditor);
+  mode.addEventListener('click', () => setMode(!walking));
   reset.addEventListener('click', fit);
   setNight(false);
   update(house);
+  setMode(true);
 
   return {
     update,
     setActive(visible: boolean) {
       active = visible;
+      walk.setActive(active, walking);
       if (visible) resize();
       else {
         cancelAnimationFrame(frame);
@@ -242,8 +287,10 @@ export function mountRoomPreview(container: HTMLElement, house: HouseFile) {
       }
     },
     dispose() {
+      active = false;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      walk.dispose();
       orbit.dispose();
       model.dispose();
       ground.geometry.dispose();

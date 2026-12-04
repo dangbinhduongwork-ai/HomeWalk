@@ -56,7 +56,11 @@ async function showWalkPreview(): Promise<void> {
   loadingWalk = true;
   try {
     const { mountRoomPreview } = await import('./view3d/room-preview');
-    walkPreview = mountRoomPreview(walk, store.house);
+    walkPreview = mountRoomPreview(walk, store.house, () => {
+      const tab = getElement('editor-tab');
+      tab.click();
+      tab.focus();
+    });
     walkPreview.setActive(activeTab === 'walk-tab');
   } catch (error) {
     console.error('Failed to render the room preview', error);

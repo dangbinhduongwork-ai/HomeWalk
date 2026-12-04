@@ -14,6 +14,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Opening, Point2D } from '../schema/house-file';
 import { subtractFootprint } from './geometry';
 import type { createMaterials } from './materials';
+import { openingFrameRail } from './wall-panels';
 
 export function mesh(
   geometry: BufferGeometry,
@@ -52,7 +53,7 @@ export function openingMesh(
   materials: ReturnType<typeof createMaterials>,
 ): Group {
   const group = new Group();
-  const rail = Math.min(0.055, width / 5, height / 5);
+  const rail = openingFrameRail(width, height);
   const frameDepth = Math.min(thickness, 0.18);
   const middleWidth = width - 2 * rail;
   const jamb = (width - rail) / 2;
