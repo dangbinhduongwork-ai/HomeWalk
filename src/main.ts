@@ -20,8 +20,10 @@ const store = new HouseStore({
 });
 let levelId = '';
 let activeTab = 'editor-tab';
-let walkRequest = 0;
-let disposeWalk: (() => void) | undefined;
+let loadingWalk = false;
+let walkPreview:
+  | ReturnType<typeof import('./view3d/room-preview').mountRoomPreview>
+  | undefined;
 
 setupTabs(getElement('view-tabs'), (tab) => {
   activeTab = tab.id;
@@ -34,27 +36,33 @@ mountEditor(editor, store, (activeLevel) => {
   refreshPreviews();
 });
 
+store.subscribe((change) =>
+  walkPreview?.update(store.house, change === 'replace'),
+);
+window.addEventListener('pagehide', (event) => {
+  if (!event.persisted) walkPreview?.dispose();
+});
+
 function refreshPreviews(): void {
   if (activeTab === 'blueprint-tab') {
     blueprint.replaceChildren(createBlueprintPreview(store.house, levelId));
   }
-  const request = ++walkRequest;
-  disposeWalk?.();
-  disposeWalk = undefined;
-  if (activeTab === 'walk-tab') {
-    void showWalkPreview(request);
-  }
+  const walking = activeTab === 'walk-tab';
+  walkPreview?.setActive(walking);
+  if (walking && !walkPreview && !loadingWalk) void showWalkPreview();
 }
 
-async function showWalkPreview(request: number): Promise<void> {
+async function showWalkPreview(): Promise<void> {
+  loadingWalk = true;
   try {
     const { mountRoomPreview } = await import('./view3d/room-preview');
-    if (request === walkRequest)
-      disposeWalk = mountRoomPreview(walk, store.house);
+    walkPreview = mountRoomPreview(walk, store.house);
+    walkPreview.setActive(activeTab === 'walk-tab');
   } catch (error) {
-    if (request !== walkRequest) return;
     console.error('Failed to render the room preview', error);
     walk.textContent =
       'Không thể hiển thị mô hình 3D. Hãy kiểm tra hỗ trợ WebGL 2.';
+  } finally {
+    loadingWalk = false;
   }
 }

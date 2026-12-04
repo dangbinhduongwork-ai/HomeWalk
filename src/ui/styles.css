@@ -177,6 +177,54 @@ body {
   min-height: 0;
 }
 
+.walk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  font-size: 0.875rem;
+}
+
+.walk-toolbar label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  color: var(--muted);
+}
+
+.walk-toolbar button,
+.walk-toolbar select {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.walk-toolbar button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #e4f1ea;
+  color: var(--accent);
+}
+
+.walk-viewport {
+  margin-top: 0.65rem;
+}
+
+.walk-viewport canvas {
+  cursor: grab;
+}
+
+.walk-viewport canvas:active {
+  cursor: grabbing;
+}
+
+.walk-viewport [hidden] {
+  display: none;
+}
+
 @media (max-width: 32rem) {
   .site-header-inner,
   .workspace {

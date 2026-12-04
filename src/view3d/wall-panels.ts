@@ -1,19 +1,32 @@
 import { GEOMETRY_TOLERANCE } from '../schema/geometry';
 import type { Opening } from '../schema/house-file';
 
+export type WallPanel = {
+  left: number;
+  right: number;
+  low: number;
+  high: number;
+};
+
+export function openingCut(
+  length: number,
+  height: number,
+  { offset, width, sillHeight, height: openingHeight }: Opening,
+): WallPanel {
+  return {
+    left: Math.max(0, offset - width / 2),
+    right: Math.min(length, offset + width / 2),
+    low: sillHeight,
+    high: Math.min(height, sillHeight + openingHeight),
+  };
+}
+
 export function wallPanels(
   length: number,
   height: number,
-  openings: Opening[],
+  cuts: readonly WallPanel[],
 ) {
-  const cuts = openings.map(
-    ({ offset, width, sillHeight, height: openingHeight }) => ({
-      left: Math.max(0, offset - width / 2),
-      right: Math.min(length, offset + width / 2),
-      low: sillHeight,
-      high: Math.min(height, sillHeight + openingHeight),
-    }),
-  );
+  if (length <= GEOMETRY_TOLERANCE || height <= GEOMETRY_TOLERANCE) return [];
   const stops = [
     ...new Set([
       0,
@@ -21,10 +34,13 @@ export function wallPanels(
       ...cuts.flatMap(({ left, right }) => [left, right]),
     ]),
   ].sort((a, b) => a - b);
-  const panels: { left: number; right: number; low: number; high: number }[] =
-    [];
+  const panels: WallPanel[] = [];
   let left = 0;
   for (const right of stops.slice(1)) {
+    if (right - left <= GEOMETRY_TOLERANCE) {
+      left = right;
+      continue;
+    }
     const middle = left + (right - left) / 2;
     const active = cuts
       .filter((cut) => cut.left < middle && cut.right > middle)
@@ -39,5 +55,5 @@ export function wallPanels(
       panels.push({ left, right, low, high: height });
     left = right;
   }
-  return panels.filter(({ left, right }) => right - left > GEOMETRY_TOLERANCE);
+  return panels;
 }
