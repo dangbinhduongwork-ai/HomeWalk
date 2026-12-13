@@ -1,0 +1,1862 @@
+{
+  "version": 1,
+  "meta": {
+    "name": "Nhà 6 × 20 m · Lối vào tầng 2",
+    "northAngleDeg": 90,
+    "landscape": {
+      "lawn": true,
+      "trees": 12,
+      "sunAzimuth": 52,
+      "sunElevation": 32
+    }
+  },
+  "levels": [
+    {
+      "id": "tang-1",
+      "name": "Tầng 1",
+      "elevation": 0,
+      "height": 2.8,
+      "floorThickness": 0.2
+    },
+    {
+      "id": "tang-2",
+      "name": "Tầng 2",
+      "elevation": 3,
+      "height": 3.3,
+      "floorThickness": 0.2
+    }
+  ],
+  "walls": [
+    {
+      "id": "t2-mat-tien",
+      "levelId": "tang-2",
+      "start": [0.1, 0.1],
+      "end": [5.9, 0.1],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f4ecdd"
+    },
+    {
+      "id": "t2-trai",
+      "levelId": "tang-2",
+      "start": [0.1, 0.1],
+      "end": [0.1, 14.8],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t2-phai",
+      "levelId": "tang-2",
+      "start": [5.9, 0.1],
+      "end": [5.9, 14.8],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t2-khach-ngu",
+      "levelId": "tang-2",
+      "start": [0.1, 4.92],
+      "end": [5.9, 4.92],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#b2c5b7"
+    },
+    {
+      "id": "t2-ngu-1-2",
+      "levelId": "tang-2",
+      "start": [0.1, 8.52],
+      "end": [4.5, 8.52],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#e3c8ac"
+    },
+    {
+      "id": "t2-ngu-sanh",
+      "levelId": "tang-2",
+      "start": [0.1, 12.12],
+      "end": [5.9, 12.12],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t2-hanh-lang",
+      "levelId": "tang-2",
+      "start": [4.5, 4.92],
+      "end": [4.5, 12.12],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t2-ra-ban-cong",
+      "levelId": "tang-2",
+      "start": [0.1, 14.8],
+      "end": [5.9, 14.8],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t2-lan-can-sau",
+      "levelId": "tang-2",
+      "start": [0.1, 19.9],
+      "end": [5.9, 19.9],
+      "thickness": 0.2,
+      "material": "glass-railing",
+      "color": "#31484b",
+      "height": 1.1
+    },
+    {
+      "id": "t2-lan-can-trai",
+      "levelId": "tang-2",
+      "start": [0.1, 14.8],
+      "end": [0.1, 19.9],
+      "thickness": 0.2,
+      "material": "glass-railing",
+      "color": "#31484b",
+      "height": 1.1
+    },
+    {
+      "id": "t2-lan-can-phai",
+      "levelId": "tang-2",
+      "start": [5.9, 14.8],
+      "end": [5.9, 19.9],
+      "thickness": 0.2,
+      "material": "glass-railing",
+      "color": "#31484b",
+      "height": 1.1
+    },
+    {
+      "id": "t1-truoc",
+      "levelId": "tang-1",
+      "start": [0.1, 0.1],
+      "end": [5.9, 0.1],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#c1b9a8"
+    },
+    {
+      "id": "t1-trai",
+      "levelId": "tang-1",
+      "start": [0.1, 0.1],
+      "end": [0.1, 19.9],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t1-phai",
+      "levelId": "tang-1",
+      "start": [5.9, 0.1],
+      "end": [5.9, 19.9],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t1-sau",
+      "levelId": "tang-1",
+      "start": [0.1, 19.9],
+      "end": [5.9, 19.9],
+      "thickness": 0.2,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t1-ngan-1",
+      "levelId": "tang-1",
+      "start": [0.1, 3.86],
+      "end": [5.9, 3.86],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#b2c5b7"
+    },
+    {
+      "id": "t1-ngan-2",
+      "levelId": "tang-1",
+      "start": [0.1, 7.9],
+      "end": [4.5, 7.9],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#eadcc9"
+    },
+    {
+      "id": "t1-ngan-bep",
+      "levelId": "tang-1",
+      "start": [0.1, 12.12],
+      "end": [5.9, 12.12],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "t1-hanh-lang",
+      "levelId": "tang-1",
+      "start": [4.5, 3.86],
+      "end": [4.5, 12.12],
+      "thickness": 0.12,
+      "material": "son",
+      "color": "#f3ebdf"
+    },
+    {
+      "id": "nha-tam-truoc",
+      "levelId": "tang-1",
+      "start": [0.075, 21.875],
+      "end": [3.125, 21.875],
+      "thickness": 0.15,
+      "material": "son",
+      "color": "#dae2d7"
+    },
+    {
+      "id": "nha-tam-trai",
+      "levelId": "tang-1",
+      "start": [0.075, 21.875],
+      "end": [0.075, 25.125],
+      "thickness": 0.15,
+      "material": "son",
+      "color": "#dae2d7"
+    },
+    {
+      "id": "nha-tam-phai",
+      "levelId": "tang-1",
+      "start": [3.125, 21.875],
+      "end": [3.125, 25.125],
+      "thickness": 0.15,
+      "material": "son",
+      "color": "#dae2d7"
+    },
+    {
+      "id": "nha-tam-sau",
+      "levelId": "tang-1",
+      "start": [0.075, 25.125],
+      "end": [3.125, 25.125],
+      "thickness": 0.15,
+      "material": "son",
+      "color": "#dae2d7"
+    }
+  ],
+  "openings": [
+    {
+      "id": "t2-cua-chinh",
+      "wallId": "t2-mat-tien",
+      "type": "door",
+      "offset": 4.45,
+      "width": 1.8,
+      "height": 2.55,
+      "sillHeight": 0
+    },
+    {
+      "id": "t2-kinh-phong-khach",
+      "wallId": "t2-mat-tien",
+      "type": "window",
+      "offset": 1.82,
+      "width": 2.65,
+      "height": 1.95,
+      "sillHeight": 0.6
+    },
+    {
+      "id": "t2-loi-vao",
+      "wallId": "t2-khach-ngu",
+      "type": "door",
+      "offset": 5.08,
+      "width": 1.18,
+      "height": 2.5,
+      "sillHeight": 0
+    },
+    {
+      "id": "t2-cua-ngu-1",
+      "wallId": "t2-hanh-lang",
+      "type": "door",
+      "offset": 0.78,
+      "width": 0.95,
+      "height": 2.25,
+      "sillHeight": 0
+    },
+    {
+      "id": "t2-cua-ngu-2",
+      "wallId": "t2-hanh-lang",
+      "type": "door",
+      "offset": 4.38,
+      "width": 0.95,
+      "height": 2.25,
+      "sillHeight": 0
+    },
+    {
+      "id": "t2-loi-ra",
+      "wallId": "t2-ngu-sanh",
+      "type": "door",
+      "offset": 5.08,
+      "width": 1.18,
+      "height": 2.5,
+      "sillHeight": 0
+    },
+    {
+      "id": "t2-kinh-thang-ban-cong-1",
+      "wallId": "t2-ra-ban-cong",
+      "type": "window",
+      "offset": 1.06,
+      "width": 1.18,
+      "height": 1.35,
+      "sillHeight": 1.15
+    },
+    {
+      "id": "t2-kinh-thang-ban-cong-2",
+      "wallId": "t2-ra-ban-cong",
+      "type": "window",
+      "offset": 2.4,
+      "width": 1.18,
+      "height": 1.35,
+      "sillHeight": 1.15
+    },
+    {
+      "id": "t2-kinh-thang-ban-cong-3",
+      "wallId": "t2-ra-ban-cong",
+      "type": "window",
+      "offset": 3.74,
+      "width": 1.18,
+      "height": 1.35,
+      "sillHeight": 1.15
+    },
+    {
+      "id": "t2-cua-ban-cong",
+      "wallId": "t2-ra-ban-cong",
+      "type": "door",
+      "offset": 5.08,
+      "width": 1.18,
+      "height": 2.5,
+      "sillHeight": 0,
+      "doorStyle": "sliding"
+    },
+    {
+      "id": "t2-kinh-ngu-1",
+      "wallId": "t2-hanh-lang",
+      "type": "window",
+      "offset": 2.4,
+      "width": 1.52,
+      "height": 1.12,
+      "sillHeight": 1.25
+    },
+    {
+      "id": "t2-kinh-ngu-2",
+      "wallId": "t2-hanh-lang",
+      "type": "window",
+      "offset": 6,
+      "width": 1.52,
+      "height": 1.12,
+      "sillHeight": 1.25
+    },
+    {
+      "id": "t2-kinh-doc-1",
+      "wallId": "t2-phai",
+      "type": "window",
+      "offset": 6.6,
+      "width": 1.6,
+      "height": 1.5,
+      "sillHeight": 0.92
+    },
+    {
+      "id": "t2-kinh-doc-2",
+      "wallId": "t2-phai",
+      "type": "window",
+      "offset": 10.2,
+      "width": 1.6,
+      "height": 1.5,
+      "sillHeight": 0.92
+    },
+    {
+      "id": "t2-kinh-sanh",
+      "wallId": "t2-phai",
+      "type": "window",
+      "offset": 13.27,
+      "width": 1.65,
+      "height": 1.6,
+      "sillHeight": 0.82
+    },
+    {
+      "id": "t1-cua-1",
+      "wallId": "t1-ngan-1",
+      "type": "door",
+      "offset": 5.08,
+      "width": 1.08,
+      "height": 2.25,
+      "sillHeight": 0
+    },
+    {
+      "id": "t1-cua-2",
+      "wallId": "t1-hanh-lang",
+      "type": "door",
+      "offset": 3.18,
+      "width": 0.95,
+      "height": 2.25,
+      "sillHeight": 0
+    },
+    {
+      "id": "t1-cua-3",
+      "wallId": "t1-hanh-lang",
+      "type": "door",
+      "offset": 7.36,
+      "width": 0.95,
+      "height": 2.25,
+      "sillHeight": 0
+    },
+    {
+      "id": "t1-loi-bep",
+      "wallId": "t1-ngan-bep",
+      "type": "door",
+      "offset": 5.08,
+      "width": 1.18,
+      "height": 2.4,
+      "sillHeight": 0
+    },
+    {
+      "id": "t1-cua-bep-san-sau",
+      "wallId": "t1-sau",
+      "type": "door",
+      "offset": 0.7,
+      "width": 1,
+      "height": 2.25,
+      "sillHeight": 0,
+      "doorSwing": "outward"
+    },
+    {
+      "id": "t1-kinh-phong-1",
+      "wallId": "t1-truoc",
+      "type": "window",
+      "offset": 1.82,
+      "width": 2.64,
+      "height": 1.46,
+      "sillHeight": 1.0
+    },
+    {
+      "id": "t1-kinh-phong-2",
+      "wallId": "t1-hanh-lang",
+      "type": "window",
+      "offset": 1.69,
+      "width": 1.56,
+      "height": 1.22,
+      "sillHeight": 1.12
+    },
+    {
+      "id": "t1-kinh-phong-3",
+      "wallId": "t1-hanh-lang",
+      "type": "window",
+      "offset": 5.84,
+      "width": 1.56,
+      "height": 1.22,
+      "sillHeight": 1.12
+    },
+    {
+      "id": "t1-kinh-bep",
+      "wallId": "t1-sau",
+      "type": "window",
+      "offset": 4.4,
+      "width": 1.56,
+      "height": 1.28,
+      "sillHeight": 1.06
+    },
+    {
+      "id": "t1-kinh-ben-phong-1",
+      "wallId": "t1-ngan-1",
+      "type": "window",
+      "offset": 5.08,
+      "width": 1.08,
+      "height": 0.34,
+      "sillHeight": 2.34
+    },
+    {
+      "id": "t1-kinh-doc-2",
+      "wallId": "t1-phai",
+      "type": "window",
+      "offset": 5.45,
+      "width": 1.35,
+      "height": 1.27,
+      "sillHeight": 1.04
+    },
+    {
+      "id": "t1-kinh-doc-3",
+      "wallId": "t1-phai",
+      "type": "window",
+      "offset": 9.6,
+      "width": 1.35,
+      "height": 1.27,
+      "sillHeight": 1.04
+    },
+    {
+      "id": "t1-kinh-ban-an",
+      "wallId": "t1-trai",
+      "type": "window",
+      "offset": 16.74,
+      "width": 2.1,
+      "height": 1.5,
+      "sillHeight": 0.92
+    },
+    {
+      "id": "t1-kinh-chieu-nghi",
+      "wallId": "t1-trai",
+      "type": "window",
+      "offset": 13.3,
+      "width": 1.38,
+      "height": 0.65,
+      "sillHeight": 2.02
+    },
+    {
+      "id": "t2-kinh-chieu-nghi",
+      "wallId": "t2-trai",
+      "type": "window",
+      "offset": 13.3,
+      "width": 1.38,
+      "height": 1.48,
+      "sillHeight": 0.46
+    },
+    {
+      "id": "t1-cua-nha-tam",
+      "wallId": "nha-tam-truoc",
+      "type": "door",
+      "offset": 0.725,
+      "width": 1,
+      "height": 2.2,
+      "sillHeight": 0,
+      "doorSwing": "inward",
+      "doorStyle": "solid"
+    },
+    {
+      "id": "t1-thoang-wc",
+      "wallId": "nha-tam-trai",
+      "type": "window",
+      "offset": 2.29,
+      "width": 1.08,
+      "height": 0.52,
+      "sillHeight": 1.91
+    },
+    {
+      "id": "t1-thoang-tam",
+      "wallId": "nha-tam-sau",
+      "type": "window",
+      "offset": 1.35,
+      "width": 1.12,
+      "height": 0.56,
+      "sillHeight": 1.91
+    }
+  ],
+  "rooms": [
+    {
+      "id": "t2-khach",
+      "levelId": "tang-2",
+      "name": "Phòng khách",
+      "polygon": [
+        [0.2, 0.2],
+        [5.8, 0.2],
+        [5.8, 4.86],
+        [0.2, 4.86],
+        [0.2, 0.2]
+      ],
+      "floorMaterial": "da",
+      "floorColor": "#e6ddce"
+    },
+    {
+      "id": "t2-ngu-1",
+      "levelId": "tang-2",
+      "name": "Phòng ngủ 1",
+      "polygon": [
+        [0.2, 4.98],
+        [4.44, 4.98],
+        [4.44, 8.46],
+        [0.2, 8.46],
+        [0.2, 4.98]
+      ],
+      "floorMaterial": "go",
+      "floorColor": "#c9966a"
+    },
+    {
+      "id": "t2-ngu-2",
+      "levelId": "tang-2",
+      "name": "Phòng ngủ 2",
+      "polygon": [
+        [0.2, 8.58],
+        [4.44, 8.58],
+        [4.44, 12.06],
+        [0.2, 12.06],
+        [0.2, 8.58]
+      ],
+      "floorMaterial": "go",
+      "floorColor": "#d3ab81"
+    },
+    {
+      "id": "t2-hanh-lang",
+      "levelId": "tang-2",
+      "name": "Hành lang",
+      "polygon": [
+        [4.56, 4.98],
+        [5.8, 4.98],
+        [5.8, 12.06],
+        [4.56, 12.06],
+        [4.56, 4.98]
+      ],
+      "floorMaterial": "gach-men",
+      "floorColor": "#e5ddcf"
+    },
+    {
+      "id": "t2-sanh",
+      "levelId": "tang-2",
+      "name": "Sảnh thang",
+      "polygon": [
+        [0.2, 12.18],
+        [5.8, 12.18],
+        [5.8, 14.7],
+        [0.2, 14.7],
+        [0.2, 12.18]
+      ],
+      "floorMaterial": "gach-men",
+      "floorColor": "#e6ded0"
+    },
+    {
+      "id": "t2-ban-cong",
+      "levelId": "tang-2",
+      "name": "Ban công",
+      "polygon": [
+        [0.2, 14.9],
+        [5.8, 14.9],
+        [5.8, 19.8],
+        [0.2, 19.8],
+        [0.2, 14.9]
+      ],
+      "floorMaterial": "gach-chong-truot",
+      "floorColor": "#d4c4ac",
+      "ceilingMaterial": "mai-tre",
+      "ceilingColor": "#cf9d5f"
+    },
+    {
+      "id": "t1-phong-1",
+      "levelId": "tang-1",
+      "name": "Phòng 1",
+      "polygon": [
+        [0.2, 0.2],
+        [5.8, 0.2],
+        [5.8, 3.8],
+        [0.2, 3.8],
+        [0.2, 0.2]
+      ],
+      "floorMaterial": "go",
+      "floorColor": "#d0ad82"
+    },
+    {
+      "id": "t1-phong-2",
+      "levelId": "tang-1",
+      "name": "Phòng 2",
+      "polygon": [
+        [0.2, 3.92],
+        [4.44, 3.92],
+        [4.44, 7.84],
+        [0.2, 7.84],
+        [0.2, 3.92]
+      ],
+      "floorMaterial": "go",
+      "floorColor": "#c49872"
+    },
+    {
+      "id": "t1-phong-3",
+      "levelId": "tang-1",
+      "name": "Phòng 3",
+      "polygon": [
+        [0.2, 7.96],
+        [4.44, 7.96],
+        [4.44, 12.06],
+        [0.2, 12.06],
+        [0.2, 7.96]
+      ],
+      "floorMaterial": "gach-men",
+      "floorColor": "#deceba"
+    },
+    {
+      "id": "t1-hanh-lang",
+      "levelId": "tang-1",
+      "name": "Hành lang",
+      "polygon": [
+        [4.56, 3.92],
+        [5.8, 3.92],
+        [5.8, 12.06],
+        [4.56, 12.06],
+        [4.56, 3.92]
+      ],
+      "floorMaterial": "gach-men",
+      "floorColor": "#e5ddcf"
+    },
+    {
+      "id": "t1-bep",
+      "levelId": "tang-1",
+      "name": "Bếp và bàn ăn",
+      "polygon": [
+        [0.2, 12.18],
+        [5.8, 12.18],
+        [5.8, 19.8],
+        [0.2, 19.8],
+        [0.2, 12.18]
+      ],
+      "floorMaterial": "gach-men",
+      "floorColor": "#e7e0d5"
+    },
+    {
+      "id": "t1-tam-wc",
+      "levelId": "tang-1",
+      "name": "Phòng tắm và WC sân sau",
+      "polygon": [
+        [0.15, 21.95],
+        [3.05, 21.95],
+        [3.05, 25.05],
+        [0.15, 25.05],
+        [0.15, 21.95]
+      ],
+      "floorMaterial": "gach-chong-truot",
+      "floorColor": "#9bb6b2",
+      "ceilingMaterial": "mai-bang",
+      "ceilingColor": "#f1efe6"
+    }
+  ],
+  "stairs": [
+    {
+      "id": "thang-chu-u",
+      "levelId": "tang-1",
+      "toLevelId": "tang-2",
+      "position": [2.4, 13.4],
+      "rotationDeg": 90,
+      "width": 2.36,
+      "length": 4.32,
+      "style": "u-shape",
+      "steps": 19,
+      "flightSteps": 9,
+      "landing": 1.62,
+      "gap": 0.16,
+      "finish": "wood",
+      "color": "#b58a61",
+      "railing": "glass",
+      "railHeight": 1.14,
+      "railSide": "auto",
+      "treadThickness": 0.28
+    },
+    {
+      "id": "thang-mat-tien",
+      "levelId": "tang-1",
+      "toLevelId": "tang-2",
+      "startHeight": 1,
+      "position": [4.55, -3.2],
+      "rotationDeg": 0,
+      "width": 2.1,
+      "length": 3.6,
+      "style": "straight",
+      "steps": 12,
+      "finish": "stone",
+      "color": "#c2b59e",
+      "railing": "glass",
+      "railHeight": 1.1,
+      "railSide": "both",
+      "treadThickness": 0.3
+    }
+  ],
+  "furniture": [
+    {
+      "id": "t2-sofa",
+      "levelId": "tang-2",
+      "kind": "sofa",
+      "name": "Sofa ba chỗ",
+      "position": [3.48, 2.4],
+      "rotationDeg": 90,
+      "size": [2.7, 0.94, 0.88],
+      "color": "#6f9082",
+      "sections": 3
+    },
+    {
+      "id": "t2-tra",
+      "levelId": "tang-2",
+      "kind": "round-block",
+      "name": "Bàn trà đá",
+      "position": [2.27, 2.4],
+      "rotationDeg": 90,
+      "size": [1.25, 0.66, 0.39],
+      "color": "#d4b99d",
+      "finish": "stone"
+    },
+    {
+      "id": "t2-tivi",
+      "levelId": "tang-2",
+      "kind": "tv-stand",
+      "name": "Kệ tivi gỗ",
+      "position": [0.46, 2.4],
+      "rotationDeg": -90,
+      "size": [2.26, 0.46, 1.43],
+      "color": "#936243"
+    },
+    {
+      "id": "t2-giay",
+      "levelId": "tang-2",
+      "kind": "base-cabinet",
+      "name": "Tủ giày",
+      "position": [5.58, 1.28],
+      "rotationDeg": 90,
+      "size": [1.65, 0.36, 0.98],
+      "color": "#b5845e",
+      "sections": 3,
+      "finish": "wood",
+      "topFinish": "wood"
+    },
+    {
+      "id": "t2-ke-khach",
+      "levelId": "tang-2",
+      "kind": "shelf",
+      "name": "Kệ trang trí",
+      "position": [1.8, 4.64],
+      "rotationDeg": 180,
+      "size": [2.3, 0.36, 1.55],
+      "color": "#b5845e",
+      "sections": 4
+    },
+    {
+      "id": "t2-xanh-khach",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [0.58, 0.61],
+      "rotationDeg": 0,
+      "size": [0.58, 0.58, 1.44],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-xanh-ke",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [3.55, 4.45],
+      "rotationDeg": 0,
+      "size": [0.58, 0.58, 1.24],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-giuong-1",
+      "levelId": "tang-2",
+      "kind": "bed",
+      "name": "Giường ngủ 1",
+      "position": [1.92, 6.06],
+      "rotationDeg": 0,
+      "size": [1.8, 2.08, 1.02],
+      "color": "#688f85"
+    },
+    {
+      "id": "t2-dau-giuong-1-trai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Táp đầu giường",
+      "position": [0.7, 5.26],
+      "rotationDeg": 0,
+      "size": [0.43, 0.45, 0.48],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-dau-giuong-1-phai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Táp đầu giường",
+      "position": [3.14, 5.26],
+      "rotationDeg": 0,
+      "size": [0.43, 0.45, 0.48],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-tu-ao-1",
+      "levelId": "tang-2",
+      "kind": "wardrobe",
+      "name": "Tủ áo 1",
+      "position": [1.45, 8.12],
+      "rotationDeg": 180,
+      "size": [1.94, 0.6, 2.42],
+      "color": "#bf976f",
+      "sections": 4
+    },
+    {
+      "id": "t2-ban-1",
+      "levelId": "tang-2",
+      "kind": "desk",
+      "name": "Bàn cạnh cửa sổ",
+      "position": [4.11, 7.32],
+      "rotationDeg": 90,
+      "size": [1.25, 0.58, 0.75],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-xanh-1",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [0.54, 6.86],
+      "rotationDeg": 0,
+      "size": [0.4, 0.4, 0.82],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-giuong-2",
+      "levelId": "tang-2",
+      "kind": "bed",
+      "name": "Giường ngủ 2",
+      "position": [1.92, 9.66],
+      "rotationDeg": 0,
+      "size": [1.6, 2.08, 1.02],
+      "color": "#c48d73"
+    },
+    {
+      "id": "t2-dau-giuong-2-trai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Táp đầu giường",
+      "position": [0.7, 8.86],
+      "rotationDeg": 0,
+      "size": [0.43, 0.45, 0.48],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-dau-giuong-2-phai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Táp đầu giường",
+      "position": [3.14, 8.86],
+      "rotationDeg": 0,
+      "size": [0.43, 0.45, 0.48],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-tu-ao-2",
+      "levelId": "tang-2",
+      "kind": "wardrobe",
+      "name": "Tủ áo 2",
+      "position": [1.45, 11.72],
+      "rotationDeg": 180,
+      "size": [1.94, 0.6, 2.42],
+      "color": "#c6a780",
+      "sections": 4
+    },
+    {
+      "id": "t2-ban-2",
+      "levelId": "tang-2",
+      "kind": "desk",
+      "name": "Bàn cạnh cửa sổ",
+      "position": [4.11, 10.92],
+      "rotationDeg": 90,
+      "size": [1.25, 0.58, 0.75],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t2-xanh-2",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [0.54, 10.46],
+      "rotationDeg": 0,
+      "size": [0.4, 0.4, 0.82],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-chan-thang-ben",
+      "levelId": "tang-2",
+      "kind": "glass-railing",
+      "name": "Lan can cạnh ô thang",
+      "position": [4.5865, 12.888],
+      "rotationDeg": 90,
+      "size": [1.336, 0.053, 1.14],
+      "color": "#31484b"
+    },
+    {
+      "id": "t2-cay-trai",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [0.63, 18.76],
+      "rotationDeg": 0,
+      "size": [0.72, 0.72, 1.6],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-cay-phai",
+      "levelId": "tang-2",
+      "kind": "planter",
+      "name": "Chậu cây",
+      "position": [5.44, 17.91],
+      "rotationDeg": 0,
+      "size": [0.49, 0.49, 1],
+      "color": "#62894f"
+    },
+    {
+      "id": "t2-ghe-ban-cong",
+      "levelId": "tang-2",
+      "kind": "sofa",
+      "name": "Ghế đôi ngoài trời",
+      "position": [1.94, 19.36],
+      "rotationDeg": 180,
+      "size": [1.92, 0.73, 0.78],
+      "color": "#a66c4b",
+      "sections": 2
+    },
+    {
+      "id": "t2-ban-ban-cong",
+      "levelId": "tang-2",
+      "kind": "cylinder",
+      "name": "Bàn tròn ngoài trời",
+      "position": [1.98, 18.35],
+      "rotationDeg": 0,
+      "size": [0.56, 0.56, 0.48],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t1-ban-lam-viec",
+      "levelId": "tang-1",
+      "kind": "desk",
+      "name": "Bàn làm việc",
+      "position": [1.92, 0.63],
+      "rotationDeg": 0,
+      "size": [2.05, 0.74, 0.76],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t1-ke-tai-lieu",
+      "levelId": "tang-1",
+      "kind": "shelf",
+      "name": "Kệ hồ sơ",
+      "position": [0.44, 1.84],
+      "rotationDeg": -90,
+      "size": [2.44, 0.4, 1.92],
+      "color": "#9c734f",
+      "sections": 5
+    },
+    {
+      "id": "t1-ghe-lam-viec",
+      "levelId": "tang-1",
+      "kind": "sofa",
+      "name": "Ghế tiếp khách",
+      "position": [2.14, 3.3],
+      "rotationDeg": 180,
+      "size": [1.96, 0.84, 0.82],
+      "color": "#638778"
+    },
+    {
+      "id": "t1-tu-ho-so",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Tủ hồ sơ",
+      "position": [4.18, 0.53],
+      "rotationDeg": 0,
+      "size": [1.95, 0.55, 0.86],
+      "color": "#b2c5b7",
+      "sections": 3,
+      "topFinish": "wood"
+    },
+    {
+      "id": "t1-sach-doc",
+      "levelId": "tang-1",
+      "kind": "shelf",
+      "name": "Tủ sách tường",
+      "position": [2.3, 4.17],
+      "rotationDeg": 0,
+      "size": [3.84, 0.39, 2.17],
+      "color": "#b5845e",
+      "sections": 6
+    },
+    {
+      "id": "t1-sach-trai",
+      "levelId": "tang-1",
+      "kind": "shelf",
+      "name": "Kệ sách thấp",
+      "position": [0.42, 6.04],
+      "rotationDeg": -90,
+      "size": [3.08, 0.36, 1.04],
+      "color": "#b5845e",
+      "sections": 5
+    },
+    {
+      "id": "t1-ghe-doc",
+      "levelId": "tang-1",
+      "kind": "sofa",
+      "name": "Ghế đọc sách",
+      "position": [3.89, 5.52],
+      "rotationDeg": 90,
+      "size": [1.78, 0.91, 0.91],
+      "color": "#bf8459"
+    },
+    {
+      "id": "t1-ban-doc",
+      "levelId": "tang-1",
+      "kind": "cylinder",
+      "name": "Bàn trà tròn",
+      "position": [2.42, 5.72],
+      "rotationDeg": 0,
+      "size": [0.8, 0.8, 0.39],
+      "color": "#bfa58b",
+      "finish": "stone"
+    },
+    {
+      "id": "t1-ghe-doc-nho",
+      "levelId": "tang-1",
+      "kind": "sofa",
+      "name": "Ghế bành",
+      "position": [1.55, 7.2],
+      "rotationDeg": 180,
+      "size": [1.13, 0.93, 0.89],
+      "color": "#638778",
+      "sections": 1
+    },
+    {
+      "id": "t1-ghe-chung",
+      "levelId": "tang-1",
+      "kind": "sofa",
+      "name": "Sofa gia đình",
+      "position": [3.85, 9.48],
+      "rotationDeg": 90,
+      "size": [2.34, 0.92, 0.86],
+      "color": "#718897"
+    },
+    {
+      "id": "t1-tivi-chung",
+      "levelId": "tang-1",
+      "kind": "tv-stand",
+      "name": "Kệ TV phòng sinh hoạt",
+      "position": [0.49, 9.48],
+      "rotationDeg": -90,
+      "size": [2.2, 0.48, 1.47],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t1-ban-chung",
+      "levelId": "tang-1",
+      "kind": "round-block",
+      "name": "Bàn trà",
+      "position": [2.31, 9.48],
+      "rotationDeg": 90,
+      "size": [1.28, 0.68, 0.4],
+      "color": "#b5845e"
+    },
+    {
+      "id": "t1-tu-chung",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Tủ đồ chơi",
+      "position": [1.67, 11.75],
+      "rotationDeg": 180,
+      "size": [2.5, 0.48, 0.78],
+      "color": "#b2c5b7",
+      "sections": 4,
+      "topFinish": "wood"
+    },
+    {
+      "id": "t1-ban-an",
+      "levelId": "tang-1",
+      "kind": "dining-table",
+      "name": "Bàn ăn 6 người",
+      "position": [2.39, 16.84],
+      "rotationDeg": 0,
+      "size": [1.95, 0.94, 0.76],
+      "color": "#aa7146",
+      "sections": 3
+    },
+    {
+      "id": "t1-tu-lanh",
+      "levelId": "tang-1",
+      "kind": "fridge",
+      "name": "Tủ lạnh",
+      "position": [1.84, 19.39],
+      "rotationDeg": 180,
+      "size": [0.84, 0.74, 1.91],
+      "color": "#93a09f",
+      "groupId": "bep-chu-l"
+    },
+    {
+      "id": "t1-tu-duoi-1",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Ngăn kéo",
+      "position": [2.45, 19.46],
+      "rotationDeg": 180,
+      "size": [0.38, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "front": "drawers",
+      "sections": 3
+    },
+    {
+      "id": "t1-bep-nau",
+      "levelId": "tang-1",
+      "kind": "cooktop",
+      "name": "Bếp từ và lò nướng",
+      "position": [3.08, 19.46],
+      "rotationDeg": 180,
+      "size": [0.88, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar"
+    },
+    {
+      "id": "t1-so-che",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Bàn sơ chế",
+      "position": [5.46, 18.58],
+      "rotationDeg": 90,
+      "size": [1.12, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "sections": 2
+    },
+    {
+      "id": "t1-tu-goc",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Tủ góc",
+      "position": [5.44, 19.46],
+      "rotationDeg": 180,
+      "size": [0.68, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "sections": 2
+    },
+    {
+      "id": "t1-bon-rua",
+      "levelId": "tang-1",
+      "kind": "kitchen-counter",
+      "name": "Chậu rửa",
+      "position": [4.5, 19.46],
+      "rotationDeg": 180,
+      "size": [1.2, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "sections": 2
+    },
+    {
+      "id": "t1-tu-duoi-2",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Tủ dụng cụ",
+      "position": [5.46, 17.59],
+      "rotationDeg": 90,
+      "size": [0.86, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "sections": 3,
+      "front": "drawers"
+    },
+    {
+      "id": "t1-tu-tren-1",
+      "levelId": "tang-1",
+      "kind": "wall-cabinet",
+      "name": "Tủ gia vị",
+      "position": [2.45, 19.6],
+      "rotationDeg": 180,
+      "size": [0.38, 0.36, 0.83],
+      "color": "#eadcc9",
+      "groupId": "bep-chu-l",
+      "elevation": 1.52,
+      "handles": "none",
+      "sections": 1
+    },
+    {
+      "id": "t1-hut-mui",
+      "levelId": "tang-1",
+      "kind": "hood",
+      "name": "Máy hút mùi",
+      "position": [3.08, 19.55],
+      "rotationDeg": 180,
+      "size": [0.88, 0.46, 0.73],
+      "color": "#9da6a4",
+      "groupId": "bep-chu-l",
+      "elevation": 1.61
+    },
+    {
+      "id": "t1-tu-tren-2",
+      "levelId": "tang-1",
+      "kind": "wall-cabinet",
+      "name": "Tủ bát đĩa",
+      "position": [5.6, 18.98],
+      "rotationDeg": 90,
+      "size": [1.6, 0.36, 0.83],
+      "color": "#eadcc9",
+      "groupId": "bep-chu-l",
+      "elevation": 1.52,
+      "handles": "none",
+      "sections": 3
+    },
+    {
+      "id": "t1-tu-tren-3",
+      "levelId": "tang-1",
+      "kind": "wall-cabinet",
+      "name": "Tủ treo bên",
+      "position": [5.6, 17.67],
+      "rotationDeg": 90,
+      "size": [1.02, 0.36, 0.83],
+      "color": "#eadcc9",
+      "groupId": "bep-chu-l",
+      "elevation": 1.52,
+      "handles": "none",
+      "sections": 2
+    },
+    {
+      "id": "tru-trai",
+      "levelId": "tang-1",
+      "kind": "block",
+      "name": "Trụ đỡ sảnh trái",
+      "position": [3.62, -0.7],
+      "rotationDeg": 0,
+      "size": [0.24, 1.4, 2.84],
+      "color": "#b8ad9b",
+      "finish": "concrete"
+    },
+    {
+      "id": "lan-can-duoi-trai",
+      "levelId": "tang-1",
+      "kind": "glass-railing",
+      "name": "Lan can sân trước bên trái",
+      "position": [0.076, -6.5],
+      "rotationDeg": 90,
+      "size": [3, 0.15, 1.1],
+      "color": "#31484b",
+      "elevation": 1
+    },
+    {
+      "id": "lan-can-tren-trai",
+      "levelId": "tang-2",
+      "kind": "glass-railing",
+      "name": "Lan can sảnh trên trái",
+      "position": [3.576, -0.7],
+      "rotationDeg": 90,
+      "size": [1.4, 0.15, 1.1],
+      "color": "#31484b"
+    },
+    {
+      "id": "tru-phai",
+      "levelId": "tang-1",
+      "kind": "block",
+      "name": "Trụ đỡ sảnh phải",
+      "position": [5.48, -0.7],
+      "rotationDeg": 0,
+      "size": [0.24, 1.4, 2.84],
+      "color": "#b8ad9b",
+      "finish": "concrete"
+    },
+    {
+      "id": "lan-can-duoi-phai",
+      "levelId": "tang-1",
+      "kind": "glass-railing",
+      "name": "Lan can sân trước bên phải",
+      "position": [5.924, -6.5],
+      "rotationDeg": 90,
+      "size": [3, 0.15, 1.1],
+      "color": "#31484b",
+      "elevation": 1
+    },
+    {
+      "id": "lan-can-tren-phai",
+      "levelId": "tang-2",
+      "kind": "glass-railing",
+      "name": "Lan can sảnh trên phải",
+      "position": [5.524, -0.7],
+      "rotationDeg": 90,
+      "size": [1.4, 0.15, 1.1],
+      "color": "#31484b"
+    },
+    {
+      "id": "mai-hien",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Mái che cửa chính",
+      "position": [4.55, -0.87],
+      "rotationDeg": 0,
+      "size": [2.75, 1.74, 0.15],
+      "color": "#ebe4d6",
+      "elevation": 2.8,
+      "groupId": "mai-hien",
+      "finish": "concrete"
+    },
+    {
+      "id": "tran-hien",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Trần gỗ mái hiên",
+      "position": [4.55, -0.85],
+      "rotationDeg": 0,
+      "size": [2.63, 1.69, 0.038],
+      "color": "#ae7044",
+      "elevation": 2.762,
+      "groupId": "mai-hien",
+      "finish": "wood"
+    },
+    {
+      "id": "vien-hien",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Viền mái hiên",
+      "position": [4.55, -1.755],
+      "rotationDeg": 0,
+      "size": [2.75, 0.03, 0.125],
+      "color": "#424946",
+      "elevation": 2.805,
+      "groupId": "mai-hien",
+      "finish": "metal"
+    },
+    {
+      "id": "lam-cua-0",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Lam gỗ cạnh cửa",
+      "position": [3.221, -0.065],
+      "rotationDeg": 0,
+      "size": [0.046, 0.13, 2.76],
+      "color": "#9d633a",
+      "groupId": "lam-cua",
+      "finish": "wood"
+    },
+    {
+      "id": "lam-cua-1",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Lam gỗ cạnh cửa",
+      "position": [3.305, -0.065],
+      "rotationDeg": 0,
+      "size": [0.046, 0.13, 2.76],
+      "color": "#9d633a",
+      "groupId": "lam-cua",
+      "finish": "wood"
+    },
+    {
+      "id": "lam-cua-2",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Lam gỗ cạnh cửa",
+      "position": [3.389, -0.065],
+      "rotationDeg": 0,
+      "size": [0.046, 0.13, 2.76],
+      "color": "#9d633a",
+      "groupId": "lam-cua",
+      "finish": "wood"
+    },
+    {
+      "id": "lam-cua-3",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Lam gỗ cạnh cửa",
+      "position": [3.473, -0.065],
+      "rotationDeg": 0,
+      "size": [0.046, 0.13, 2.76],
+      "color": "#9d633a",
+      "groupId": "lam-cua",
+      "finish": "wood"
+    },
+    {
+      "id": "lam-cua-4",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Lam gỗ cạnh cửa",
+      "position": [3.557, -0.065],
+      "rotationDeg": 0,
+      "size": [0.046, 0.13, 2.76],
+      "color": "#9d633a",
+      "groupId": "lam-cua",
+      "finish": "wood"
+    },
+    {
+      "id": "bon-cay",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Bồn cây trước cửa sổ",
+      "position": [1.8, -0.2],
+      "rotationDeg": 0,
+      "size": [2.58, 0.4, 0.33],
+      "color": "#e6ddca",
+      "elevation": 0.23,
+      "groupId": "bon-cay",
+      "finish": "concrete"
+    },
+    {
+      "id": "cay-cua-so-0",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [0.77, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.39],
+      "color": "#62864a",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-cua-so-1",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [1.18, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.44],
+      "color": "#466b41",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-cua-so-2",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [1.59, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.38],
+      "color": "#62864a",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-cua-so-3",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [2.0, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.39],
+      "color": "#466b41",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-cua-so-4",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [2.41, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.44],
+      "color": "#62864a",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-cua-so-5",
+      "levelId": "tang-2",
+      "kind": "shrub",
+      "name": "Cây xanh bệ cửa",
+      "position": [2.82, -0.194],
+      "rotationDeg": 0,
+      "size": [0.375, 0.35, 0.38],
+      "color": "#466b41",
+      "elevation": 0.54,
+      "groupId": "bon-cay"
+    },
+    {
+      "id": "cay-san-0",
+      "levelId": "tang-1",
+      "kind": "shrub",
+      "name": "Cây dọc bậc thang",
+      "position": [2.86, -1.02],
+      "rotationDeg": 0,
+      "size": [1.02, 1.06, 1.08],
+      "color": "#537649"
+    },
+    {
+      "id": "cay-san-1",
+      "levelId": "tang-1",
+      "kind": "shrub",
+      "name": "Cây dọc bậc thang",
+      "position": [2.86, -2.14],
+      "rotationDeg": 0,
+      "size": [1.02, 1.06, 0.95],
+      "color": "#537649"
+    },
+    {
+      "id": "cay-san-2",
+      "levelId": "tang-1",
+      "kind": "shrub",
+      "name": "Cây dọc bậc thang",
+      "position": [2.86, -3.26],
+      "rotationDeg": 0,
+      "size": [1.02, 1.06, 0.85],
+      "color": "#537649"
+    },
+    {
+      "id": "cay-san-3",
+      "levelId": "tang-1",
+      "kind": "shrub",
+      "name": "Cây dọc bậc thang",
+      "position": [2.86, -4.38],
+      "rotationDeg": 0,
+      "size": [1.02, 1.06, 0.73],
+      "color": "#537649"
+    },
+    {
+      "id": "cay-mat-tien",
+      "levelId": "tang-1",
+      "kind": "tree",
+      "name": "Cây sân trước",
+      "position": [0.77, -2.45],
+      "rotationDeg": 0,
+      "size": [1.76, 1.72, 3.02],
+      "color": "#629150"
+    },
+    {
+      "id": "t1-cay-doc",
+      "levelId": "tang-1",
+      "kind": "planter",
+      "name": "Cây bên cửa sổ",
+      "position": [5.38, 0.65],
+      "rotationDeg": 0,
+      "size": [0.54, 0.54, 1.4],
+      "color": "#6d9158"
+    },
+    {
+      "id": "t1-ban-phu",
+      "levelId": "tang-1",
+      "kind": "cylinder",
+      "name": "Bàn cạnh sofa",
+      "position": [3.65, 3.31],
+      "rotationDeg": 0,
+      "size": [0.5, 0.5, 0.44],
+      "color": "#ae784c"
+    },
+    {
+      "id": "t1-tu-hep",
+      "levelId": "tang-1",
+      "kind": "base-cabinet",
+      "name": "Tủ kéo hẹp",
+      "position": [3.71, 19.46],
+      "rotationDeg": 180,
+      "size": [0.38, 0.64, 0.87],
+      "color": "#638778",
+      "groupId": "bep-chu-l",
+      "topFinish": "stone",
+      "topThickness": 0.045,
+      "handles": "bar",
+      "sections": 1
+    },
+    {
+      "id": "lan-can-san-vuon",
+      "levelId": "tang-1",
+      "kind": "glass-railing",
+      "name": "Lan can sân phía vườn",
+      "position": [1.82, -5.076],
+      "rotationDeg": 0,
+      "size": [3.34, 0.15, 1.1],
+      "color": "#31484b",
+      "elevation": 1
+    },
+    {
+      "id": "chau-san-1",
+      "levelId": "tang-1",
+      "kind": "planter",
+      "name": "Chậu cây sân trước",
+      "position": [0.55, -5.56],
+      "rotationDeg": 0,
+      "size": [0.55, 0.55, 1.02],
+      "color": "#62894f",
+      "elevation": 1
+    },
+    {
+      "id": "chau-san-2",
+      "levelId": "tang-1",
+      "kind": "planter",
+      "name": "Chậu cây sân trước",
+      "position": [0.55, -7.45],
+      "rotationDeg": 0,
+      "size": [0.55, 0.55, 1.02],
+      "color": "#62894f",
+      "elevation": 1
+    },
+    {
+      "id": "chau-san-3",
+      "levelId": "tang-1",
+      "kind": "planter",
+      "name": "Chậu cây sân trước",
+      "position": [5.45, -7.45],
+      "rotationDeg": 0,
+      "size": [0.55, 0.55, 1.02],
+      "color": "#62894f",
+      "elevation": 1
+    },
+    {
+      "id": "t1-bon-cau",
+      "levelId": "tang-1",
+      "kind": "toilet",
+      "name": "Bồn cầu",
+      "position": [0.55, 24.33],
+      "rotationDeg": -90,
+      "size": [0.46, 0.74, 0.81],
+      "color": "#fffdf7"
+    },
+    {
+      "id": "t1-lavabo",
+      "levelId": "tang-1",
+      "kind": "vanity",
+      "name": "Lavabo và gương",
+      "position": [2.76, 22.59],
+      "rotationDeg": 90,
+      "size": [1.03, 0.54, 1.95],
+      "color": "#ae835d",
+      "finish": "wood"
+    },
+    {
+      "id": "t1-voi-sen",
+      "levelId": "tang-1",
+      "kind": "shower",
+      "name": "Sen tắm đứng",
+      "position": [2.43, 24.74],
+      "rotationDeg": 180,
+      "size": [0.44, 0.58, 2.24],
+      "color": "#a5afaf",
+      "finish": "metal"
+    },
+    {
+      "id": "t1-vach-tam",
+      "levelId": "tang-1",
+      "kind": "block",
+      "name": "Vách kính ngăn khu tắm",
+      "position": [1.71, 24.39],
+      "rotationDeg": 0,
+      "size": [0.025, 1.32, 2.1],
+      "color": "#8fb9bd",
+      "finish": "glass"
+    },
+    {
+      "id": "t1-nep-tam",
+      "levelId": "tang-1",
+      "kind": "block",
+      "name": "Nẹp vách kính",
+      "position": [1.71, 23.73],
+      "rotationDeg": 0,
+      "size": [0.036, 0.036, 2.1],
+      "color": "#3b4e50",
+      "finish": "metal"
+    },
+    {
+      "id": "t1-thoat-san",
+      "levelId": "tang-1",
+      "kind": "paver",
+      "name": "Rãnh thoát nước",
+      "position": [2.4, 24.29],
+      "rotationDeg": 0,
+      "size": [0.66, 0.07, 0.009],
+      "color": "#4b5d64",
+      "finish": "metal"
+    },
+    {
+      "id": "t2-may-giat",
+      "levelId": "tang-2",
+      "kind": "washer",
+      "name": "Máy giặt cửa trước",
+      "position": [0.57, 16.37],
+      "rotationDeg": -90,
+      "size": [0.64, 0.68, 0.88],
+      "color": "#e4e8e6",
+      "finish": "paint"
+    },
+    {
+      "id": "t2-chau-giat",
+      "levelId": "tang-2",
+      "kind": "kitchen-counter",
+      "name": "Chậu giặt và tủ đồ",
+      "position": [0.54, 17.23],
+      "rotationDeg": -90,
+      "size": [1.04, 0.64, 0.87],
+      "color": "#88a397",
+      "finish": "paint"
+    },
+    {
+      "id": "t2-gian-phoi",
+      "levelId": "tang-2",
+      "kind": "drying-rack",
+      "name": "Giàn phơi đồ",
+      "position": [3.94, 19.37],
+      "rotationDeg": 0,
+      "size": [1.92, 0.68, 1.78],
+      "color": "#647576",
+      "finish": "metal"
+    },
+    {
+      "id": "t2-cot-trai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Cột đỡ mái ban công",
+      "position": [0.29, 19.71],
+      "rotationDeg": 0,
+      "size": [0.16, 0.16, 2.85],
+      "color": "#595f55",
+      "finish": "metal"
+    },
+    {
+      "id": "t2-cot-phai",
+      "levelId": "tang-2",
+      "kind": "block",
+      "name": "Cột đỡ mái ban công",
+      "position": [5.71, 19.71],
+      "rotationDeg": 0,
+      "size": [0.16, 0.16, 2.85],
+      "color": "#595f55",
+      "finish": "metal"
+    }
+  ],
+  "site": [
+    {
+      "id": "duong-truoc-nha",
+      "levelId": "tang-1",
+      "kind": "road",
+      "start": [-5, -10.5],
+      "end": [11, -10.5],
+      "width": 5,
+      "startHeight": 1,
+      "endHeight": 1,
+      "finish": "asphalt",
+      "markings": true
+    },
+    {
+      "id": "san-chan-thang",
+      "levelId": "tang-1",
+      "kind": "yard",
+      "name": "Sân trước",
+      "start": [3, -8],
+      "end": [3, -5],
+      "width": 6,
+      "startHeight": 1,
+      "endHeight": 1,
+      "finish": "tile"
+    },
+    {
+      "id": "sanh-vao",
+      "levelId": "tang-2",
+      "kind": "yard",
+      "name": "Sảnh vào",
+      "start": [4.55, -1.4],
+      "end": [4.55, 0],
+      "width": 2.1,
+      "startHeight": 0,
+      "endHeight": 0,
+      "finish": "stone"
+    },
+    {
+      "id": "san-sau-bep",
+      "levelId": "tang-1",
+      "kind": "yard",
+      "name": "Sân sau bếp",
+      "start": [0.8, 20],
+      "end": [0.8, 21.8],
+      "width": 1.6,
+      "startHeight": 0,
+      "endHeight": 0,
+      "finish": "stone"
+    }
+  ]
+}

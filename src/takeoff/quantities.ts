@@ -1,10 +1,18 @@
-import { GEOMETRY_TOLERANCE, roomArea, wallLength } from '../schema/geometry';
+import { roomMeasurements } from '../schema/surfaces';
+import { stairFootprint } from '../view3d/geometry';
+import {
+  GEOMETRY_TOLERANCE,
+  roomArea,
+  stairStart,
+  wallLength,
+} from '../schema/geometry';
 import type { HouseFile, Level, Opening, Wall } from '../schema/house-file';
 import { openingCut, wallPanels } from '../view3d/wall-panels';
 
 const items = {
   wallArea: { label: 'Diện tích tường', unit: 'm²', rate: false },
   wallVolume: { label: 'Thể tích tường', unit: 'm³', rate: true },
+  glassRail: { label: 'Lan can kính ngang', unit: 'm²', rate: true },
   floor: { label: 'Diện tích sàn', unit: 'm²', rate: true },
   ceiling: { label: 'Diện tích trần', unit: 'm²', rate: true },
   wallPaint: { label: 'Sơn tường', unit: 'm²', rate: false },
@@ -127,39 +135,55 @@ export function measureHouse(house: HouseFile): Takeoff {
     const { level, index } = entry;
     const openings = openingsByWall.get(wall.id) ?? [];
     const area = netWallArea(wall, level.height, openings);
-    const volume = area * wall.thickness;
-    add(index, 'wallArea', area);
-    add(index, 'wallArea', area, wall.material);
-    add(index, 'wallVolume', volume);
-    add(index, 'wallVolume', volume, wall.material);
-    add(index, 'wallPaint', 2 * area);
-    add(index, 'paint', 2 * area);
+    if (wall.material === 'glass-railing') {
+      add(index, 'glassRail', area, 'Theo biên sàn');
+    } else {
+      const volume = area * wall.thickness;
+      add(index, 'wallArea', area);
+      add(index, 'wallArea', area, wall.material);
+      add(index, 'wallVolume', volume);
+      add(index, 'wallVolume', volume, wall.material);
+      add(index, 'wallPaint', 2 * area);
+      add(index, 'paint', 2 * area);
+    }
     for (const opening of openings) {
       add(index, opening.type, 1);
       add(index, opening.type, 1, dimensions(opening.width, opening.height));
     }
   }
 
+  for (const item of house.furniture) {
+    const entry = levels.get(item.levelId);
+    if (entry && item.kind === 'glass-railing')
+      add(entry.index, 'glassRail', item.size[0] * item.size[2], 'Đoạn rời');
+  }
+
+  const measurements = roomMeasurements(house);
   for (const room of house.rooms) {
     const entry = levels.get(room.levelId);
     if (!entry) continue;
     const { level, index } = entry;
-    const area = roomArea(room);
-    rooms.push({ level, room, floorArea: area, ceilingArea: area });
-    add(index, 'floor', area);
-    add(index, 'floor', area, room.floorMaterial);
-    add(index, 'ceiling', area);
-    add(index, 'ceiling', area, room.ceilingMaterial ?? null);
-    add(index, 'ceilingPaint', area);
-    add(index, 'paint', area);
+    const { floorArea, ceilingArea } = measurements.get(room.id)!;
+    rooms.push({ level, room, floorArea, ceilingArea });
+    add(index, 'floor', floorArea);
+    add(index, 'floor', floorArea, room.floorMaterial);
+    add(index, 'ceiling', ceilingArea);
+    add(index, 'ceiling', ceilingArea, room.ceilingMaterial ?? null);
+    add(index, 'ceilingPaint', ceilingArea);
+    add(index, 'paint', ceilingArea);
   }
 
   for (const stair of house.stairs) {
     const from = levels.get(stair.levelId);
     const to = levels.get(stair.toLevelId);
     if (!from || !to) continue;
-    const footprint = stair.width * stair.length;
-    const height = Math.abs(to.level.elevation - from.level.elevation);
+    const footprint =
+      stair.style === 'spiral'
+        ? roomArea({ polygon: stairFootprint(stair) })
+        : stair.width * stair.length;
+    const height = Math.abs(
+      to.level.elevation - stairStart(stair, from.level).elevation,
+    );
     const rise = height <= GEOMETRY_TOLERANCE ? 0 : height;
     stairs.push({ from: from.level, to: to.level, stair, footprint, rise });
     add(from.index, 'stair', 1);

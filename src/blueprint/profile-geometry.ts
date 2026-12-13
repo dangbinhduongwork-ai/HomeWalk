@@ -1,17 +1,17 @@
+import { holesAt, stairCutouts, surfacePieces } from '../schema/surfaces';
 import { detectRooms } from '../editor2d/geometry';
+import type { SiteStrip } from '../schema/house-file';
+import { siteOutline } from '../schema/site';
 import {
   GEOMETRY_TOLERANCE,
   pointOnWall,
+  stairStart,
   wallLength,
 } from '../schema/geometry';
 import type { HouseFile, Point2D, Wall } from '../schema/house-file';
 import type { HouseSelection } from '../schema/house-selection';
-import {
-  stairFootprint,
-  stairSteps,
-  subtractFootprint,
-  wallFootprint,
-} from '../view3d/geometry';
+import { wallFootprint } from '../view3d/geometry';
+import { stairSolids } from '../view3d/stair-layout';
 import { openingCut, wallPanels } from '../view3d/wall-panels';
 import type { CutLine } from './plan';
 
@@ -51,6 +51,42 @@ export function projector(
 
 export function sectionProjector([a, b]: CutLine) {
   return projector(a, [b[0] - a[0], b[1] - a[1]]);
+}
+
+// Interpolate both the position along the section and height at each
+// crossing. A cut running exactly along an edge is also a valid section.
+export function siteSection(
+  strip: SiteStrip,
+  project: Projector,
+  elevation: number,
+) {
+  const corners = siteOutline(strip).map(project);
+  const z = [
+    strip.startHeight,
+    strip.endHeight,
+    strip.endHeight,
+    strip.startHeight,
+  ];
+  const points: Point2D[] = [];
+  for (const [i, [x, d]] of corners.entries()) {
+    const j = (i + 1) % 4,
+      [u, v] = corners[j]!;
+    if (Math.abs(d) <= epsilon) points.push([x, elevation + z[i]!]);
+    else if (Math.abs(v) > epsilon && d > 0 !== v > 0) {
+      const t = d / (d - v);
+      points.push([x + (u - x) * t, elevation + z[i]! + (z[j]! - z[i]!) * t]);
+    }
+  }
+  points.sort((a, b) => a[0] - b[0]);
+  const a = points[0],
+    b = points.at(-1);
+  if (!a || !b || b[0] - a[0] <= epsilon) return;
+  return {
+    a,
+    b,
+    strip,
+    base: elevation + Math.min(0, strip.startHeight, strip.endHeight) - 0.16,
+  };
 }
 
 function stops(values: number[]) {
@@ -132,19 +168,19 @@ function wallStrip(wall: Wall, left: number, right: number, width: number) {
 function projectHouse(house: HouseFile, project: Projector, section: boolean) {
   const faces: Face[] = [];
   const levels = new Map(house.levels.map((level) => [level.id, level]));
+  const cutouts = stairCutouts(house.stairs, levels);
   const stairs = house.stairs.flatMap((stair) => {
     const from = levels.get(stair.levelId);
     const to = levels.get(stair.toLevelId);
     if (!from || !to) return [];
-    const rise = to.elevation - from.elevation;
+    const start = stairStart(stair, from);
+    const rise = to.elevation - start.elevation;
     if (Math.abs(rise) <= epsilon) return [];
     return [
       {
         stair,
         rise,
-        low: Math.min(from.elevation, to.elevation),
-        high: Math.max(from.elevation, to.elevation),
-        outline: stairFootprint(stair),
+        low: Math.min(start.elevation, to.elevation),
       },
     ];
   });
@@ -163,15 +199,10 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
     const slabBottom = elevation - level.floorThickness;
     const slab = (outline: Point2D[], surface: Surface) => {
       if (level.floorThickness <= epsilon) return;
-      let pieces = [outline];
-      for (const stair of stairs)
-        if (
-          elevation - stair.low > epsilon &&
-          elevation <= stair.high + epsilon
-        )
-          pieces = pieces.flatMap((piece) =>
-            subtractFootprint(piece, stair.outline),
-          );
+      const pieces = surfacePieces(
+        outline,
+        holesAt(outline, elevation, cutouts),
+      );
       for (const piece of pieces) add(piece, slabBottom, elevation, surface);
     };
     for (const room of rooms)
@@ -230,19 +261,9 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
   }
 
   for (const { stair, rise, low } of stairs) {
-    const angle = ((stair.rotationDeg % 360) * Math.PI) / 180;
-    const surface: Surface = { key: `stair:${stair.id}`, finish: 'stair' };
-    for (const { z, depth, height } of stairSteps(rise, stair.length)) {
-      const position: Point2D = [
-        stair.position[0] - z * Math.sin(angle),
-        stair.position[1] + z * Math.cos(angle),
-      ];
-      add(
-        stairFootprint({ ...stair, position, length: depth }),
-        low,
-        low + height,
-        surface,
-      );
+    const surface: Surface = { key: 'stair:' + stair.id, finish: 'stair' };
+    for (const { polygon, bottom, top } of stairSolids(stair, rise)) {
+      add(polygon, low + bottom, low + top, surface);
     }
   }
   return faces;

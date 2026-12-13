@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Vector3 } from 'three';
+import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import sample from '../../public/samples/nha-ong-5x20.json';
 import { HouseStore } from '../editor2d/house-store';
@@ -71,6 +71,13 @@ it('renders the sample facade openings and connects the stairs through the slab 
   ).toBeCloseTo(3.4);
   model.showThrough('tang-1');
   expect(model.scene.getObjectByName('Tầng 2')?.visible).toBe(false);
+  // The sample stair reaches the next floor, with a 90 cm handrail above it.
+  const top = model.bounds().max.y;
+  expect(top).toBeGreaterThanOrEqual(3.4 + 0.9 - 1e-5);
+  expect(top).toBeLessThanOrEqual(3.4 + 0.9 + 0.032);
+  const plain = parseHouseFile(sample);
+  for (const stair of plain.stairs) delete stair.railing;
+  model.update(plain);
   expect(model.bounds().max.y).toBeCloseTo(3.4);
   model.dispose();
 });
@@ -121,4 +128,161 @@ it('retains unaffected meshes across store edits and disposes replaced and remai
   model.dispose();
   expect(otherDisposed).toHaveBeenCalledOnce();
   expect(materialDisposed).toHaveBeenCalledOnce();
+});
+
+it('applies, updates, and disposes custom wall, room, and stair colors', () => {
+  const base = parseHouseFile(sample);
+  const colored = {
+    ...base,
+    walls: base.walls.map((wall) =>
+      wall.id === 't1-mat-tien' ? { ...wall, color: '#112233' } : wall,
+    ),
+    rooms: base.rooms.map((room) =>
+      room.id === 'khach'
+        ? { ...room, floorColor: '#445566', ceilingColor: '#778899' }
+        : room,
+    ),
+    stairs: base.stairs.map((stair) =>
+      stair.id === 'cau-thang-chinh' ? { ...stair, color: '#aabbcc' } : stair,
+    ),
+  };
+  const model = new HouseScene(colored);
+  const wallMesh = model.scene.getObjectByName('wall:t1-mat-tien')?.children[0];
+  const floorMesh = model.scene.getObjectByName('floor:khach')?.children[0];
+  const ceilingMesh = model.scene.getObjectByName('ceiling:khach')?.children[0];
+  const stairMesh = model.scene.getObjectByName('stair:cau-thang-chinh')
+    ?.children[0];
+  expect(wallMesh).toBeInstanceOf(Mesh);
+  expect(floorMesh).toBeInstanceOf(Mesh);
+  expect(ceilingMesh).toBeInstanceOf(Mesh);
+  expect(stairMesh).toBeInstanceOf(Mesh);
+  if (
+    !(wallMesh instanceof Mesh) ||
+    !(floorMesh instanceof Mesh) ||
+    !(ceilingMesh instanceof Mesh) ||
+    !(stairMesh instanceof Mesh) ||
+    Array.isArray(wallMesh.material) ||
+    Array.isArray(floorMesh.material) ||
+    Array.isArray(ceilingMesh.material) ||
+    Array.isArray(stairMesh.material)
+  )
+    return;
+
+  const customWallMaterial = wallMesh.material;
+  const customWallDisposed = vi.fn();
+  customWallMaterial.addEventListener('dispose', customWallDisposed);
+  expect(wallMesh.material.color.getHexString()).toBe('112233');
+  expect(floorMesh.material.color.getHexString()).toBe('445566');
+  expect(ceilingMesh.material.color.getHexString()).toBe('778899');
+  expect(stairMesh.material.color.getHexString()).toBe('aabbcc');
+
+  // Update stair color in place without rebuilding geometry.
+  const stairGeometry = stairMesh.geometry;
+  const updated = {
+    ...colored,
+    stairs: colored.stairs.map((stair) => ({ ...stair, color: '#ddeeff' })),
+  };
+  expect(model.update(updated)).toBe(true);
+  expect(stairMesh.geometry).toBe(stairGeometry);
+  expect(stairMesh.material.color.getHexString()).toBe('ddeeff');
+
+  model.dispose();
+  expect(customWallDisposed).toHaveBeenCalledOnce();
+});
+
+it('builds all stair styles, non-blocking wall AO seams, furniture, and an exact 1.65 m person', () => {
+  const base = parseHouseFile(sample);
+  const rich = {
+    ...base,
+    stairs: [
+      ...base.stairs,
+      {
+        id: 'stair-l',
+        levelId: 'tang-1',
+        toLevelId: 'tang-2',
+        position: [2, 4] as [number, number],
+        rotationDeg: 0,
+        width: 2.2,
+        length: 2.4,
+        style: 'l-shape' as const,
+      },
+      {
+        id: 'stair-u',
+        levelId: 'tang-1',
+        toLevelId: 'tang-2',
+        position: [2, 8] as [number, number],
+        rotationDeg: 0,
+        width: 2.2,
+        length: 3.2,
+        style: 'u-shape' as const,
+      },
+      {
+        id: 'stair-spiral',
+        levelId: 'tang-1',
+        toLevelId: 'tang-2',
+        position: [2, 12] as [number, number],
+        rotationDeg: 0,
+        width: 1.8,
+        length: 1.8,
+        style: 'spiral' as const,
+      },
+    ],
+    furniture: [
+      ...base.furniture,
+      {
+        id: 'person-1',
+        levelId: 'tang-1',
+        kind: 'person',
+        position: [2.5, 2.5] as [number, number],
+        rotationDeg: 0,
+        size: [0.48, 0.32, 1.65] as [number, number, number],
+        color: '#2b7a78',
+      },
+    ],
+  };
+
+  const model = new HouseScene(rich);
+  for (const id of ['stair-l', 'stair-u', 'stair-spiral']) {
+    const stairObj = model.scene.getObjectByName(`stair:${id}`);
+    expect(stairObj).toBeDefined();
+    expect(stairObj?.children[0]).toBeInstanceOf(Mesh);
+  }
+
+  const ao = model.scene.getObjectByName('wall-ao:t1-mat-tien');
+  expect(ao).toBeDefined();
+  expect(ao?.children[0]?.children).toHaveLength(1);
+
+  // AO seams must not interfere with wall picking.
+  const wallRay = new Raycaster(new Vector3(0.5, 1, -1), new Vector3(0, 0, 1));
+  expect(model.pick(wallRay)).toEqual({ kind: 'walls', id: 't1-mat-tien' });
+
+  const personObj = model.scene.getObjectByName('furniture:person-1');
+  expect(personObj).toBeDefined();
+  model.scene.updateMatrixWorld(true);
+  if (personObj) {
+    const personBox = new Box3().setFromObject(personObj);
+    expect(personBox.min.y).toBeCloseTo(0, 3);
+    expect(personBox.max.y - personBox.min.y).toBeCloseTo(1.65, 2);
+  }
+
+  model.dispose();
+});
+
+it('shows and picks the finished ceiling beneath a coplanar upper slab', () => {
+  const model = new HouseScene(parseHouseFile(sample));
+  const ceiling = model.scene.getObjectByName('ceiling:khach')?.children[0];
+  const upper = model.scene.getObjectByName('floor:ngu-2')?.children[0];
+  expect(ceiling).toMatchObject({
+    material: { polygonOffset: true, polygonOffsetUnits: -2 },
+  });
+  expect(upper).toMatchObject({ material: { polygonOffset: false } });
+  expect(
+    model.pick(new Raycaster(new Vector3(2.5, 1.6, 2.5), new Vector3(0, 1, 0))),
+  ).toEqual({ kind: 'rooms', id: 'khach' });
+  expect(
+    model.pick(
+      new Raycaster(new Vector3(2.5, 4.5, 2.5), new Vector3(0, -1, 0)),
+    ),
+  ).toEqual({ kind: 'rooms', id: 'ngu-2' });
+  model.dispose();
 });

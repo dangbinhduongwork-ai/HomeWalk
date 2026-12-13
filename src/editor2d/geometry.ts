@@ -1,17 +1,34 @@
+import { furnitureFootprint } from '../schema/furniture';
+import { siteOutline } from '../schema/site';
 import {
   GEOMETRY_TOLERANCE as EPSILON,
   pointsCoincide,
   roomArea,
   wallLength,
 } from '../schema/geometry';
-import type { HouseFile, Point2D, Wall } from '../schema/house-file';
+import type {
+  FurnitureItem,
+  HouseFile,
+  Opening,
+  Room,
+  Point2D,
+  Stair,
+  Wall,
+} from '../schema/house-file';
+import { stairFootprint } from '../view3d/geometry';
 
 type Segment = Pick<Wall, 'start' | 'end'>;
+
+export function roundToGrid(value: number, step = 0.1) {
+  if (!Number.isFinite(step) || step <= 0) return value;
+  return Math.round(Math.round(value / step) * step * 1e6) / 1e6 || 0;
+}
 
 export function snapPoint(
   point: Point2D,
   walls: readonly Segment[],
   endpointRadius: number,
+  step = 0.1,
 ): Point2D {
   let nearest: Point2D | undefined;
   let distance = endpointRadius;
@@ -25,9 +42,7 @@ export function snapPoint(
     }
   }
   const [x, y] = point;
-  return nearest
-    ? [...nearest]
-    : [Math.round(x * 10) / 10 || 0, Math.round(y * 10) / 10 || 0];
+  return nearest ? [...nearest] : [roundToGrid(x, step), roundToGrid(y, step)];
 }
 
 export function projectOntoWall(point: Point2D, { start, end }: Segment) {
@@ -260,6 +275,32 @@ export function containsPoint(polygon: Point2D[], [x, y]: Point2D): boolean {
   return inside;
 }
 
+// The hinge is at the start jamb. Probe only this storey, so exterior
+// doors keep opening onto the garden even if the wall is drawn in reverse.
+export function doorSwingSign(
+  wall: Wall,
+  opening: Opening,
+  rooms: readonly Room[],
+) {
+  const length = wallLength(wall);
+  if (length <= EPSILON) return 1;
+  const dx = (wall.end[0] - wall.start[0]) / length;
+  const dy = (wall.end[1] - wall.start[1]) / length;
+  const side = wall.thickness / 2 + 0.12;
+  const inside = (sign: number) => {
+    const point: Point2D = [
+      wall.start[0] + dx * opening.offset - dy * side * sign,
+      wall.start[1] + dy * opening.offset + dx * side * sign,
+    ];
+    return rooms.some(
+      (room) =>
+        room.levelId === wall.levelId && containsPoint(room.polygon, point),
+    );
+  };
+  const inward = !inside(1) && inside(-1) ? -1 : 1;
+  return opening.doorSwing === 'outward' ? -inward : inward;
+}
+
 export function smallestRoomAt<T extends { polygon: Point2D[] }>(
   rooms: readonly T[],
   point: Point2D,
@@ -276,7 +317,34 @@ export function smallestRoomAt<T extends { polygon: Point2D[] }>(
   return smallest;
 }
 
-export function planBounds(house: HouseFile, levelId?: string) {
+export function stairAt(
+  stairs: readonly Stair[],
+  point: Point2D,
+): Stair | undefined {
+  for (let index = stairs.length - 1; index >= 0; index--) {
+    const stair = stairs[index];
+    if (stair && containsPoint(stairFootprint(stair), point)) return stair;
+  }
+  return undefined;
+}
+
+export function furnitureAt(
+  items: readonly FurnitureItem[],
+  point: Point2D,
+): FurnitureItem | undefined {
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index];
+    if (item && containsPoint(furnitureFootprint(item), point)) return item;
+  }
+  return undefined;
+}
+
+export function planBounds(
+  house: HouseFile,
+  levelId?: string,
+  includeFurniture = false,
+  includeSite = true,
+) {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -302,6 +370,25 @@ export function planBounds(house: HouseFile, levelId?: string) {
     if (levelId !== undefined && room.levelId !== levelId) continue;
     for (const point of room.polygon) include(point);
   }
+  for (const stair of house.stairs) {
+    if (!includeSite && stair.startHeight) continue;
+    if (
+      levelId !== undefined &&
+      stair.levelId !== levelId &&
+      stair.toLevelId !== levelId
+    )
+      continue;
+    for (const point of stairFootprint(stair)) include(point);
+  }
+  if (includeSite)
+    for (const s of house.site ?? [])
+      if (levelId === undefined || s.levelId === levelId)
+        for (const p of siteOutline(s)) include(p);
+  if (includeFurniture)
+    for (const item of house.furniture) {
+      if (levelId !== undefined && item.levelId !== levelId) continue;
+      for (const p of furnitureFootprint(item)) include(p);
+    }
   const width = right - left;
   const height = bottom - top;
   if (!Number.isFinite(Math.max(width, height))) return undefined;
@@ -346,4 +433,58 @@ export function roomLabelLayout(polygon: Point2D[]): {
     if (width > 0) return { point, width };
   }
   return { point: polygon[0] ?? [0, 0], width: 0 };
+}
+
+export function constrainAngle(
+  start: Point2D,
+  point: Point2D,
+  stepDeg = 45,
+  gridStep = 0.1,
+): Point2D {
+  const dx = point[0] - start[0];
+  const dy = point[1] - start[1];
+  const length = Math.hypot(dx, dy);
+  if (length <= EPSILON) return [...start];
+  const step = (stepDeg * Math.PI) / 180;
+  const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+  const cos = Math.cos(angle);
+  const sin = Math.sin(angle);
+  const proj = Math.max(0, dx * cos + dy * sin);
+  return [
+    roundToGrid(start[0] + cos * proj, gridStep),
+    roundToGrid(start[1] + sin * proj, gridStep),
+  ];
+}
+
+export function alignmentGuides(
+  point: Point2D,
+  walls: readonly Segment[],
+  tolerance: number,
+): { snapped: Point2D; guides: [Point2D, Point2D][] } {
+  let xTarget: Point2D | undefined;
+  let yTarget: Point2D | undefined;
+  let xDist = tolerance;
+  let yDist = tolerance;
+  for (const { start, end } of walls) {
+    for (const endpoint of [start, end]) {
+      const dx = Math.abs(point[0] - endpoint[0]);
+      if (dx <= xDist) {
+        xDist = dx;
+        xTarget = endpoint;
+      }
+      const dy = Math.abs(point[1] - endpoint[1]);
+      if (dy <= yDist) {
+        yDist = dy;
+        yTarget = endpoint;
+      }
+    }
+  }
+  const snapped: Point2D = [
+    xTarget ? xTarget[0] : point[0],
+    yTarget ? yTarget[1] : point[1],
+  ];
+  const guides: [Point2D, Point2D][] = [];
+  if (xTarget) guides.push([xTarget, snapped]);
+  if (yTarget) guides.push([yTarget, snapped]);
+  return { snapped, guides };
 }

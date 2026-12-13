@@ -42,7 +42,12 @@ export function mountBlueprint(
   const paper = document.createElement('select');
   paper.append(new Option('A3', 'A3'), new Option('A4', 'A4'));
   const ratio = document.createElement('select');
-  ratio.append(new Option('1:100', '100'), new Option('1:50', '50'));
+  ratio.append(
+    new Option('1:100', '100'),
+    new Option('1:50', '50'),
+    new Option('1:125', '125'),
+  );
+  let manualScale = false;
   const svgButton = button('Xuất SVG');
   const pdfButton = button('Xuất PDF');
   pdfButton.className = 'blueprint-primary';
@@ -71,6 +76,7 @@ export function mountBlueprint(
   container.replaceChildren(toolbar, controls, surface);
 
   let house: HouseFile | undefined;
+  let editorLevel: string | undefined;
   let sheets: Sheet[] = [];
   let current: Sheet | undefined;
   let customCut: CutLine | undefined;
@@ -150,12 +156,25 @@ export function mountBlueprint(
     if (!house) return;
     exportMessage = '';
     const previous = preferred ?? drawing.value;
-    sheets = generateSheets(house, {
+    const options = {
       paper: paper.value as Paper,
-      scale: Number(ratio.value) as Scale,
       date: date(),
       cut: customCut,
+    };
+    if (!manualScale) ratio.value = '100';
+    sheets = generateSheets(house, {
+      ...options,
+      scale: Number(ratio.value) as Scale,
     });
+    // An extended lot can outgrow an A3 sheet at 1:100. Keep manual
+    // selections exact and only switch the initial ratio if all sheets fit.
+    if (!manualScale && sheets.some((s) => !s.fits)) {
+      const smaller = generateSheets(house, { ...options, scale: 125 });
+      if (smaller.every((s) => s.fits)) {
+        ratio.value = '125';
+        sheets = smaller;
+      }
+    }
     drawing.replaceChildren(
       ...sheets.map(({ id, title }) => new Option(title, id)),
     );
@@ -227,7 +246,10 @@ export function mountBlueprint(
     showSheet();
   });
   paper.addEventListener('change', () => rebuild());
-  ratio.addEventListener('change', () => rebuild());
+  ratio.addEventListener('change', () => {
+    manualScale = true;
+    rebuild();
+  });
   modelButton.addEventListener('click', goToModel);
   setCut.addEventListener('click', () => {
     editingCut = !editingCut;
@@ -270,11 +292,19 @@ export function mountBlueprint(
 
   return {
     update(next: HouseFile, levelId: string, replace = false) {
-      if (house === next) return;
-      const first = house === undefined;
+      const changedLevel = editorLevel !== levelId;
+      editorLevel = levelId;
+      const plan = `plan:${levelId}`;
+      if (house === next && !replace) {
+        if (changedLevel && sheets.some((sheet) => sheet.id === plan)) {
+          drawing.value = plan;
+          showSheet();
+        }
+        return;
+      }
       house = next;
       if (replace) customCut = undefined;
-      rebuild(first || replace ? `plan:${levelId}` : undefined);
+      rebuild(changedLevel || replace ? plan : undefined);
     },
     setSelection(next: HouseSelection | undefined, reveal = false) {
       selection = next;

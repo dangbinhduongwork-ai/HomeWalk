@@ -75,3 +75,23 @@ describe('sample house drawing set', () => {
     expect(changed.slice(2, 6)).toEqual(sheets.slice(2, 6));
   });
 });
+
+it('draws the actual stair style in both plan and section and annotates net areas', () => {
+  const drawings = (style: 'straight' | 'l-shape' | 'u-shape' | 'spiral') =>
+    generateSheets(
+      {
+        ...house,
+        rooms: [],
+        walls: [],
+        openings: [],
+        stairs: [{ ...house.stairs[0]!, style, width: 2.2, length: 3.2 }],
+      },
+      options,
+    );
+  const sets = (['straight', 'l-shape', 'u-shape', 'spiral'] as const).map(
+    drawings,
+  );
+  expect(new Set(sets.map((s) => s[0]!.svg)).size).toBe(4);
+  expect(new Set(sets.map((s) => s.at(-1)!.svg)).size).toBe(4);
+  expect(sheets[1]?.svg).toContain('22,78 m²');
+});

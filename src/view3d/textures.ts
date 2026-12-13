@@ -1,0 +1,148 @@
+import {
+  DataTexture,
+  LinearFilter,
+  LinearMipmapLinearFilter,
+  RepeatWrapping,
+  RGBAFormat,
+  RGFormat,
+  SRGBColorSpace,
+} from 'three';
+import {
+  bakeSurface,
+  swatches,
+  type Pattern,
+  type Pixels,
+} from './surface-patterns';
+
+export type PbrTextures = {
+  map: DataTexture;
+  normalMap: DataTexture;
+  roughnessMap: DataTexture;
+};
+
+export type TextureLibrary = Record<Pattern, PbrTextures> & {
+  aoCrease: DataTexture;
+  dispose: () => void;
+};
+
+export function surfaceTextures(kind: Pattern): PbrTextures {
+  const { size, width, height } = swatches[kind];
+  // Keep storage and format stable while the worker builds the final pixels.
+  const layer = (initial: number[], srgb = false) => {
+    const data = new Uint8Array(size * size * initial.length);
+    const stride = initial.length;
+    for (let i = 0; i < stride; i++) data[i] = initial[i]!;
+    for (let n = stride; n < data.length; n *= 2) data.copyWithin(n, 0, n);
+    const texture = new DataTexture(
+      data,
+      size,
+      size,
+      stride === 2 ? RGFormat : RGBAFormat,
+    );
+    texture.wrapS = texture.wrapT = RepeatWrapping;
+    texture.repeat.set(1 / width, 1 / height);
+    texture.generateMipmaps = true;
+    texture.minFilter = LinearMipmapLinearFilter;
+    texture.magFilter = LinearFilter;
+    texture.anisotropy = 4;
+    if (srgb) texture.colorSpace = SRGBColorSpace;
+    texture.needsUpdate = true;
+    return texture;
+  };
+  return {
+    map: layer([235, 235, 235, 255], true),
+    normalMap: layer([128, 128, 255, 255]),
+    roughnessMap: layer([0, 170]),
+  };
+}
+
+export function applySurface(maps: PbrTextures, pixels: Pixels) {
+  const copy = (map: DataTexture, data: Uint8Array) => {
+    const target = map.image.data;
+    if (!(target instanceof Uint8Array) || target.length !== data.length)
+      throw new Error('Invalid material layer');
+    target.set(data);
+    map.needsUpdate = true;
+  };
+  copy(maps.map, pixels.albedo);
+  copy(maps.normalMap, pixels.normals);
+  copy(maps.roughnessMap, pixels.roughness);
+}
+
+function creaseTexture() {
+  const data = new Uint8Array(128 * 4);
+  for (let i = 0; i < 128; i++)
+    data.set(
+      [44, 33, 23, Math.round(110 * Math.exp(-i / 31) * (1 - i / 128))],
+      i * 4,
+    );
+  const texture = new DataTexture(data, 128, 1);
+  texture.colorSpace = SRGBColorSpace;
+  texture.magFilter = texture.minFilter = LinearFilter;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+export function createTextureLibrary(
+  changed: () => void,
+): TextureLibrary | undefined {
+  if (typeof document === 'undefined') return undefined;
+  const kinds: Pattern[] = [
+    'paint',
+    'tile',
+    'fabric',
+    'wood',
+    'oak',
+    'grip',
+    'ground',
+    'brick',
+    'stone',
+    'concrete',
+  ];
+  const pending = new Set(kinds);
+  const layers = Object.fromEntries(
+    kinds.map((kind) => [kind, surfaceTextures(kind)]),
+  ) as Record<Pattern, PbrTextures>;
+  const aoCrease = creaseTexture();
+  let worker: Worker | undefined;
+  let timer: number | undefined;
+  function receive(data: Pixels) {
+    if (!pending.delete(data.kind)) return;
+    applySurface(layers[data.kind], data);
+    if (!pending.size) worker?.terminate();
+    changed();
+  }
+  function fallback() {
+    worker?.terminate();
+    // Some static hosts block worker scripts. Yield between swatches.
+    const next = () => {
+      const kind = pending.values().next().value;
+      if (!kind) return;
+      receive(bakeSurface(kind));
+      if (pending.size) timer = window.setTimeout(next, 0);
+    };
+    timer = window.setTimeout(next, 0);
+  }
+  try {
+    worker = new Worker(new URL('./texture-worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    worker.onmessage = (event: MessageEvent<Pixels>) => receive(event.data);
+    worker.onerror = fallback;
+    for (const kind of kinds) worker.postMessage(kind);
+  } catch {
+    fallback();
+  }
+  return {
+    ...layers,
+    aoCrease,
+    dispose() {
+      pending.clear();
+      window.clearTimeout(timer);
+      worker?.terminate();
+      aoCrease.dispose();
+      for (const maps of Object.values(layers))
+        for (const layer of Object.values(maps)) layer.dispose();
+    },
+  };
+}

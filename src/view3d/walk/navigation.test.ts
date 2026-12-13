@@ -3,10 +3,12 @@ import sample from '../../../public/samples/nha-ong-5x20.json';
 import type { HouseFile, Point2D } from '../../schema/house-file';
 import { parseHouseFile } from '../../schema/house-file';
 import { isBlocked, PLAYER_RADIUS, wallBarriers } from './collision';
+import { movePlan } from '../../editor2d/plan-move';
 import { movementVelocity, WALK_STEP } from './motion';
 import {
   createWalkWorld,
   currentRoom,
+  followRoomMove,
   entranceSpawn,
   isSafePosition,
   movePlayer,
@@ -131,7 +133,14 @@ describe('sample house walkthrough', () => {
     expect(Math.cos(spawn.yaw)).toBeCloseTo(-1);
     let position = walkTo(sampleWorld, spawn.position, [2.5, 8]);
     expect(currentRoom(sampleWorld, position)?.id).toBe('bep');
-    position = walkTo(sampleWorld, position, [2.2, 9]);
+    const blocked = walkTo(sampleWorld, position, [2.5, 9.5]);
+    expect(blocked.point[1]).toBeCloseTo(8.875);
+    expect(
+      isSafePosition(sampleWorld, { ...position, point: [2.5, 9.5] }),
+    ).toBe(false);
+    position = walkTo(sampleWorld, position, [1.3, 8.4]);
+    position = walkTo(sampleWorld, position, [1.3, 10.5]);
+    position = walkTo(sampleWorld, position, [2.2, 10.5]);
     position = walkTo(sampleWorld, position, [2.2, 18]);
     expect(currentRoom(sampleWorld, position)?.id).toBe('ngu-1');
     position = walkTo(sampleWorld, position, [2.5, 19]);
@@ -214,4 +223,83 @@ it('accelerates and decelerates smoothly, with normalized diagonal running speed
   expect(Math.hypot(...velocity)).toBeCloseTo(3.4);
   const braking = movementVelocity(velocity, [0, 0], 0, false, WALK_STEP);
   expect(Math.hypot(...braking)).toBeCloseTo(3.4 - 14 * WALK_STEP);
+});
+
+import { stairGeometryData } from '../geometry';
+import { stairTransform, stairTravel } from '../stair-layout';
+import { stairDefaultSize } from '../../editor2d/edits';
+it.each([
+  ['straight', {}],
+  ['l-shape', {}],
+  ['u-shape', {}],
+  ['spiral', {}],
+  ['l-shape', { steps: 21, mirrored: true, landing: 0.85, flightSteps: 8 }],
+  [
+    'u-shape',
+    {
+      steps: 21,
+      mirrored: true,
+      landing: 0.85,
+      flightSteps: 8,
+      gap: 0.16,
+      treadThickness: 0.07,
+    },
+  ],
+  ['spiral', { steps: 21, sweep: 240, treadThickness: 0.07 }],
+] as const)(
+  'climbs and descends all rendered treads on a rotated %s stair with %o',
+  (style, options) => {
+    const stair = {
+      ...house.stairs[0]!,
+      ...stairDefaultSize(style),
+      rotationDeg: 33,
+      style,
+      ...options,
+    };
+    const world = createWalkWorld({
+      ...house,
+      stairs: [stair],
+      openings: [],
+      walls: [],
+      rooms: [],
+      furniture: [],
+    });
+    const data = stairGeometryData(stair, 3.4);
+    const travel = stairTravel(stair, 3.4);
+    const { world: at } = stairTransform(stair);
+    const steps = data.spiral
+      ? data.spiral.wedges.map((w) => {
+          const a = (w.startAngle + w.endAngle) / 2;
+          return at([Math.cos(a) * 0.62, Math.sin(a) * 0.62]);
+        })
+      : data.boxes.map((b) => at([b.x, b.z]));
+    const path = [
+      travel.landing(true, 0.25),
+      ...steps,
+      travel.landing(false, 0.25),
+    ];
+    let p: WalkPosition = { point: path[0]!, feet: 0, levelId: 'tang-1' };
+    for (const [i, target] of path.entries()) {
+      p = walkTo(world, p, target);
+      if (i > 0 && i < path.length - 1)
+        expect(p.feet).toBeCloseTo(travel.heights[i - 1]!);
+    }
+    expect(p.levelId).toBe('tang-2');
+    for (const target of path.reverse()) p = walkTo(world, p, target);
+    expect(p.levelId).toBe('tang-1');
+    expect(p.feet).toBe(0);
+  },
+);
+
+it('retains the local walking position after a house move and undo', () => {
+  const room = house.rooms.find((r) => r.id === 'bep')!;
+  const current = roomDestination(sampleWorld, room)!;
+  const shifted = movePlan(house, room.levelId, 'house', [18.1, -13.4]);
+  const nextWorld = createWalkWorld(shifted);
+  const moved = followRoomMove(sampleWorld, shifted, current);
+  expect(currentRoom(nextWorld, moved)?.id).toBe(room.id);
+  expect(isSafePosition(nextWorld, moved)).toBe(true);
+  const original = followRoomMove(nextWorld, house, moved);
+  expect(original.point[0]).toBeCloseTo(current.point[0], 9);
+  expect(original.point[1]).toBeCloseTo(current.point[1], 9);
 });

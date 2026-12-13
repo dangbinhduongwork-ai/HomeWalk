@@ -25,7 +25,7 @@ body {
 
 .site-header-inner,
 .workspace {
-  width: min(88rem, calc(100% - 3rem));
+  width: min(104rem, calc(100% - 2rem));
   margin-inline: auto;
 }
 
@@ -37,8 +37,8 @@ body {
 
 .site-header-inner {
   justify-content: space-between;
-  gap: 1rem;
-  min-height: 3.8rem;
+  min-height: 3.3rem;
+  gap: 1.2rem;
 }
 
 .brand {
@@ -66,27 +66,78 @@ body {
 }
 
 .workspace {
-  padding-block: clamp(1.15rem, 2.8vw, 2.35rem);
+  padding-block: 0.85rem;
 }
 
-.workspace-heading {
-  margin-bottom: 1.5rem;
-}
-
-.source-file {
-  margin: 0.45rem 0 0;
-  color: var(--muted);
-  font:
-    0.85rem ui-monospace,
-    monospace;
-}
-
-.workspace-heading h2 {
+#house-name {
   margin: 0;
-  font-size: clamp(1.75rem, 4vw, 2.35rem);
-  letter-spacing: -0.035em;
+  flex: 1;
+  min-width: 0;
+  font-size: 1rem;
+  font-weight: 550;
+  border-left: 1px solid #ffffff47;
+  padding-inline-start: 1.2rem;
+  color: #d7ede5;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+#focus-mode {
+  border: 1px solid #ffffff52;
+  color: white;
+  background: transparent;
+  padding: 0.36rem 0.8rem;
+  border-radius: 0.4rem;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8rem;
+}
+#focus-mode:hover,
+#focus-mode[aria-pressed='true'] {
+  background: #ffffff20;
+}
+.focus-mode .workspace,
+.focus-mode .site-header-inner {
+  width: 100%;
+  padding: 0;
+}
+.focus-mode .site-header-inner {
+  padding-inline: 1rem;
+  min-height: 2.7rem;
+}
+.focus-mode .workbench {
+  border: 0;
+  border-radius: 0;
+}
+.focus-mode .panel {
+  padding: 0.5rem;
+}
+.focus-mode .preview {
+  block-size: 75dvh;
+}
+.focus-mode .editor-stage {
+  min-height: max(27rem, calc(100dvh - 15rem));
+}
+.focus-mode .editor-inspector {
+  max-height: max(27rem, calc(100dvh - 15rem));
+}
+@media (max-width: 38rem) {
+  .units {
+    display: none;
+  }
+  #house-name {
+    font-size: 0.85rem;
+    padding-inline-start: 0.6rem;
+  }
+  #focus-mode {
+    padding: 0.35rem;
+  }
+}
 .workbench {
   border: 1px solid var(--border);
   border-radius: 0.875rem;
@@ -129,7 +180,7 @@ body {
 }
 
 .panel {
-  padding: clamp(0.75rem, 3vw, 1.75rem);
+  padding: clamp(0.6rem, 1.2vw, 1.1rem);
 }
 
 .panel h3 {
@@ -224,7 +275,19 @@ body {
   }
 
   .tabs {
-    flex-wrap: wrap;
-    font-size: 0.875rem;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    font-size: 0.82rem;
+    gap: 0;
+    padding: 0.25rem;
+  }
+  .tabs button {
+    padding: 0.56rem 0.1rem;
+  }
+  .site-header-inner {
+    gap: 0.6rem;
+  }
+  .brand {
+    gap: 0.4rem;
   }
 }

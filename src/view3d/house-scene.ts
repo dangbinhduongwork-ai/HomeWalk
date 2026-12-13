@@ -1,22 +1,47 @@
-import { Box3, Group, Mesh, MeshStandardMaterial, Scene } from 'three';
-import type { Material, Object3D, Raycaster } from 'three';
-import { detectRooms } from '../editor2d/geometry';
-import { GEOMETRY_TOLERANCE, wallLength } from '../schema/geometry';
+import {
+  Box3,
+  Group,
+  MathUtils,
+  Mesh,
+  MeshStandardMaterial,
+  Scene,
+} from 'three';
+import { FloorOcclusion } from './floor-occlusion';
+import { siteMaterials } from '../schema/site';
+import { buildRoof, roofBounds } from './roof';
+import { buildSite } from './site-mesh';
+import type { DataTexture, Material, Object3D, Raycaster } from 'three';
+import { detectRooms, doorSwingSign } from '../editor2d/geometry';
+import {
+  GEOMETRY_TOLERANCE,
+  slidingTravel,
+  stairStart,
+  wallLength,
+} from '../schema/geometry';
 import type {
+  FurnitureItem,
   HouseFile,
   Level,
   Opening,
   Point2D,
   Stair,
+  Wall,
 } from '../schema/house-file';
 import type { HouseSelection } from '../schema/house-selection';
+import { railMesh } from './railing';
+import { levelGlassRail } from './glass-rail';
+import { stairWallSides } from './rail-layout';
+import { DEFAULT_RAIL_COLOR, furniturePreset } from '../schema/furniture';
+import { furnitureMesh } from './furniture-meshes';
+import { holesAt, stairCutouts, type Cutout } from '../schema/surfaces';
+import { wallFootprint } from './geometry';
 import {
-  footprintBounds,
-  stairFootprint,
-  stairSteps,
-  wallFootprint,
-} from './geometry';
-import { createMaterials, finishFor } from './materials';
+  createFinishMaterial,
+  createMaterials,
+  disposeMaterials,
+  finishFor,
+  type Finish,
+} from './materials';
 import {
   box,
   disposeGeometry,
@@ -24,26 +49,30 @@ import {
   joinBoxes,
   mesh,
   openingMesh,
+  stairMesh,
 } from './meshes';
+import { createWallAoGroup, wallJunctionOffsets } from './wall-ao';
 import { openingCut, wallPanels } from './wall-panels';
 
 type Part = { group: Group; signature: string };
 type LevelGroup = { group: Group; elevation: number };
-type Cutout = {
-  bottom: number;
-  top: number;
-  polygon: Point2D[];
-  bounds: ReturnType<typeof footprintBounds>;
-};
-
 export class HouseScene {
   readonly scene = new Scene();
   readonly model = new Group();
-  #materials = createMaterials();
+  #materials: ReturnType<typeof createMaterials>;
+  get groundTextures() {
+    return this.#materials.textures?.ground;
+  }
+  #customMaterials = new Map<string, MeshStandardMaterial>();
+  #usedMaterials = new Set<string>();
+  #floorShade = new FloorOcclusion();
   #highlight = new MeshStandardMaterial({
     color: 0x43b8ca,
     emissive: 0x146c7c,
     emissiveIntensity: 0.55,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
     roughness: 0.75,
   });
   #targets = new WeakMap<Object3D, HouseSelection>();
@@ -56,15 +85,30 @@ export class HouseScene {
   >();
   #changed = false;
   #highestLevel = '';
+  #isolated?: ReadonlySet<string>;
   #cutaway = false;
+  #sliders: {
+    panel: Object3D;
+    travel: number;
+    levelId: string;
+    x: number;
+    z: number;
+    cos: number;
+    sin: number;
+    halfWidth: number;
+  }[] = [];
 
-  constructor(house: HouseFile) {
+  constructor(house: HouseFile, onTextureReady?: () => void) {
+    this.#materials = createMaterials(onTextureReady);
     this.scene.add(this.model);
     this.update(house);
   }
 
   update(house: HouseFile): boolean {
     this.#changed = false;
+    this.#sliders = [];
+    this.#floorShade.update(house);
+    this.#usedMaterials.clear();
     const previous = this.#parts;
     this.#parts = new Map();
     const levels = new Map(house.levels.map((level) => [level.id, level]));
@@ -80,12 +124,53 @@ export class HouseScene {
       this.#place(entry.group, this.model, 0, elevation, 0);
     }
 
-    const cutouts = this.#syncStairs(previous, house.stairs, levels);
+    const cutouts = this.#syncStairs(
+      previous,
+      house.stairs,
+      levels,
+      house.walls,
+    );
+    this.#syncFurniture(previous, house.furniture, levels);
+    for (const strip of house.site ?? []) {
+      const parent = this.#levels.get(strip.levelId)?.group;
+      if (!parent) continue;
+      const { color, surface } = siteMaterials[strip.finish];
+      const top = this.#materialFor(surface, color);
+      const side = this.#materialFor('concrete', '#848077');
+      const white = this.#materialFor('paint', '#f5f4ea');
+      const yellow = this.#materialFor('paint', '#ffcc48');
+      const group = this.#sync(previous, 'site:' + strip.id, [strip], (g) =>
+        buildSite(g, strip, top, side, white, yellow),
+      );
+      this.#targets.set(group, { kind: 'site', id: strip.id });
+      const slab = group.children[0];
+      if (slab instanceof Mesh && Array.isArray(slab.material)) {
+        const finish =
+          this.#selection?.kind === 'site' && this.#selection.id === strip.id
+            ? this.#highlight
+            : top;
+        if (slab.material[0] !== finish) {
+          slab.material[0] = finish;
+          this.#changed = true;
+        }
+      }
+      const angle = Math.atan2(
+        strip.end[1] - strip.start[1],
+        strip.end[0] - strip.start[0],
+      );
+      this.#place(group, parent, strip.start[0], 0, strip.start[1], -angle);
+    }
     const openingsByWall = new Map<string, Opening[]>();
     for (const opening of house.openings) {
       const openings = openingsByWall.get(opening.wallId) ?? [];
       openings.push(opening);
       openingsByWall.set(opening.wallId, openings);
+    }
+    const wallsByLevel = new Map<string, Wall[]>();
+    for (const wall of house.walls) {
+      const list = wallsByLevel.get(wall.levelId) ?? [];
+      list.push(wall);
+      wallsByLevel.set(wall.levelId, list);
     }
     for (const wall of house.walls) {
       const level = levels.get(wall.levelId);
@@ -117,29 +202,74 @@ export class HouseScene {
             a.cut.high - b.cut.high,
         );
       const cuts = openings.map(({ cut }) => cut);
-      const material = this.#materials[finishFor(wall.material, 'paint')];
+      const glazed = wall.material === 'glass-railing';
+      const material = this.#materialFor(
+        glazed ? 'windowFrame' : finishFor(wall.material, 'paint'),
+        wall.color,
+      );
       const target: HouseSelection = { kind: 'walls', id: wall.id };
+      const phaseX = wall.start[0] * cos + wall.start[1] * sin;
       const body = this.#sync(
         previous,
         `wall:${wall.id}`,
-        [length, height, wall.thickness, cuts],
+        [length, height, wall.thickness, cuts, phaseX, glazed],
         (group) => {
-          const boxes = wallPanels(length, height, cuts).map(
-            ({ left, right, low, high }) =>
-              box(
+          const panels = wallPanels(length, height, cuts);
+          if (glazed) {
+            for (const { left, right, low, high } of panels) {
+              const rail = levelGlassRail(
                 right - left,
-                high - low,
                 wall.thickness,
-                (left + right) / 2,
-                (low + high) / 2,
-              ),
+                high - low,
+                material,
+                this.#materials,
+              );
+              if (!rail) continue;
+              rail.position.set((left + right) / 2, low, 0);
+              group.add(rail);
+            }
+            return;
+          }
+          const boxes = panels.map(({ left, right, low, high }) =>
+            box(
+              right - left,
+              high - low,
+              wall.thickness,
+              (left + right) / 2,
+              (low + high) / 2,
+              0,
+              phaseX,
+            ),
           );
           if (boxes.length) group.add(mesh(joinBoxes(boxes), material));
         },
       );
       this.#targets.set(body, target);
-      this.#finish(body.children[0], material, target);
+      for (const child of body.children) this.#finish(child, material, target);
       this.#place(body, parent, wall.start[0], 0, wall.start[1], -angle);
+      const junctions = wallJunctionOffsets(
+        wall,
+        wallsByLevel.get(wall.levelId) ?? [],
+      );
+      const ao = this.#sync(
+        previous,
+        `wall-ao:${wall.id}`,
+        [length, height, wall.thickness, cuts, junctions, glazed],
+        (group) => {
+          if (glazed) return;
+          group.add(
+            createWallAoGroup(
+              wall,
+              length,
+              height,
+              cuts,
+              junctions,
+              this.#materials.aoCrease,
+            ),
+          );
+        },
+      );
+      this.#place(ao, parent, wall.start[0], 0, wall.start[1], -angle);
       if (level.floorThickness > 0) {
         this.#surface(
           previous,
@@ -157,10 +287,25 @@ export class HouseScene {
         const width = cut.right - cut.left;
         const height = cut.high - cut.low;
         const middle = (cut.left + cut.right) / 2;
+        const swing = opening.doorSwing
+          ? doorSwingSign(wall, opening, house.rooms)
+          : 0;
+        const travel =
+          opening.doorStyle === 'sliding'
+            ? slidingTravel(length, opening, openingsByWall.get(wall.id)!)
+            : 0;
         const frame = this.#sync(
           previous,
           `opening:${opening.id}`,
-          [opening.type, width, height, wall.thickness],
+          [
+            opening.type,
+            width,
+            height,
+            wall.thickness,
+            swing,
+            travel,
+            opening.doorStyle,
+          ],
           (group) => {
             group.add(
               openingMesh(
@@ -169,6 +314,9 @@ export class HouseScene {
                 height,
                 wall.thickness,
                 this.#materials,
+                swing,
+                opening.doorStyle,
+                travel,
               ),
             );
           },
@@ -180,7 +328,7 @@ export class HouseScene {
         );
         this.#finish(
           rails,
-          opening.type === 'window'
+          opening.type === 'window' || travel
             ? this.#materials.windowFrame
             : this.#materials.wood,
           target,
@@ -193,6 +341,19 @@ export class HouseScene {
           wall.start[1] + sin * middle,
           -angle,
         );
+        if (travel) {
+          const panel = frame.getObjectByName('sliding-panel')!;
+          this.#sliders.push({
+            panel,
+            travel,
+            levelId: wall.levelId,
+            x: frame.position.x,
+            z: frame.position.z,
+            cos,
+            sin,
+            halfWidth: width / 2,
+          });
+        }
       }
     }
 
@@ -201,6 +362,7 @@ export class HouseScene {
       const level = levels.get(room.levelId);
       if (!level) continue;
       roomLevels.add(level.id);
+      const floorFinish = finishFor(room.floorMaterial, 'tile');
       const target: HouseSelection = { kind: 'rooms', id: room.id };
       this.#surface(
         previous,
@@ -209,9 +371,51 @@ export class HouseScene {
         level,
         cutouts,
         false,
-        this.#materials[finishFor(room.floorMaterial, 'tile')],
+        this.#materialFor(
+          floorFinish === 'wood' ? 'oak' : floorFinish,
+          room.floorColor,
+          false,
+          this.#floorShade.get(level.id),
+        ),
         target,
       );
+      const bamboo = room.ceilingMaterial === 'mai-tre';
+      const roof =
+        (bamboo || room.ceilingMaterial === 'mai-bang') &&
+        roofBounds(room.polygon);
+      if (
+        roof &&
+        !holesAt(room.polygon, level.elevation + level.height, cutouts).length
+      ) {
+        const material = this.#materialFor(
+          bamboo ? 'wood' : 'paint',
+          room.ceilingColor,
+        );
+        const cover = this.#sync(
+          previous,
+          `ceiling:${room.id}`,
+          [room.ceilingMaterial, room.ceilingColor, roof.width, roof.depth],
+          (g) =>
+            buildRoof(
+              g,
+              roof.width,
+              roof.depth,
+              bamboo,
+              material,
+              this.#materials.windowFrame,
+              this.#materials.glass,
+            ),
+        );
+        this.#targets.set(cover, target);
+        this.#place(
+          cover,
+          this.#levels.get(level.id)!.group,
+          roof.x,
+          level.height,
+          roof.z,
+        );
+        continue;
+      }
       this.#surface(
         previous,
         `ceiling:${room.id}`,
@@ -219,7 +423,11 @@ export class HouseScene {
         level,
         cutouts,
         true,
-        this.#materials[finishFor(room.ceilingMaterial, 'paint')],
+        this.#materialFor(
+          finishFor(room.ceilingMaterial, 'paint'),
+          room.ceilingColor,
+          true,
+        ),
         target,
       );
     }
@@ -261,7 +469,13 @@ export class HouseScene {
       this.#levels.delete(id);
       this.#inferredFloors.delete(id);
     }
-    this.showThrough(this.#highestLevel, this.#cutaway);
+    for (const [key, material] of this.#customMaterials) {
+      if (!this.#usedMaterials.has(key)) {
+        material.dispose();
+        this.#customMaterials.delete(key);
+      }
+    }
+    this.showThrough(this.#highestLevel, this.#cutaway, this.#isolated);
     return this.#changed;
   }
 
@@ -275,31 +489,73 @@ export class HouseScene {
     return this.update(house);
   }
 
+  // Preview doors are closed. During a walk, retract a leaf on approach
+  // from either side, before the player reaches the clear opening.
+  positionSlidingDoors(walker?: { levelId: string; point: Point2D }) {
+    for (const door of this.#sliders) {
+      let open = 0;
+      if (walker?.levelId === door.levelId) {
+        const x = walker.point[0] - door.x,
+          z = walker.point[1] - door.z;
+        const across = Math.max(
+          0,
+          Math.abs(x * door.cos + z * door.sin) - door.halfWidth,
+        );
+        const distance = Math.hypot(across, z * door.cos - x * door.sin);
+        open = 1 - MathUtils.smoothstep(distance, 0.55, 1.65);
+      }
+      door.panel.position.x = door.travel * open;
+    }
+  }
+
+  focusPoint(ray: Raycaster) {
+    this.model.updateMatrixWorld(true);
+    for (const { object, point } of ray.intersectObject(this.model)) {
+      let current: Object3D | null = object;
+      while (current?.visible) current = current.parent;
+      if (!current) return point;
+    }
+    return undefined;
+  }
+
   pick(ray: Raycaster): HouseSelection | undefined {
     this.model.updateMatrixWorld(true);
-    for (const { object } of ray.intersectObject(this.model)) {
+    // Ray intersections use Float32 positions, not the material's depth bias.
+    // Resolve sub-micrometre slab/ceiling ties just as the renderer does.
+    let slab: { distance: number; target?: HouseSelection } | undefined;
+    for (const { object, distance } of ray.intersectObject(this.model)) {
+      if (slab && distance - slab.distance > 1e-6) break;
       let node: Object3D | null = object;
       let target: HouseSelection | undefined;
       while (node && node.visible) {
         target ??= this.#targets.get(node);
         node = node.parent;
       }
-      if (!node) return target;
+      if (node) continue;
+      const part = object.parent?.name;
+      if (part?.startsWith('ceiling:')) return target;
+      if (slab) continue;
+      if (
+        ray.ray.direction.y > 0 &&
+        (part?.startsWith('floor:') || part?.startsWith('slab-edge:'))
+      ) {
+        slab = { distance, target };
+      } else return target;
     }
-    return undefined;
+    return slab?.target;
   }
 
   #syncStairs(
     previous: Map<string, Part>,
     stairs: Stair[],
     levels: Map<string, Level>,
+    walls: readonly Wall[],
   ): Cutout[] {
-    const cutouts: Cutout[] = [];
     for (const stair of stairs) {
       const start = levels.get(stair.levelId);
       const end = levels.get(stair.toLevelId);
       if (!start || !end) continue;
-      const rise = end.elevation - start.elevation;
+      const rise = end.elevation - stairStart(stair, start).elevation;
       const lower = rise > 0 ? start : end;
       const parent = this.#levels.get(lower.id)?.group;
       if (
@@ -310,39 +566,158 @@ export class HouseScene {
       )
         continue;
 
+      const sides = stairWallSides(stair, walls);
+      const stairMaterial = this.#materialFor(
+        stair.finish ?? 'concrete',
+        stair.color,
+      );
+      const railMaterial =
+        stair.railing === 'traditional'
+          ? this.#materialFor('oak', stair.railColor ?? DEFAULT_RAIL_COLOR)
+          : stair.railing === 'glass'
+            ? this.#materials.windowFrame
+            : stair.railing && this.#materials[stair.railing];
       const group = this.#sync(
         previous,
         `stair:${stair.id}`,
-        [rise, stair.width, stair.length],
+        [
+          rise,
+          stair.startHeight,
+          stair.width,
+          stair.length,
+          stair.style ?? 'straight',
+          stair.steps,
+          stair.landing,
+          stair.gap,
+          stair.flightSteps,
+          stair.sweep,
+          stair.mirrored,
+          stair.treadThickness,
+          stair.railing,
+          stair.railHeight,
+          stair.railSide,
+          sides,
+        ],
         (group) => {
-          const boxes = stairSteps(rise, stair.length).map(
-            ({ depth, height, z }) =>
-              box(stair.width, height, depth, 0, height / 2, z),
-          );
-          group.add(mesh(joinBoxes(boxes), this.#materials.concrete));
+          const built = stairMesh(stair, rise, stairMaterial);
+          if (built) group.add(built);
+          if (railMaterial) {
+            const rails = railMesh(
+              stair,
+              rise,
+              railMaterial,
+              sides,
+              this.#materials,
+            );
+            if (rails) group.add(rails);
+          }
         },
       );
+      this.#targets.set(group, { kind: 'stairs', id: stair.id });
+      this.#finish(group.children[0], stairMaterial);
+      if (railMaterial) this.#finish(group.children[1], railMaterial);
       this.#place(
         group,
         parent,
         stair.position[0],
-        0,
+        stair.startHeight ?? 0,
         stair.position[1],
         -((stair.rotationDeg % 360) * Math.PI) / 180,
       );
-      const polygon = stairFootprint(stair);
-      cutouts.push({
-        bottom: lower.elevation,
-        top: Math.max(start.elevation, end.elevation),
-        polygon,
-        bounds: footprintBounds(polygon),
-      });
     }
-
-    return cutouts;
+    return stairCutouts(stairs, levels);
   }
 
-  showThrough(id: string, cutaway = false): void {
+  #syncFurniture(
+    previous: Map<string, Part>,
+    furniture: FurnitureItem[],
+    levels: Map<string, Level>,
+  ): void {
+    for (const item of furniture) {
+      const parent = this.#levels.get(item.levelId)?.group;
+      if (!parent || !levels.has(item.levelId)) continue;
+      const kind = item.kind.trim().toLowerCase();
+      const preset = furniturePreset(kind);
+      const plant = ['tree', 'shrub', 'planter'].includes(kind);
+      const finish = plant
+        ? 'leaves'
+        : (item.finish ??
+          (kind === 'washer'
+            ? 'paint'
+            : kind === 'drying-rack' || kind === 'shower'
+              ? 'metal'
+              : kind === 'toilet'
+                ? 'ceramic'
+                : kind === 'fridge' || kind === 'hood'
+                  ? 'metal'
+                  : kind === 'paver'
+                    ? 'stone'
+                    : preset.category === 'kitchen'
+                      ? 'paint'
+                      : ['sofa', 'bed', 'person'].includes(kind)
+                        ? 'fabric'
+                        : 'wood'));
+      const color =
+        item.color ??
+        (!item.finish &&
+        (preset.category ||
+          [
+            'washer',
+            'drying-rack',
+            'vanity',
+            'shower',
+            'shelf',
+            'block',
+            'round-block',
+            'cylinder',
+            'wood-railing',
+          ].includes(kind))
+          ? preset.defaultColor
+          : undefined);
+      const customMaterial = this.#materialFor(
+        kind === 'glass-railing'
+          ? 'windowFrame'
+          : kind === 'wood-railing' && finish === 'wood'
+            ? 'oak'
+            : finish,
+        color,
+      );
+      const group = this.#sync(
+        previous,
+        `furniture:${item.id}`,
+        [
+          item.kind,
+          item.size,
+          item.color,
+          item.finish,
+          item.sections,
+          item.topFinish,
+          item.topThickness,
+          item.front,
+          item.handles,
+        ],
+        (holder) => {
+          holder.add(furnitureMesh(item, this.#materials, customMaterial));
+        },
+      );
+      this.#targets.set(group, { kind: 'furniture', id: item.id });
+      this.#place(
+        group,
+        parent,
+        item.position[0],
+        item.elevation ?? 0,
+        item.position[1],
+        -((item.rotationDeg % 360) * Math.PI) / 180,
+      );
+    }
+  }
+
+  showThrough(
+    id: string,
+    cutaway = false,
+    isolated?: ReadonlySet<string>,
+  ): void {
+    this.#isolated = isolated;
     this.#highestLevel = id;
     this.#cutaway = cutaway;
     const highest = this.#levels.get(id)?.elevation ?? Infinity;
@@ -351,14 +726,22 @@ export class HouseScene {
     }
     const ceilingLevel = cutaway ? this.#levels.get(id)?.group : undefined;
     for (const [key, { group }] of this.#parts) {
-      if (key.startsWith('ceiling:'))
-        group.visible = group.parent !== ceilingLevel;
+      group.visible = isolated
+        ? isolated.has(key)
+        : !key.startsWith('ceiling:') || group.parent !== ceilingLevel;
     }
   }
 
   bounds(): Box3 {
     this.model.updateMatrixWorld(true);
     const bounds = new Box3();
+    if (this.#isolated) {
+      for (const key of this.#isolated) {
+        const part = this.#parts.get(key);
+        if (part?.group.parent?.visible) bounds.expandByObject(part.group);
+      }
+      return bounds;
+    }
     for (const { group } of this.#levels.values()) {
       if (group.visible) bounds.expandByObject(group);
     }
@@ -367,11 +750,49 @@ export class HouseScene {
 
   dispose(): void {
     disposeGeometry(this.model);
-    for (const material of Object.values(this.#materials)) material.dispose();
+    this.#floorShade.dispose();
+    disposeMaterials(this.#materials);
+    for (const material of this.#customMaterials.values()) material.dispose();
+    this.#customMaterials.clear();
+    this.#usedMaterials.clear();
     this.#highlight.dispose();
     this.#parts.clear();
     this.#levels.clear();
     this.#inferredFloors.clear();
+  }
+
+  #materialFor(
+    finish:
+      | Finish
+      | 'oak'
+      | 'windowFrame'
+      | 'fabric'
+      | 'ceramic'
+      | 'metal'
+      | 'glass'
+      | 'leaves',
+    color?: string,
+    ceiling = false,
+    shade?: DataTexture,
+  ): MeshStandardMaterial {
+    const base = this.#materials[finish];
+    if (!color && !ceiling && !shade) return base;
+    const key = `${finish}:${color?.toLowerCase() ?? 'default'}:${ceiling}:${shade?.uuid ?? ''}`;
+    this.#usedMaterials.add(key);
+    let material = this.#customMaterials.get(key);
+    if (!material) {
+      material = color ? createFinishMaterial(base, color) : base.clone();
+      if (shade) material.aoMap = shade;
+      // A finished ceiling shares its plane with the underside of the next
+      // slab. Prefer the finish in the depth buffer without moving geometry.
+      if (ceiling) {
+        material.polygonOffset = true;
+        material.polygonOffsetFactor = -1;
+        material.polygonOffsetUnits = -2;
+      }
+      this.#customMaterials.set(key, material);
+    }
+    return material;
   }
 
   #surface(
@@ -390,18 +811,7 @@ export class HouseScene {
     const height = ceiling ? level.height : 0;
     const elevation = level.elevation + height;
     const depth = ceiling ? 0 : level.floorThickness;
-    const { left, right, front, back } = footprintBounds(polygon);
-    const holes = cutouts
-      .filter(
-        ({ bottom, top, bounds }) =>
-          elevation - bottom > GEOMETRY_TOLERANCE &&
-          elevation <= top + GEOMETRY_TOLERANCE &&
-          left < bounds.right &&
-          right > bounds.left &&
-          front < bounds.back &&
-          back > bounds.front,
-      )
-      .map(({ polygon }) => polygon);
+    const holes = holesAt(polygon, elevation, cutouts);
     const group = this.#sync(
       previous,
       key,
@@ -414,6 +824,7 @@ export class HouseScene {
           holes.map(local),
           depth,
           ceiling,
+          origin,
         );
         if (geometry) group.add(mesh(geometry, material, !ceiling));
       },

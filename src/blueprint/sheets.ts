@@ -6,7 +6,9 @@ import {
   projector,
   projectProfile,
   sectionProjector,
+  siteSection,
 } from './profile-geometry';
+import { siteNames } from '../schema/site';
 import type { Finish, Projector } from './profile-geometry';
 import {
   accent,
@@ -28,7 +30,7 @@ import {
 import type { Drawing } from './svg';
 
 export type Paper = 'A3' | 'A4';
-export type Scale = 50 | 100;
+export type Scale = 50 | 100 | 125;
 export type SheetOptions = {
   paper: Paper;
   scale: Scale;
@@ -68,7 +70,12 @@ const finishes: Record<Finish, string> = {
   cut: 'url(#cut-hatch)',
 };
 
-function levelMarkers(levels: Level[], right: number, scale: number) {
+function levelMarkers(
+  levels: Level[],
+  right: number,
+  scale: number,
+  siteMarks: { z: number; name: string }[] = [],
+) {
   const marks = new Map<number, Set<string>>();
   for (const { name, elevation, height } of levels) {
     const put = (meters: number, text: string) => {
@@ -80,6 +87,12 @@ function levelMarkers(levels: Level[], right: number, scale: number) {
     put(elevation, name);
     put(elevation + height, `Trần ${name}`);
   }
+  for (const { z, name } of siteMarks) {
+    const key = Math.round(z * 1000);
+    const names = marks.get(key) ?? new Set<string>();
+    names.add(name);
+    marks.set(key, names);
+  }
   let previous = -Infinity;
   let widest = 0;
   const content = [...marks]
@@ -90,7 +103,12 @@ function levelMarkers(levels: Level[], right: number, scale: number) {
       previous = textY;
       const value = elevationMark(mm / 1000);
       const name = [...names].join(' / ');
-      widest = Math.max(widest, name.length * 1.65 + value.length * 1.7);
+      widest = Math.max(
+        widest,
+        siteMarks.length
+          ? 7 + name.length * 1.5
+          : name.length * 1.65 + value.length * 1.7,
+      );
       return (
         path(
           `M${point([right + 1, y])}H${number(right + 5)}L${point([right + 9, textY])}H${number(right + 13)}`,
@@ -124,12 +142,22 @@ function drawProfile(
   section: boolean,
 ): Drawing | undefined {
   const { columns, lines } = projectProfile(house, projection, section);
-  if (!columns.length) return undefined;
+  const site = section
+    ? (house.site ?? []).flatMap((strip) => {
+        const level = house.levels.find((l) => l.id === strip.levelId)!;
+        const cut = siteSection(strip, projection, level.elevation);
+        return cut ? [cut] : [];
+      })
+    : [];
+  if (!columns.length && !site.length) return undefined;
   const at = ([x, y]: Point2D): Point2D => [x * scale, -y * scale];
   let top = Infinity;
   let bottom = -Infinity;
-  const left = columns[0]!.left * scale;
-  const right = columns.at(-1)!.right * scale;
+  const left =
+    Math.min(columns[0]?.left ?? Infinity, ...site.map((s) => s.a[0])) * scale;
+  const right =
+    Math.max(columns.at(-1)?.right ?? -Infinity, ...site.map((s) => s.b[0])) *
+    scale;
   const faces = new Map<
     string,
     { finish: Finish; selection?: HouseSelection; paths: string[] }
@@ -151,7 +179,35 @@ function drawProfile(
       faces.set(key, face);
     }
   }
-  const markers = levelMarkers(house.levels, right, scale);
+  const siteMarks: { z: number; name: string }[] = [];
+  const terrain = site
+    .map(({ a, b, strip, base }) => {
+      const start = at(a),
+        end = at(b);
+      top = Math.min(top, start[1], end[1]);
+      bottom = Math.max(bottom, -base * scale);
+      if (Math.abs(a[1] - b[1]) < 1e-8)
+        siteMarks.push({ z: a[1], name: strip.name ?? siteNames[strip.kind] });
+      else if (!strip.frontage) {
+        siteMarks.push(
+          { z: a[1], name: siteNames[strip.kind] },
+          { z: b[1], name: siteNames[strip.kind] },
+        );
+      }
+      return (
+        svg('polygon', {
+          points: [start, end, at([b[0], base]), at([a[0], base])]
+            .map(point)
+            .join(' '),
+          fill: strip.kind === 'road' ? '#65747a' : '#c2d2ca',
+          stroke: ink,
+          'stroke-width': 0.23,
+          'data-section-site': strip.id,
+        }) + line(start, end, { stroke: ink, 'stroke-width': 0.47 })
+      );
+    })
+    .join('');
+  const markers = levelMarkers(house.levels, right, scale, siteMarks);
   const fill = [...faces.values()]
     .map(({ finish, selection, paths }) =>
       path(paths.join(''), {
@@ -200,6 +256,7 @@ function drawProfile(
             ),
           )
         : '') +
+      terrain +
       fill +
       path(
         lines.map(({ a, b }) => `M${point(at(a))}L${point(at(b))}`).join(''),

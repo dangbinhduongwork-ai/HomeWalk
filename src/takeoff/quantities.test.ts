@@ -35,8 +35,8 @@ describe('5 × 20 m sample takeoff', () => {
     expectQuantities('wallArea', undefined, 204.43, 186.64, 391.07);
     expectQuantities('wallVolume', undefined, 40.886, 37.328, 78.214);
     expectQuantities('wallPaint', undefined, 408.86, 373.28, 782.14);
-    expectQuantities('ceilingPaint', undefined, 86.44, 86.98, 173.42);
-    expectQuantities('paint', undefined, 495.3, 460.26, 955.56);
+    expectQuantities('ceilingPaint', undefined, 82.84, 86.98, 169.82);
+    expectQuantities('paint', undefined, 491.7, 460.26, 951.96);
   });
 
   it('matches the floor and ceiling measurements of every room', () => {
@@ -55,16 +55,22 @@ describe('5 × 20 m sample takeoff', () => {
     ]);
     expect(report.rooms).toHaveLength(handMeasured.size);
     for (const { room, floorArea, ceilingArea } of report.rooms) {
-      expect(floorArea).toBeCloseTo(handMeasured.get(room.id)!, 8);
-      expect(ceilingArea).toBeCloseTo(handMeasured.get(room.id)!, 8);
+      expect(floorArea).toBeCloseTo(
+        handMeasured.get(room.id)! - (room.id === 'sanh-t2' ? 3.6 : 0),
+        8,
+      );
+      expect(ceilingArea).toBeCloseTo(
+        handMeasured.get(room.id)! - (room.id === 'sanh-t1' ? 3.6 : 0),
+        8,
+      );
     }
-    expectQuantities('floor', undefined, 86.44, 86.98, 173.42);
-    expectQuantities('floor', 'gach-men', 61.26, 26.38, 87.64);
+    expectQuantities('floor', undefined, 86.44, 83.38, 169.82);
+    expectQuantities('floor', 'gach-men', 61.26, 22.78, 84.04);
     expectQuantities('floor', 'gach-chong-truot', 8.16, 8.16, 16.32);
     expectQuantities('floor', 'go', 17.02, 52.44, 69.46);
-    expectQuantities('ceiling', undefined, 86.44, 86.98, 173.42);
+    expectQuantities('ceiling', undefined, 82.84, 86.98, 169.82);
     expectQuantities('ceiling', 'thach-cao', 26.22, 0, 26.22);
-    expectQuantities('ceiling', null, 60.22, 86.98, 147.2);
+    expectQuantities('ceiling', null, 56.62, 86.98, 143.6);
   });
 
   it('counts each opening by kind and nominal size and assigns stairs once', () => {

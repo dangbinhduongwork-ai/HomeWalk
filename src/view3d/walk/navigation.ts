@@ -7,6 +7,7 @@ import {
 import {
   GEOMETRY_TOLERANCE,
   pointOnWall,
+  stairStart,
   wallLength,
 } from '../../schema/geometry';
 import type {
@@ -16,11 +17,16 @@ import type {
   Room,
   Stair,
 } from '../../schema/house-file';
-import { footprintBounds, stairSteps } from '../geometry';
+import { stairTravel } from '../stair-layout';
+import { siteAt } from '../../schema/site';
+import { streetEntry } from '../../schema/street-entry';
+import { footprintBounds } from '../geometry';
 import {
   isBlocked,
+  BODY_HEIGHT,
   PLAYER_RADIUS,
   slideAgainstWalls,
+  furnitureBarriers,
   wallBarriers,
 } from './collision';
 
@@ -35,9 +41,7 @@ type WalkStair = {
   stair: Stair;
   start: Level;
   end: Level;
-  cos: number;
-  sin: number;
-  steps: ReturnType<typeof stairSteps>;
+  travel: ReturnType<typeof stairTravel>;
 };
 
 export function createWalkWorld(house: HouseFile) {
@@ -49,17 +53,21 @@ export function createWalkWorld(house: HouseFile) {
     rooms.set(room.levelId, list);
   }
   const stairs = house.stairs.flatMap((stair): WalkStair[] => {
-    const start = levels.get(stair.levelId);
+    const from = levels.get(stair.levelId);
     const end = levels.get(stair.toLevelId);
-    if (!start || !end || stair.width <= GEOMETRY_TOLERANCE) return [];
-    const steps = stairSteps(end.elevation - start.elevation, stair.length);
-    if (!steps.length) return [];
-    const angle = ((stair.rotationDeg % 360) * Math.PI) / 180;
-    return [
-      { stair, start, end, cos: Math.cos(angle), sin: Math.sin(angle), steps },
-    ];
+    if (!from || !end) return [];
+    const start = stairStart(stair, from);
+    const travel = stairTravel(stair, end.elevation - start.elevation);
+    return travel.heights.length ? [{ stair, start, end, travel }] : [];
   });
-  return { house, levels, rooms, stairs, barriers: wallBarriers(house) };
+  return {
+    house,
+    levels,
+    rooms,
+    stairs,
+    entry: streetEntry(house),
+    barriers: [...wallBarriers(house), ...furnitureBarriers(house)],
+  };
 }
 
 export type WalkWorld = ReturnType<typeof createWalkWorld>;
@@ -74,100 +82,183 @@ export function currentRoom(
   );
 }
 
+// Keep a walker in the same place within a translated room, including undo.
+// A resized or reshaped room still uses the usual collision/spawn checks.
+export function followRoomMove(
+  world: WalkWorld,
+  next: HouseFile,
+  position: WalkPosition,
+): WalkPosition {
+  const room = currentRoom(world, position);
+  if (!room || position.stairId) return position;
+  const moved = next.rooms.find(
+    (r) => r.id === room.id && r.levelId === room.levelId,
+  );
+  if (!moved || moved.polygon.length !== room.polygon.length) return position;
+  const dx = moved.polygon[0]![0] - room.polygon[0]![0];
+  const dy = moved.polygon[0]![1] - room.polygon[0]![1];
+  if (!dx && !dy) return position;
+  if (
+    !room.polygon.every(
+      ([x, y], i) =>
+        Math.hypot(
+          moved.polygon[i]![0] - x - dx,
+          moved.polygon[i]![1] - y - dy,
+        ) < 1e-8,
+    )
+  )
+    return position;
+  return {
+    ...position,
+    point: [position.point[0] + dx, position.point[1] + dy],
+  };
+}
+
 function fromFloor(level: Level, point: Point2D): WalkPosition {
   return { point, levelId: level.id, feet: level.elevation };
 }
 
-function stairCoordinates(
-  { stair, cos, sin }: WalkStair,
-  point: Point2D,
-): Point2D {
-  const x = point[0] - stair.position[0];
-  const z = point[1] - stair.position[1];
-  return [x * cos + z * sin, -x * sin + z * cos];
-}
-
-function onStair(
-  { stair, start, end, steps }: WalkStair,
+function canWalkUnder(
+  flight: WalkStair,
   position: WalkPosition,
   point: Point2D,
-  along: number,
-): WalkPosition {
-  const fraction = along / stair.length + 0.5;
-  const index = Math.max(
-    0,
-    Math.min(steps.length - 1, Math.floor(fraction * steps.length)),
+  height: number,
+) {
+  const { start, end, travel } = flight;
+  const lower = start.elevation < end.elevation ? start : end;
+  return (
+    position.levelId === lower.id &&
+    travel.clearsBelow(
+      travel.local(point),
+      position.feet + height - lower.elevation,
+      PLAYER_RADIUS,
+    )
   );
-  const feet =
-    Math.min(start.elevation, end.elevation) + (steps[index]?.height ?? 0);
-  return { point, levelId: position.levelId, feet, stairId: stair.id };
 }
 
 function floorAt(
   world: WalkWorld,
   position: WalkPosition,
   point: Point2D,
+  height: number,
 ): WalkPosition | undefined {
-  const active = world.stairs.find(
-    ({ stair }) => stair.id === position.stairId,
-  );
-  if (active) {
-    const [across, along] = stairCoordinates(active, point);
-    if (Math.abs(across) > active.stair.width / 2 + GEOMETRY_TOLERANCE) return;
-    if (along < -active.stair.length / 2) return fromFloor(active.start, point);
-    if (along > active.stair.length / 2) return fromFloor(active.end, point);
-    return onStair(active, position, point, along);
-  }
-
-  for (const entry of world.stairs) {
-    const { start, end, stair } = entry;
-    if (position.levelId !== start.id && position.levelId !== end.id) continue;
-    const [across, along] = stairCoordinates(entry, point);
-    const endDistance = stair.length / 2;
-    if (Math.abs(across) > stair.width / 2 || Math.abs(along) > endDistance)
+  for (const flight of world.stairs) {
+    const { stair, start, end, travel } = flight;
+    const active = position.stairId === stair.id;
+    if (position.stairId && !active) continue;
+    if (
+      !active &&
+      stair.treadThickness &&
+      travel.inside(travel.local(point)) &&
+      canWalkUnder(
+        flight,
+        outdoorFloor(world, position.levelId, point),
+        point,
+        height,
+      )
+    )
       continue;
-    const [previousAcross, previousAlong] = stairCoordinates(
-      entry,
-      position.point,
-    );
-    if (Math.abs(previousAcross) > stair.width / 2 + GEOMETRY_TOLERANCE) return;
-    const fromStart =
+    const bottom = Math.min(start.elevation, end.elevation);
+    if (
+      !active &&
+      stair.startHeight &&
       position.levelId === start.id &&
-      previousAlong <= -endDistance + GEOMETRY_TOLERANCE;
-    const fromEnd =
-      position.levelId === end.id &&
-      previousAlong >= endDistance - GEOMETRY_TOLERANCE;
-    if (fromStart || fromEnd) return onStair(entry, position, point, along);
-    // The upper floor has a stairwell opening. Both floors enter at landings.
-    return;
+      position.feet < bottom - GEOMETRY_TOLERANCE &&
+      travel.inside(travel.local(point))
+    )
+      return;
+    if (
+      !active &&
+      (position.feet < bottom - GEOMETRY_TOLERANCE ||
+        position.feet >
+          Math.max(start.elevation, end.elevation) + GEOMETRY_TOLERANCE)
+    )
+      continue;
+    const next = travel.local(point);
+    const last = travel.heights.length - 1;
+    if (!travel.inside(next)) {
+      if (!active) continue;
+      const previousIndex = travel.indexAt(travel.local(position.point));
+      if (previousIndex === 0 && travel.atGate(next, true)) {
+        if (!stair.startHeight) return fromFloor(start, point);
+        const exit = outdoorFloor(world, start.id, point);
+        return Math.abs(exit.feet - start.elevation) <= 0.25 ? exit : undefined;
+      }
+      if (previousIndex === last && travel.atGate(next, false))
+        return fromFloor(end, point);
+      return;
+    }
+    const index = travel.indexAt(next);
+    if (index < 0) return;
+    const previous = travel.local(position.point);
+    if (active) {
+      if (Math.abs(index - travel.indexAt(previous)) > 1) return;
+    } else {
+      const enterStart =
+        position.levelId === start.id &&
+        Math.abs(position.feet - start.elevation) <= 0.25 &&
+        index === 0 &&
+        travel.atGate(previous, true);
+      const enterEnd =
+        position.levelId === end.id &&
+        index === last &&
+        travel.atGate(previous, false);
+      if (!enterStart && !enterEnd) return;
+    }
+    return {
+      point,
+      levelId: position.levelId,
+      feet: bottom + travel.heights[index]!,
+      stairId: stair.id,
+    };
   }
-  return { ...position, point };
+  const next = outdoorFloor(world, position.levelId, point);
+  // A ramp can be traversed in either direction. Avoid teleporting over a
+  // large vertical edge when approaching a raised road from the side.
+  if (Math.abs(next.feet - position.feet) > 0.25) return;
+  return next;
+}
+
+export function outdoorFloor(
+  world: WalkWorld,
+  levelId: string,
+  point: Point2D,
+): WalkPosition {
+  const level = world.levels.get(levelId)!;
+  const surface = siteAt(
+    world.house.site?.filter((s) => s.levelId === levelId) ?? [],
+    point,
+  );
+  return { levelId, point, feet: level.elevation + (surface?.height ?? 0) };
 }
 
 export function movePlayer(
   world: WalkWorld,
   from: WalkPosition,
   delta: Point2D,
+  height = BODY_HEIGHT,
 ): WalkPosition {
   const distance = Math.hypot(...delta);
   if (distance <= GEOMETRY_TOLERANCE) return from;
-  const count = Math.ceil(distance / (PLAYER_RADIUS / 2));
+  const count = Math.ceil(distance / (PLAYER_RADIUS / 4));
   const dx = delta[0] / count;
   const dz = delta[1] / count;
   let position = from;
   for (let step = 0; step < count; step++) {
     const target: Point2D = [position.point[0] + dx, position.point[1] + dz];
-    const proposed = floorAt(world, position, target);
+    const proposed = floorAt(world, position, target, height);
     if (!proposed) continue;
     const point = slideAgainstWalls(
       position.point,
       target,
       proposed.feet,
       world.barriers,
+      height,
     );
     if (point === position.point) continue;
-    const next = point === target ? proposed : floorAt(world, position, point);
-    if (next && !isBlocked(next.point, next.feet, world.barriers))
+    const next =
+      point === target ? proposed : floorAt(world, position, point, height);
+    if (next && !isBlocked(next.point, next.feet, world.barriers, height))
       position = next;
   }
   return position;
@@ -176,17 +267,61 @@ export function movePlayer(
 export function isSafePosition(
   world: WalkWorld,
   position: WalkPosition,
+  height = BODY_HEIGHT,
 ): boolean {
-  const { point, levelId, feet } = position;
-  if (isBlocked(point, feet, world.barriers)) return false;
-  return !world.stairs.some((entry) => {
-    if (levelId !== entry.start.id && levelId !== entry.end.id) return false;
-    const [across, along] = stairCoordinates(entry, point);
+  const { point, feet } = position;
+  if (isBlocked(point, feet, world.barriers, height)) return false;
+  return !world.stairs.some((flight) => {
+    const { start, end, travel } = flight;
     return (
-      Math.abs(across) <= entry.stair.width / 2 &&
-      Math.abs(along) <= entry.stair.length / 2
+      position.stairId !== flight.stair.id &&
+      feet >=
+        Math.min(world.levels.get(start.id)!.elevation, end.elevation) -
+          GEOMETRY_TOLERANCE &&
+      feet <= Math.max(start.elevation, end.elevation) + GEOMETRY_TOLERANCE &&
+      travel.inside(travel.local(point)) &&
+      !canWalkUnder(flight, position, point, height)
     );
   });
+}
+
+// Look straight along the first or last run, even after the stair is
+// rotated or mirrored. Skip viewpoints that would land inside a wall or
+// behind a guardrail, and leave the street entrance to its own presets.
+export function stairApproach(
+  world: WalkWorld,
+  flight: WalkStair,
+  first: boolean,
+) {
+  const { stair, start, end, travel } = flight;
+  if (stair.style === 'spiral' || world.entry?.stair.id === stair.id) return;
+  const level = first ? start : end;
+  const ascending = level.elevation < (first ? end : start).elevation;
+  const edge = travel.landing(first, 0);
+  for (const clearance of [0.96, 0.65, 0.35]) {
+    const point = travel.landing(first, clearance);
+    const position = outdoorFloor(world, level.id, point);
+    if (
+      Math.abs(position.feet - level.elevation) > GEOMETRY_TOLERANCE ||
+      !isSafePosition(world, position)
+    )
+      continue;
+    const dx = point[0] - edge[0],
+      dz = point[1] - edge[1];
+    const reach = (clearance + 0.02) / clearance;
+    if (
+      movePlayer(world, position, [-dx * reach, -dz * reach]).stairId !==
+      stair.id
+    )
+      continue;
+    return {
+      position,
+      yaw: Math.atan2(dx, dz),
+      pitch: ascending ? -0.38 : -0.88,
+      ascending,
+      level,
+    };
+  }
 }
 
 function positionInPolygon(
@@ -228,11 +363,72 @@ export function roomDestination(
   return level && positionInPolygon(world, level, room.polygon);
 }
 
+// Start just inside a utility room and look toward its fittings. This
+// leaves the washer, drying rack or shower in view instead of behind us.
+export function utilityView(
+  world: WalkWorld,
+  room: Room,
+  center: WalkPosition,
+) {
+  const equipment = world.house.furniture.filter(
+    (f) =>
+      f.levelId === room.levelId &&
+      ['washer', 'shower'].includes(f.kind) &&
+      containsPoint(room.polygon, f.position),
+  );
+  if (!equipment.length) return;
+  for (const door of world.house.openings) {
+    if (door.type !== 'door') continue;
+    const wall = world.house.walls.find(
+      (w) => w.id === door.wallId && w.levelId === room.levelId,
+    );
+    if (!wall) continue;
+    const [x, z] = pointOnWall(wall, door.offset);
+    const dx = x - center.point[0],
+      dz = z - center.point[1];
+    const dist = Math.hypot(dx, dz);
+    if (dist <= 0.85) continue;
+    const at = (t: number): Point2D => [
+      x - (t * dx) / dist,
+      z - (t * dz) / dist,
+    ];
+    if (!containsPoint(room.polygon, at(wall.thickness / 2 + 0.08))) continue;
+    const position = outdoorFloor(world, room.levelId, at(0.85));
+    if (
+      !containsPoint(room.polygon, position.point) ||
+      !isSafePosition(world, position)
+    )
+      continue;
+    // For an off-centre slider, also offer a view back at the whole
+    // partition from the room's verified clear standing point.
+    const middle = pointOnWall(wall, wallLength(wall) / 2);
+    const partition =
+      door.doorStyle === 'sliding'
+        ? {
+            yaw: Math.atan2(
+              center.point[0] - middle[0],
+              center.point[1] - middle[1],
+            ),
+            pitch: -0.08,
+          }
+        : undefined;
+    return { position, yaw: Math.atan2(dx, dz), pitch: -0.11, partition };
+  }
+}
+
 export function entranceSpawn(
   world: WalkWorld,
 ): { position: WalkPosition; yaw: number } | undefined {
+  if (world.entry) {
+    const { road, point, yaw } = world.entry;
+    const position = outdoorFloor(world, road.levelId, point);
+    if (isSafePosition(world, position)) return { position, yaw };
+  }
   const levels = [...world.levels.values()].sort(
-    (a, b) => a.elevation - b.elevation,
+    // Prefer the street entrance over a basement's interior fallback.
+    (a, b) =>
+      Number(b.elevation === 0) - Number(a.elevation === 0) ||
+      a.elevation - b.elevation,
   );
   for (const level of levels) {
     const walls = world.house.walls.filter(
@@ -290,15 +486,16 @@ export function entranceSpawn(
       ({ start, end }) => level.id === start.id || level.id === end.id,
     );
     if (entry) {
-      const direction = level.id === entry.start.id ? 1 : -1;
-      const clearance = direction * (entry.stair.length / 2 + PLAYER_RADIUS);
-      const point: Point2D = [
-        entry.stair.position[0] + entry.sin * clearance,
-        entry.stair.position[1] - entry.cos * clearance,
-      ];
+      const point = entry.travel.landing(
+        level.id === entry.start.id,
+        PLAYER_RADIUS,
+      );
       return {
         position: fromFloor(level, point),
-        yaw: Math.atan2(entry.sin * direction, -entry.cos * direction),
+        yaw: Math.atan2(
+          point[0] - entry.stair.position[0],
+          point[1] - entry.stair.position[1],
+        ),
       };
     }
   }

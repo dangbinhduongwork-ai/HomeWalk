@@ -1,10 +1,17 @@
 import { levelPlan } from '../editor2d/floor-plan';
+import { siteOutline, siteCaption, stripAxes } from '../schema/site';
 import {
-  containsPoint,
+  doorSwingSign,
   planBounds,
   roomLabelLayout,
 } from '../editor2d/geometry';
-import { GEOMETRY_TOLERANCE, roomArea, wallLength } from '../schema/geometry';
+import {
+  GEOMETRY_TOLERANCE,
+  roomArea,
+  sliderSymbol,
+  stairStart,
+  wallLength,
+} from '../schema/geometry';
 import type {
   HouseFile,
   Level,
@@ -12,7 +19,13 @@ import type {
   Point2D,
   Wall,
 } from '../schema/house-file';
-import { stairFootprint, stairSteps } from '../view3d/geometry';
+import { railLayout, stairWallSides } from '../view3d/rail-layout';
+import { stairTransform } from '../view3d/stair-layout';
+import {
+  stairFootprint,
+  stairGeometryData,
+  wallFootprint,
+} from '../view3d/geometry';
 import {
   accent,
   fitText,
@@ -38,11 +51,42 @@ const dimensionInk = { stroke: secondary, 'stroke-width': 0.19 };
 export function defaultCut(house: HouseFile): CutLine | undefined {
   const bounds = planBounds(house);
   if (!bounds) return undefined;
-  const x = house.stairs[0]?.position[0] ?? bounds.left + bounds.width / 2;
-  const gap = Math.max(0.95, bounds.height * 0.048);
+  // Keep off-axis patios on the plan, but don't extend the section
+  // markers past strips the cut never crosses.
+  const cutBounds = (axis: 0 | 1, value: number) => {
+    const site = house.site?.filter((strip) => {
+      const coords = siteOutline(strip).map((point) => point[axis]);
+      return (
+        Math.min(...coords) <= value + GEOMETRY_TOLERANCE &&
+        Math.max(...coords) >= value - GEOMETRY_TOLERANCE
+      );
+    });
+    return site && site.length !== house.site?.length
+      ? (planBounds({ ...house, site }) ?? bounds)
+      : bounds;
+  };
+  const ramp = house.site?.find((s) => s.frontage && s.kind === 'ramp');
+  if (ramp && (ramp.frontage === 'left' || ramp.frontage === 'right')) {
+    const y = ramp.start[1],
+      span = cutBounds(1, y),
+      gap = Math.max(0.95, span.width * 0.048);
+    return [
+      [span.left - gap, y],
+      [span.left + span.width + gap, y],
+    ];
+  }
+  const stairX = (house.stairs.find((s) => s.startHeight) ?? house.stairs[0])
+    ?.position[0];
+  const x =
+    ramp &&
+    (stairX === undefined || Math.abs(stairX - ramp.start[0]) > ramp.width / 2)
+      ? ramp.start[0]
+      : (stairX ?? bounds.left + bounds.width / 2);
+  const span = cutBounds(0, x);
+  const gap = house.site?.length ? 0.95 : Math.max(0.95, span.height * 0.048);
   return [
-    [x, bounds.top + bounds.height + gap],
-    [x, bounds.top - gap],
+    [x, span.top + span.height + gap],
+    [x, span.top - gap],
   ];
 }
 
@@ -146,6 +190,12 @@ function planWall(
     return [
       rect(left * scale, -half, (right - left) * scale, half * 2, {
         fill: ink,
+        ...(wall.material === 'glass-railing' && {
+          fill: '#c2e4e7',
+          stroke: ink,
+          'stroke-width': 0.2,
+          'data-rail': wall.id,
+        }),
         'data-highlight': 'wall',
       }),
     ];
@@ -170,18 +220,31 @@ function planWall(
       for (const offset of [-half * 0.42, half * 0.42])
         segments.push(line([start, offset], [end, offset], stroke));
     } else {
-      // Use the start jamb and favor the room side for the schematic swing.
-      const center = opening.offset;
-      const side = wall.thickness / 2 + 0.12;
-      const probe = (sign: number): Point2D => [
-        x + dx * center - dy * side * sign,
-        y + dy * center + dx * side * sign,
-      ];
-      const sign =
-        !rooms.some((room) => containsPoint(room.polygon, probe(1))) &&
-        rooms.some((room) => containsPoint(room.polygon, probe(-1)))
-          ? -1
-          : 1;
+      if (opening.doorStyle === 'passage') continue;
+      if (opening.doorStyle === 'sliding') {
+        const paper = ([x, y]: Point2D): Point2D => [
+          start + x * scale,
+          y * scale,
+        ];
+        sliderSymbol(wall, opening, openings).forEach(([a, b], index) => {
+          maxAcross = Math.max(maxAcross, a[1] * scale, b[1] * scale);
+          segments.push(
+            line(
+              paper(a),
+              paper(b),
+              index === 0
+                ? {
+                    ...stroke,
+                    'stroke-width': 0.42,
+                    'data-slider': opening.id,
+                  }
+                : stroke,
+            ),
+          );
+        });
+        continue;
+      }
+      const sign = doorSwingSign(wall, opening, rooms);
       minAcross = Math.min(minAcross, width * sign);
       maxAcross = Math.max(maxAcross, width * sign);
       const radius = number(width);
@@ -285,6 +348,27 @@ function cutSymbol(cut: CutLine, scale: number) {
   );
 }
 
+// Leave a dimension for the open yard between detached buildings so
+// the length of the main house stays readable on the same sheet.
+function depthChain(walls: Wall[], top: number, bottom: number) {
+  const intervals = walls
+    .map((w) => {
+      const angle = Math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]);
+      const depths = wallFootprint(w, angle).map((p) => p[1]);
+      return [Math.min(...depths), Math.max(...depths)] as const;
+    })
+    .sort((a, b) => a[0] - b[0]);
+  const stops = [top];
+  let end = top;
+  for (const [lo, hi] of intervals) {
+    if (lo - end > GEOMETRY_TOLERANCE && end - top > GEOMETRY_TOLERANCE)
+      stops.push(end, lo);
+    end = Math.max(end, hi);
+  }
+  stops.push(bottom);
+  return stops.reverse().map((z) => -z);
+}
+
 export function drawFloorPlan(
   house: HouseFile,
   level: Level,
@@ -328,7 +412,7 @@ export function drawFloorPlan(
         point: [x, y],
         width,
       } = roomLabelLayout(room.polygon);
-      const area = roomArea(room);
+      const area = plan.measurements.get(room.id)!.floorArea;
       const size = Math.min(
         3.05,
         (Math.sqrt(area) * scale) / 4,
@@ -389,53 +473,141 @@ export function drawFloorPlan(
     .map((stair) => {
       const polygon = stairFootprint(stair);
       for (const [x, y] of polygon) include([x * scale, y * scale]);
-      const angle = ((stair.rotationDeg % 360) * Math.PI) / 180;
-      const axis: Point2D = [-Math.sin(angle), Math.cos(angle)];
-      const side: Point2D = [Math.cos(angle), Math.sin(angle)];
-      const at = (along: number, across = 0): Point2D => [
-        (stair.position[0] + along * axis[0] + across * side[0]) * scale,
-        (stair.position[1] + along * axis[1] + across * side[1]) * scale,
-      ];
-      const from = house.levels.find(({ id }) => id === stair.levelId);
-      const to = house.levels.find(({ id }) => id === stair.toLevelId);
-      const rise = (to?.elevation ?? 0) - (from?.elevation ?? 0);
-      const steps = stairSteps(rise, stair.length);
-      const direction = Math.sign(rise);
+      const { world } = stairTransform(stair);
+      const paper = (local: Point2D): Point2D => {
+        const [x, z] = world(local);
+        return [x * scale, z * scale];
+      };
+      const from = house.levels.find((l) => l.id === stair.levelId);
+      const to = house.levels.find((l) => l.id === stair.toLevelId);
+      const data = stairGeometryData(
+        stair,
+        (to?.elevation ?? 0) - (from ? stairStart(stair, from).elevation : 0),
+      );
       const details = { stroke: rule, 'stroke-width': 0.18 };
-      return (
+      const outline = (vertices: Point2D[]) =>
         svg('polygon', {
-          points: polygon
-            .map(([x, y]) => point([x * scale, y * scale]))
-            .join(' '),
+          points: vertices.map(point).join(' '),
           fill: 'none',
           ...details,
-        }) +
-        steps
-          .slice(0, -1)
-          .map(({ z, depth }) => {
-            const along = z + depth / 2;
-            return line(
-              at(along, -stair.width / 2),
-              at(along, stair.width / 2),
-              details,
-            );
-          })
+        });
+      const arrows = data.arrows
+        .map((polyline) => {
+          const pts = polyline.map(paper);
+          const tip = pts.at(-1)!,
+            prev = pts.at(-2)!;
+          const angle = Math.atan2(tip[1] - prev[1], tip[0] - prev[0]);
+          const size = Math.min(2, stair.width * scale * 0.22);
+          const wing = (direction: number) =>
+            point([
+              tip[0] - size * Math.cos(angle + direction),
+              tip[1] - size * Math.sin(angle + direction),
+            ]);
+          return path(
+            'M' +
+              pts.map(point).join('L') +
+              'M' +
+              wing(0.55) +
+              'L' +
+              point(tip) +
+              'L' +
+              wing(-0.55),
+            { stroke: secondary, 'stroke-width': 0.24 },
+          );
+        })
+        .join('');
+      return (
+        outline(polygon.map(([x, y]) => [x * scale, y * scale])) +
+        (data.centerGap ? outline(data.centerGap.map(paper)) : '') +
+        (data.spiral
+          ? svg('circle', {
+              cx: stair.position[0] * scale,
+              cy: stair.position[1] * scale,
+              r: data.spiral.poleRadius * scale,
+              fill: rule,
+            })
+          : '') +
+        data.treads
+          .map(([a, b]) => line(paper(a), paper(b), details))
           .join('') +
-        path(
-          `M${point(at(-direction * stair.length * 0.37))}L${point(at(direction * stair.length * 0.37))}M${point(at(direction * stair.length * 0.26, -stair.width * 0.17))}L${point(at(direction * stair.length * 0.37))}L${point(at(direction * stair.length * 0.26, stair.width * 0.17))}`,
-          { stroke: secondary, 'stroke-width': 0.24 },
-        )
+        railLayout(stair, data, stairWallSides(stair, house.walls))
+          .map((rail) =>
+            path('M' + rail.map(({ x, z }) => point(paper([x, z]))).join('L'), {
+              stroke: secondary,
+              'stroke-width': 0.4,
+              'data-rail': stair.id,
+            }),
+          )
+          .join('') +
+        arrows
       );
     })
     .join('');
 
+  const site = plan.site
+    .map((strip) => {
+      const points = siteOutline(strip)
+        .map(([x, y]) => point([x * scale, y * scale]))
+        .join(' ');
+      const { length, world, cos, sin } = stripAxes(strip);
+      const [x, y] = world(length / 2);
+      const angle =
+        (((Math.atan2(sin, cos) * 180) / Math.PI +
+          (length >= strip.width ? 0 : 90) +
+          450) %
+          180) -
+        90;
+      const caption = siteCaption(strip),
+        size = Math.min(2.5, Math.min(length, strip.width) * scale * 0.55);
+      return (
+        svg('polygon', {
+          points,
+          fill:
+            strip.kind === 'road'
+              ? '#c6d1d5'
+              : strip.kind === 'ramp'
+                ? '#e5ede9'
+                : '#e9e2d4',
+          stroke: secondary,
+          'stroke-width': 0.2,
+          'data-site': strip.id,
+        }) +
+        label(caption, [0, size * 0.34], size, {
+          transform:
+            'translate(' +
+            point([x * scale, y * scale]) +
+            ') rotate(' +
+            number(angle) +
+            ')',
+          'text-anchor': 'middle',
+          ...fitText(
+            caption,
+            size,
+            Math.max(length, strip.width) * scale * 0.88,
+          ),
+        })
+      );
+    })
+    .join('');
+  // Keep the house dimension chains independent of the road's extents.
+  const building = plan.site.length
+    ? (planBounds(house, level.id, false, false) ?? limits)
+    : limits;
+  // Reserve the outside dimension chain only where it is drawn. The
+  // patio edge has no dimension below it when it extends past the house.
+  const siteMargin = plan.site.length && building.top > top ? 9 : 13.5;
   const overall =
-    dimension([left, left + width], top * scale - 13.5, top * scale, scale) +
+    dimension(
+      [building.left, building.left + building.width],
+      top * scale - siteMargin,
+      top * scale,
+      scale,
+    ) +
     svg(
       'g',
       { transform: 'rotate(-90)' },
       dimension(
-        [-top - height, -top],
+        depthChain(plan.walls, building.top, building.top + building.height),
         (left + width) * scale + 13.5,
         (left + width) * scale,
         scale,
@@ -449,11 +621,15 @@ export function drawFloorPlan(
   return {
     bounds: {
       left: Math.min(bounds.left, left * scale - 9),
-      top: Math.min(bounds.top, top * scale - 17),
+      top: Math.min(bounds.top, top * scale - siteMargin - 3.5),
       right: Math.max(bounds.right, (left + width) * scale + 17),
-      bottom: Math.max(bounds.bottom, (top + height) * scale + 9),
+      bottom: Math.max(
+        bounds.bottom,
+        (building.top + building.height) * scale + 9,
+      ),
     },
     content:
+      site +
       surfaces +
       stairs +
       walls.map(({ shapes }) => shapes).join('') +

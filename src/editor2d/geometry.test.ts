@@ -1,14 +1,19 @@
+import { pinchView } from './touch-zoom';
 import { describe, expect, it } from 'vitest';
 import { roomArea } from '../schema/geometry';
 import type { Point2D } from '../schema/house-file';
 import {
+  alignmentGuides,
+  constrainAngle,
   containsPoint,
   detectRooms,
+  furnitureAt,
   planBounds,
   projectOntoWall,
   roomLabelLayout,
   sameRoom,
   snapPoint,
+  stairAt,
 } from './geometry';
 import { emptyHouse } from './house-store';
 
@@ -151,4 +156,109 @@ describe('closed rooms', () => {
     });
     expect(planBounds(house, 'tang-2')).toBeUndefined();
   });
+
+  it('hit-tests rotated stairs and includes stairs in planBounds for both connected levels', () => {
+    const house = emptyHouse();
+    const stair = {
+      id: 'cau-thang-1',
+      levelId: 'tang-1',
+      toLevelId: 'tang-2',
+      position: [5, 10] as Point2D,
+      rotationDeg: 90,
+      width: 1,
+      length: 4,
+    };
+    house.stairs.push(stair);
+    expect(stairAt(house.stairs, [6.5, 10])?.id).toBe('cau-thang-1');
+    expect(stairAt(house.stairs, [5, 11])).toBeUndefined();
+    expect(planBounds(house, 'tang-1')).toEqual({
+      left: 3,
+      top: 9.5,
+      width: 4,
+      height: 1,
+    });
+    expect(planBounds(house, 'tang-2')).toEqual({
+      left: 3,
+      top: 9.5,
+      width: 4,
+      height: 1,
+    });
+
+    const items = [
+      {
+        id: 'sofa-1',
+        levelId: 'tang-1',
+        kind: 'sofa',
+        position: [2, 2] as Point2D,
+        rotationDeg: 90,
+        size: [2, 0.8, 0.85] as [number, number, number],
+      },
+    ];
+    expect(furnitureAt(items, [2.2, 2.8])?.id).toBe('sofa-1');
+    expect(furnitureAt(items, [2.9, 2])).toBeUndefined();
+  });
+
+  it('constrains angles to 45°/90° steps and finds alignment guides', () => {
+    expect(constrainAngle([0, 0], [0, 0])).toEqual([0, 0]);
+    expect(constrainAngle([0, 0], [4.1, 0.2])).toEqual([4.1, 0]);
+    expect(constrainAngle([0, 0], [0.2, -3.5])).toEqual([0, -3.5]);
+    expect(constrainAngle([0, 0], [3.1, 2.9])).toEqual([3, 3]);
+    expect(constrainAngle([-1, -1], [-1.1, -4])).toEqual([-1, -4]);
+
+    const { snapped, guides } = alignmentGuides(
+      [2.05, 5.04],
+      [segment([2, 0], [4, 5])],
+      0.1,
+    );
+    expect(snapped).toEqual([2, 5]);
+    expect(guides).toHaveLength(2);
+  });
+});
+
+it('snaps to selected centimetre spacing without floating point drift', () => {
+  expect(snapPoint([2.342, -1.563], [], 0, 0.01)).toEqual([2.34, -1.56]);
+  expect(snapPoint([1.119, -2.463], [], 0, 0.05)).toEqual([1.1, -2.45]);
+  expect(constrainAngle([0, 0], [2.34, 0.01], 45, 0.01)).toEqual([2.34, 0]);
+});
+
+it('pans and scales around a moving touch midpoint without jumping for coincident touches', () => {
+  const view = { scale: 20, origin: [20, 10] as Point2D };
+  const next = pinchView(
+    view,
+    [
+      [30, 50],
+      [50, 50],
+    ],
+    [
+      [60, 80],
+      [100, 80],
+    ],
+  );
+  expect(next).toEqual({ scale: 40, origin: [40, 0] });
+  expect(
+    pinchView(
+      view,
+      [
+        [1, 1],
+        [1, 1],
+      ],
+      [
+        [1, 1],
+        [5, 5],
+      ],
+    ),
+  ).toBe(view);
+  expect(
+    pinchView(
+      view,
+      [
+        [0, 0],
+        [1, 0],
+      ],
+      [
+        [0, 0],
+        [500, 0],
+      ],
+    ).scale,
+  ).toBe(900);
 });

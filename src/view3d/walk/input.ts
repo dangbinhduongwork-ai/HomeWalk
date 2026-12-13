@@ -1,4 +1,12 @@
 import type { Point2D } from '../../schema/house-file';
+import type { PlayerAction } from './player';
+
+const actions = new Map<string, PlayerAction | 'view'>([
+  ['KeyC', 'crouch'],
+  ['KeyZ', 'prone'],
+  ['Space', 'jump'],
+  ['KeyV', 'view'],
+]);
 
 const LEFT = ['KeyA', 'ArrowLeft'];
 const RIGHT = ['KeyD', 'ArrowRight'];
@@ -16,6 +24,8 @@ export function bindWalkInput(
     wake: () => void;
     stop: () => void;
     toggleBlueprint: () => void;
+    action: (action: PlayerAction | 'view') => void;
+    zoom: (delta: number) => boolean;
     lockChanged: (mode: 'click' | 'locked' | 'drag') => void;
   },
 ) {
@@ -71,11 +81,14 @@ export function bindWalkInput(
         event.preventDefault();
         if (!event.repeat) callbacks.toggleBlueprint();
       }
-      if (
-        !movement.has(event.code) ||
-        (!locked() && document.activeElement !== canvas)
-      )
+      if (!locked() && document.activeElement !== canvas) return;
+      const action = actions.get(event.code);
+      if (action) {
+        event.preventDefault();
+        if (!event.repeat) callbacks.action(action);
         return;
+      }
+      if (!movement.has(event.code)) return;
       event.preventDefault();
       keys.add(event.code);
       callbacks.wake();
@@ -89,6 +102,20 @@ export function bindWalkInput(
       if (keys.delete(event.code)) callbacks.wake();
     },
     { signal },
+  );
+  canvas.addEventListener(
+    'wheel',
+    (event) => {
+      if (!active || event.ctrlKey || event.metaKey) return;
+      const scale =
+        event.deltaMode === 1
+          ? 16
+          : event.deltaMode === 2
+            ? canvas.clientHeight
+            : 1;
+      if (callbacks.zoom(event.deltaY * scale)) event.preventDefault();
+    },
+    { passive: false, signal },
   );
   canvas.addEventListener('blur', clear, { signal });
   window.addEventListener('blur', clear, { signal });
@@ -236,6 +263,9 @@ export function bindWalkInput(
         return;
       }
       clear();
+      // A click belonging to another tool must not lock the pointer if
+      // the tool is cancelled between pointerdown and pointerup.
+      dragged = true;
       if (locked()) document.exitPointerLock();
     },
     dispose() {

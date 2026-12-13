@@ -1,7 +1,26 @@
+import { upgradeLegacyHouse } from '../schema/house';
 import { houseFileSchema, parseHouseFile } from '../schema/house-file';
 import type { HouseFile } from '../schema/house-file';
 
 const HISTORY_LIMIT = 100;
+const RECOVERY_KEY = 'homewalk.recovery.v1';
+const RECOVERY_LIMIT = 10;
+export type Recovery = { date: number; json: string };
+function readRecovery(raw: string | null): Recovery[] {
+  if (!raw) return [];
+  const values: unknown = JSON.parse(raw);
+  if (!Array.isArray(values)) throw new Error('Invalid recovery data');
+  return values.filter(
+    (v: unknown): v is Recovery =>
+      typeof v === 'object' &&
+      v !== null &&
+      'date' in v &&
+      typeof v.date === 'number' &&
+      'json' in v &&
+      typeof v.json === 'string',
+  );
+}
+
 export const AUTOSAVE_KEY = 'homewalk.house.v1';
 
 export function emptyHouse(): HouseFile {
@@ -51,7 +70,23 @@ export class HouseStore {
   #future: HouseFile[] = [];
   #listeners = new Set<(change: Change) => void>();
   #storage?: Storage;
-  #saveStatus: 'idle' | 'saved' | 'failed' = 'idle';
+  #saveStatus: 'idle' | 'saved' | 'failed' | 'conflict' = 'idle';
+  #lastRaw: string | null = null;
+  #invalidSource = false;
+  #lastError = '';
+  get lastError() {
+    return this.#lastError;
+  }
+  get recovery() {
+    try {
+      return readRecovery(this.#storage?.getItem(RECOVERY_KEY) ?? null);
+    } catch {
+      return [];
+    }
+  }
+  get invalidSource() {
+    return this.#invalidSource ? this.#lastRaw : null;
+  }
 
   constructor(storage?: Storage) {
     this.#storage = storage;
@@ -59,10 +94,12 @@ export class HouseStore {
     try {
       const saved = storage?.getItem(AUTOSAVE_KEY);
       if (saved !== null && saved !== undefined) {
-        this.#house = parseHouseFile(JSON.parse(saved));
+        this.#lastRaw = saved;
+        this.#house = parseHouseFile(upgradeLegacyHouse(JSON.parse(saved)));
         this.#saveStatus = 'saved';
       }
     } catch {
+      this.#invalidSource = this.#lastRaw !== null;
       this.#saveStatus = 'failed';
     }
     freeze(this.#house);
@@ -89,10 +126,19 @@ export class HouseStore {
   }
 
   commit(candidate: unknown, change: 'edit' | 'replace' = 'edit'): boolean {
-    const parsed = houseFileSchema.safeParse(candidate);
-    if (!parsed.success) return false;
+    const parsed = houseFileSchema.safeParse(
+      change === 'replace' ? upgradeLegacyHouse(candidate) : candidate,
+    );
+    this.#lastError = '';
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      if (issue?.code === 'custom' && /[À-ỹ]/u.test(issue.message))
+        this.#lastError = issue.message;
+      return false;
+    }
     if (encodeHouse(parsed.data) === encodeHouse(this.#house)) return true;
 
+    if (change === 'replace' && !this.#backup()) return false;
     this.#past.push(this.#house);
     if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
     this.#future = [];
@@ -116,12 +162,45 @@ export class HouseStore {
     return true;
   }
 
+  #backup(): boolean {
+    if (
+      !this.#storage ||
+      (!this.#invalidSource &&
+        encodeHouse(this.#house) === encodeHouse(emptyHouse()))
+    )
+      return true;
+    try {
+      const json = this.invalidSource ?? JSON.stringify(this.#house);
+      const previous = readRecovery(this.#storage.getItem(RECOVERY_KEY));
+      const next = [
+        { date: Date.now(), json },
+        ...previous.filter((entry) => entry.json !== json),
+      ].slice(0, RECOVERY_LIMIT);
+      this.#storage.setItem(RECOVERY_KEY, JSON.stringify(next));
+      this.#invalidSource = false;
+      return true;
+    } catch {
+      this.#lastError =
+        'Không thể sao lưu bản hiện tại. Hãy xuất JSON rồi kiểm tra dung lượng trình duyệt.';
+      return false;
+    }
+  }
+
   #publish(house: HouseFile, change: Change): void {
     freeze(house);
     this.#house = house;
     try {
-      this.#storage?.setItem(AUTOSAVE_KEY, encodeHouse(house));
-      this.#saveStatus = this.#storage ? 'saved' : 'failed';
+      if (
+        this.#storage &&
+        this.#storage.getItem(AUTOSAVE_KEY) !== this.#lastRaw
+      ) {
+        this.#saveStatus = 'conflict';
+      } else if (this.#storage && (!this.#invalidSource || this.#backup())) {
+        const json = encodeHouse(house);
+        this.#storage.setItem(AUTOSAVE_KEY, json);
+        this.#lastRaw = json;
+        this.#saveStatus = 'saved';
+      } else this.#saveStatus = 'failed';
     } catch {
       this.#saveStatus = 'failed';
     }

@@ -54,10 +54,11 @@ export function mountTakeoff(container: HTMLElement) {
       <summary>Giả định tính khối lượng</summary>
       <ul>
         <li>Tường tính theo chiều dài tim × chiều cao riêng của tường hoặc chiều cao tầng. Trừ phần hợp các ô cửa, rồi nhân độ dày để tính thể tích. Giao giữa các tường được tính theo từng tường.</li>
-        <li>Sàn và trần đều lấy diện tích đa giác phòng. Ô thang và khoảng thông tầng chỉ được trừ khi đã được loại khỏi diện tích đa giác phòng.</li>
+        <li>Sàn và trần tính riêng từ đường bao phòng, trừ phần ô cầu thang giao với từng mặt ở đúng cao độ như trong 3D.</li>
         <li>Sơn gồm hai mặt tường sau khi trừ cửa và toàn bộ diện tích trần. Mép tường, cạnh ô cửa và số lớp sơn nằm ngoài phạm vi tính.</li>
-        <li>Cửa được nhóm theo loại và kích thước rộng × cao. Cầu thang tính theo bộ ở tầng xuất phát, diện tích chiếu bằng bằng rộng × dài.</li>
-        <li>Chi phí dùng thể tích tường, diện tích sàn, trần và sơn, số cửa và số bộ cầu thang. Mỗi thành tiền theo tầng được làm tròn đến đồng. Hao hụt, nhân công và thuế nằm ngoài phạm vi tính.</li>
+        <li>Cửa được nhóm theo loại và kích thước rộng × cao. Cầu thang tính theo bộ ở tầng xuất phát, diện tích chiếu bằng theo đường bao ô thang.</li>
+        <li>Lan can kính ngang tính theo chiều dài × chiều cao, trừ ô mở. Phần này được tách khỏi tường xây và sơn. Lan can dốc tính trong bộ cầu thang.</li>
+        <li>Chi phí dùng thể tích tường, diện tích sàn, trần, sơn và lan can kính ngang, số cửa và số bộ cầu thang. Mỗi thành tiền theo tầng được làm tròn đến đồng. Hao hụt, nhân công và thuế nằm ngoài phạm vi tính.</li>
       </ul>
     </details>
     <p id="takeoff-empty" class="panel-note" hidden>Mô hình chưa có khối lượng để thống kê.</p>

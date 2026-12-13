@@ -1,27 +1,90 @@
 # HomeWalk
 
-HomeWalk is a browser-only floor plan editor with 3D and dimensioned 2D previews derived from the same `house.json` file. All dimensions are in meters.
+HomeWalk dùng một mô hình `house.json` cho mặt bằng, tham quan 3D, bản vẽ và khối lượng vật liệu. Dữ liệu nhà dùng đơn vị mét. Ứng dụng chạy trong trình duyệt, không cần máy chủ dữ liệu hay tài khoản. Chế độ 3D cần WebGL 2.
 
-## Run locally
+[Hướng dẫn thiết kế từng góc nhà, lắp bếp, chỉnh cầu thang và tạo sân vườn](docs/design.md)
 
-Use Node.js 24 LTS with its bundled npm. Install Git if you want version control.
+![Phòng khách nhà mẫu nhìn từ cửa chính vào ban ngày](docs/homewalk-day.png)
+
+[Xem cùng góc phòng vào ban đêm và cách HomeWalk mô phỏng vật liệu](docs/materials.md)
+
+## Chạy trên máy
+
+Cài Node.js 24 LTS cùng npm rồi chạy trong thư mục dự án.
 
 ```sh
 npm install
 npm run dev
 ```
 
-Open the URL Vite prints, usually `http://localhost:5173`.
+Mở địa chỉ Vite hiển thị, thường là `http://localhost:5173`. Lần đầu mở, nhà mới có hai tầng trống. Chọn **Tải nhà mẫu** để xem [nhà có tầng âm 6 × 20 m](public/samples/nha-6x20-tang-am.json) hoặc [nhà ống hai tầng 5 × 20 m](public/samples/nha-ong-5x20.json).
 
-| Tab       | View                        |
-| --------- | --------------------------- |
-| Chỉnh sửa | Interactive 2D floor editor |
-| Tham quan | Three.js house preview      |
-| Bản vẽ    | Dimensioned floor preview   |
+Mở `/?mau=nha-6x20-tang-am` để chỉnh một bản riêng, có vùng tự lưu tách khỏi dự án chính. Tầng 1 có phòng khách, hai phòng ngủ mở ra hành lang bên phải, sảnh thang kèm WC và ban công phía sau. Tầng âm ở cao độ −3 m có ba phòng linh hoạt và bếp chữ L cạnh bàn ăn. Trong **Tham quan**, chọn **Hiển thị → Đến Tầng âm** để xem phần dưới mặt đất. Đây là mẫu bố trí không gian, chưa có thiết kế kỹ thuật thông gió, thoát hiểm, chống thấm hay kết cấu.
 
-The editor starts with two empty floors and restores the last autosave on subsequent visits. Choose **Tải nhà mẫu** to load the [two-story sample](public/samples/nha-ong-5x20.json). The Three.js preview requires WebGL 2.
+[Xem mặt bằng hai tầng nhà 6 × 20 m trên cùng một trang](public/samples/mat-bang-6x20.svg)
 
-## Check and build
+| Thẻ                 | Thao tác chính                                                                                             |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Chỉnh sửa           | Vẽ tường, đặt cửa, chia phòng, thêm cầu thang và nội thất. Bật **2D + 3D** để xem mô hình sau mỗi lần sửa. |
+| Tham quan           | Xoay mô hình, chuyển tầng, đi bộ qua cửa và cầu thang, đổi chế độ chiếu sáng và chụp ảnh.                  |
+| Bản vẽ              | Xem mặt bằng từng tầng, mặt đứng và mặt cắt. Xuất SVG của tờ đang xem hoặc PDF của cả bộ khi vừa khổ giấy. |
+| Khối lượng vật liệu | Kiểm tra khối lượng từng tầng, nhập đơn giá, xuất CSV. Chi phí sơ bộ chưa gồm nhân công, hao hụt và thuế.  |
+
+## Nhà 6 × 20 m có cửa chính ở tầng 2
+
+Mở `/?mau=nha-6x20-loi-vao-tang-2` hoặc chọn **Tải nhà mẫu → Nhà 6 × 20 m · Lối vào tầng 2**. Tầng 1 ở 0 m có ba phòng và bếp. Đường cao hơn sàn tầng 1 một mét. Từ đường đi qua sân lát gạch 6 × 3 m cùng cao độ, lên 12 bậc đá và qua sảnh sâu 1,4 m là phòng khách tầng 2 ở +3 m. Từ mép đường đến mặt tiền dài 8 m, gồm cả vế thang 3,6 m. [Sơ đồ lối đi giữa hai tầng](public/samples/loi-di-6x20.svg) thể hiện cả sân trước, mặt cắt lối vào và cửa ra sân sau.
+
+Từ tầng 1 đi lên, vế đầu tiên chạy sát tường bên phải, tay vịn gỗ ở bên trái. Lên 9 bậc, ngoặt trái 180° trên chiếu nghỉ rồi đi tiếp 9 bậc lên tầng 2. Để xem từ chân thang, chọn **Tham quan → Đi bộ → Đến phòng → Chân thang · Tầng 1**.
+
+Từ phòng khách tầng 2, đi dọc hành lang qua hai phòng ngủ. Đi qua đoạn lan can ngắn cạnh ô thang rồi rẽ phải xuống thang chữ U. Đi thẳng qua sảnh và cửa kính lùa để ra ban công. Xuống hết cầu thang, rẽ phải để vào bếp hoặc rẽ trái theo hành lang tầng 1. Đi qua Phòng 3 và Phòng 2 rồi đi thẳng qua cửa cuối hành lang vào Phòng 1. Phòng này rộng 5,6 m, sâu 3,6 m và có diện tích 20,16 m².
+
+Phòng 2 và Phòng 3 tầng 1 cùng hai phòng ngủ tầng 2 đều có cửa sổ nhìn ra hành lang. Phòng 1 có ô kính trên cửa cuối hành lang. Hai thang đều thông gầm. Hai cầu thang, sân trước, sảnh và ba cạnh ban công dùng lan can kính với tay vịn mảnh màu than. Thang chữ U chỉ có lan can ở giữa hai vế và cạnh hở. Chọn **Lan can → Vị trí → Bỏ lan can sát tường** để cập nhật lan can khi xoay thang hoặc di chuyển tường.
+
+Cửa sổ phía sau nằm trên chậu rửa. Để ra đất phía sau, đi dọc cạnh bàn ăn phía cửa sổ đến cửa bên tủ lạnh. Ô cửa rộng 1 m, cao 2,25 m, có một cánh gỗ lắp kính mở ra sân đá 1,6 × 1,8 m ngang sàn bếp. Chọn cửa trên mặt bằng để đổi hướng mở trong **Thuộc tính → Cánh cửa**.
+
+Từ cửa bếp đi thẳng qua 1,8 m sân đá đến **Phòng tắm và WC sân sau**. Công trình riêng có kích thước ngoài 3,2 × 3,4 m, diện tích sử dụng 8,99 m². Khoảng sân và phòng tắm chiếm thêm 5,2 m chiều sâu sau nhà chính 6 × 20 m, chưa tính mái đua. Cửa sổ bếp vẫn nhìn ra vườn.
+
+Vách giữa ô thang và ban công có chân tường cao 1,15 m, phía trên là ba ô kính cố định. Cửa lùa rộng 1,18 m, còn 1,07 m sau khi trừ khung. Khi đi bộ trong mô hình, cửa tự trượt dọc phía ban công khi đến gần và khép khi đi xa. Để xem trực diện, chọn **Đến phòng → Ban công · Nhìn về cửa lùa · Tầng 2**.
+
+Sau sảnh thang tầng 2 là **Ban công** rộng 27,44 m². Máy giặt, chậu giặt và giàn phơi nằm dưới mái lấy sáng có lớp nan tre. Để xem nhanh từng khu, chọn **Tham quan → Đi bộ → Đến phòng**. Khi in cả sân và nhà tắm, chọn tỷ lệ 1:125 trên giấy A3.
+
+- Chọn **Tham quan → Từ mặt đường** để nhìn toàn bộ lối vào. Chọn **Đi bộ → Về lối vào** rồi giữ **W** để đi thẳng lên phòng khách.
+- Chọn **Tầng 1 → Đường & nền** (L) để điều chỉnh cao độ đường, sân chân thang và số bậc cùng lúc. Bấm vào thang để chỉnh riêng chiều rộng, vật liệu và tay vịn. Chỉnh riêng vị trí hoặc cao độ từng phần có thể làm mất liên kết với sân.
+- Xem **Bản vẽ → Mặt cắt A–A** để đối chiếu cao độ. Đây là mô hình minh họa, kích thước ngoài nhà cần được đối chiếu với khu đất trước khi triển khai.
+
+## Khi mặt đường cao hơn sàn nhà
+
+Trong **Chỉnh sửa**, chọn tầng có cửa ra đường, bấm **Đường & nền** (L) rồi chọn **Đường trước nhà**. Mốc 0 là sàn tầng đang chọn. Ví dụ, với đường cao hơn sàn 60 cm, nhập 0,6 m cho đường và 0 m cho sân. Dốc có chiều dài trên mặt bằng 4 m sẽ hiển thị độ dốc 15%. Đây là số minh họa để dựng hình.
+
+- Chọn phía mặt tiền, kích thước sân, chiều dài và bề rộng đường rồi bấm **Tạo đường, dốc và sân**. Phần này nằm ngoài mặt bằng nhà. Chọn lại bất kỳ phần nào để cập nhật cả bộ hoặc **Tách để sửa riêng**.
+- Chọn **Vẽ đường**, **Vẽ nền sân** hoặc **Vẽ dốc** và bấm hai điểm trên đường tim. Chỉnh cao độ A, B, chiều rộng, góc, vật liệu và vị trí trong **Thuộc tính**. Có thể dùng số âm cho nền thấp hơn sàn. Dùng công cụ **Chọn** để kéo các đoạn.
+- Trong **Tham quan**, dùng **Từ mặt đường** để nhìn về nhà hoặc **Đi bộ → Đến phòng → Mặt đường**. Trong **Bản vẽ**, chọn **Mặt cắt A–A** để so cao độ tuyệt đối theo mm. Với đoạn vẽ riêng, chọn lại đường cắt qua đoạn cần xem.
+- Mở `/?mau=nha-6x20-duong-cao` để thử trên bản riêng của nhà 6 × 20 m. Bản này có sân sâu 1 m và dốc dài 4 m ở ngoài nhà. Mô hình chỉ minh họa cao độ và hình dạng, chưa tính đào đắp, cấu tạo đường hay thoát nước.
+
+## Chỉnh sửa nhanh
+
+- Trong **Chọn** (V), kéo trái từ vùng trống bao trọn mặt bằng hoặc nhấn Ctrl+A. Kéo trong khung để di chuyển cả nhà. Bảng thuộc tính cho phép giới hạn ở tầng hiện tại hoặc nhập khoảng dịch chuyển. Kéo phải để dịch khung nhìn.
+- Trong **Tham quan**, kéo trái để xoay, kéo phải để dịch, cuộn để thu phóng và bấm đúp để đặt tâm. **Bay tự do** dùng WASD, E lên, Q xuống và Esc để trở về chế độ xoay.
+- Chọn **Tham quan → Đi bộ** để thấy nhân vật từ phía sau. Dùng WASD hoặc phím mũi tên để đi, giữ Shift để chạy. Nhấp vào cảnh rồi di chuột để nhìn quanh, nhấn Esc để thả chuột. Cuộn để chỉnh khoảng cách camera và bấm V để đổi giữa góc nhìn thứ ba và thứ nhất.
+- Trong **Tham quan → Đi bộ**, nhìn về phía cần đo rồi nhấn **M** hoặc chọn **Thước đo**. Nhấn giữ chuột trái ở A, kéo đến B và thả, hoặc nhấp từng điểm. Máy đo giữ nguyên góc nhìn, hiển thị chiều dài đoạn thẳng trong không gian, khoảng cách ngang và chênh lệch độ cao theo mét. Hai mốc nằm trên bề mặt mô hình dưới con trỏ, bỏ qua nhân vật. Chọn **Đo lại** để xóa hai mốc hoặc **Hủy đo** (Esc hoặc M) để cất thước và tiếp tục đi bộ. Phép đo không làm thay đổi bản nhà.
+- Nhấn **C** để ngồi thấp, **Z** để nằm sấp, nhấn lại cùng phím để đứng. Vẫn có thể di chuyển chậm khi ngồi hoặc bò khi nằm. **Space** để nhảy, nhân vật sẽ đứng dậy trước nếu đang ngồi hoặc nằm. Khi thiếu chỗ nằm hoặc vướng trần thấp, khung nhìn sẽ hiện thông báo. Trên màn hình cảm ứng, dùng các nút tương ứng trong khung 3D.
+- Dùng **Nội thất** (F), **Nhà bếp** (K), **Cầu thang** (S) và **Sân vườn** (G). Chọn một món, nhóm hoặc cầu thang rồi mở **Căn theo góc phòng** để đặt theo khoảng cách đến hai mép. Dùng **Xem riêng 3D** để quan sát mà không bị tường che.
+- Dùng **Khung phòng** để đặt hai góc đối diện, hoặc **Vẽ tường** để nối từng đoạn. Kích thước nhập cho tường được đo theo đường tim. Phòng do trình chỉnh sửa tạo được tính đến mặt trong tường.
+- Dùng **Chọn** để kéo tường, kéo đầu mút hoặc nhập chiều dài trong bảng thuộc tính. Chọn bước bắt điểm 1, 5 hoặc 10 cm. Giữ Shift để gióng góc khi vẽ.
+- Giữ Shift và bấm từng món nội thất hoặc dùng **Chọn nhiều**, rồi **Chọn xong**. Kéo để dịch cả nhóm hoặc dùng phím mũi tên trong vùng vẽ.
+- Dùng **Sao chép**, chọn tầng đích rồi bấm **Dán**. Ctrl+C, Ctrl+X và Ctrl+V dùng bộ nhớ tạm riêng của trình chỉnh sửa. Khi dán sang tầng khác lần đầu, đồ vật giữ nguyên tọa độ.
+- Dùng Ctrl+Z để hoàn tác và Ctrl+Shift+Z để làm lại. Lịch sử có tối đa 100 bước trong phiên. Xem **Phím tắt và thao tác** bên dưới mặt bằng để biết thêm.
+- Trên màn hình cảm ứng, dùng **Chọn** và kéo vùng trống để dịch mặt bằng. Dùng hai ngón hoặc nút thu phóng để đổi tỷ lệ.
+
+## Lưu và khôi phục
+
+HomeWalk tự lưu bản đang sửa vào localStorage. Trong **Dự án**, đặt tên và bấm **Lưu bản mới** để giữ riêng từng phương án trong IndexedDB. Mỗi bản lưu riêng là một ảnh chụp dữ liệu tại thời điểm lưu. Việc sửa tiếp chỉ cập nhật bản đang làm.
+
+Trước khi thay thiết kế bằng nhà mới, nhà mẫu, tệp JSON hay bản đã lưu, ứng dụng giữ tối đa 10 bản khôi phục gần nhất, bỏ qua nhà mặc định trống và bản trùng. Khi một tab khác đã thay đổi bản tự lưu, hãy lưu phương án riêng hoặc xuất JSON trước khi tải lại trang.
+
+Dữ liệu chỉ có trong hồ sơ trình duyệt và địa chỉ đã dùng, bao gồm cổng truy cập. Xóa dữ liệu trang hoặc đóng phiên riêng tư có thể làm mất các bản lưu. **Xuất JSON** để giữ bản sao độc lập hoặc chuyển máy. Ảnh nền dùng để đồ lại mặt bằng chỉ có trong phiên làm việc. Đọc [định dạng phiên bản 1](docs/SCHEMA.md) và [cách nhập tệp cũ](docs/house-json.md).
+
+## Kiểm tra và đóng gói
 
 ```sh
 npm run build
@@ -30,4 +93,4 @@ npm run lint
 npm run format:check
 ```
 
-The production build is written to `dist/` and can be served by a static host. Run `npm run format` to apply Prettier formatting. See [AGENTS.md](AGENTS.md) for contributor rules and [the schema](docs/SCHEMA.md) for the current data contract.
+Bản biên dịch trong `dist/` có thể chạy trên máy chủ tĩnh. Dùng `npm run format` để định dạng mã. Xem [hướng dẫn đóng góp](AGENTS.md).

@@ -2,7 +2,13 @@
   "version": 1,
   "meta": {
     "name": "Nhà ống 5 × 20 m",
-    "northAngleDeg": 90
+    "northAngleDeg": 90,
+    "landscape": {
+      "lawn": true,
+      "trees": 15,
+      "sunAzimuth": 44,
+      "sunElevation": 16
+    }
   },
   "levels": [
     {
@@ -381,7 +387,11 @@
       "position": [0.95, 14],
       "rotationDeg": 0,
       "width": 1,
-      "length": 3.6
+      "length": 3.6,
+      "finish": "wood",
+      "railing": "metal",
+      "railSide": "right",
+      "railHeight": 0.9
     }
   ],
   "furniture": [
@@ -390,7 +400,7 @@
       "levelId": "tang-1",
       "kind": "sofa",
       "position": [1, 3.4],
-      "rotationDeg": 90,
+      "rotationDeg": 270,
       "size": [2.2, 0.85, 0.85]
     },
     {
@@ -424,6 +434,157 @@
       "position": [3.7, 18.3],
       "rotationDeg": 0,
       "size": [1.6, 2, 0.5]
+    },
+    {
+      "id": "tu-lanh",
+      "groupId": "bep-chinh",
+      "kind": "fridge",
+      "levelId": "tang-1",
+      "position": [0.565, 6.62],
+      "rotationDeg": -90,
+      "size": [0.76, 0.72, 1.92]
+    },
+    {
+      "id": "tu-lo",
+      "groupId": "bep-chinh",
+      "kind": "cooktop",
+      "levelId": "tang-1",
+      "position": [0.515, 7.4],
+      "rotationDeg": -90,
+      "size": [0.8, 0.62, 0.86],
+      "color": "#577464"
+    },
+    {
+      "id": "tu-keo",
+      "groupId": "bep-chinh",
+      "kind": "base-cabinet",
+      "levelId": "tang-1",
+      "position": [0.515, 8.2],
+      "rotationDeg": -90,
+      "size": [0.8, 0.62, 0.86],
+      "front": "drawers",
+      "sections": 3,
+      "color": "#577464"
+    },
+    {
+      "id": "chau-rua",
+      "groupId": "bep-chinh",
+      "kind": "kitchen-counter",
+      "levelId": "tang-1",
+      "position": [0.515, 9.1],
+      "rotationDeg": -90,
+      "size": [1, 0.62, 0.86],
+      "color": "#577464"
+    },
+    {
+      "id": "tu-duoi",
+      "groupId": "bep-chinh",
+      "kind": "base-cabinet",
+      "levelId": "tang-1",
+      "position": [0.515, 10.1],
+      "rotationDeg": -90,
+      "size": [1, 0.62, 0.86],
+      "color": "#577464"
+    },
+    {
+      "id": "hut-mui",
+      "groupId": "bep-chinh",
+      "kind": "hood",
+      "levelId": "tang-1",
+      "position": [0.43, 7.4],
+      "rotationDeg": -90,
+      "size": [0.8, 0.45, 0.75],
+      "elevation": 1.6
+    },
+    {
+      "id": "tu-tren-1",
+      "groupId": "bep-chinh",
+      "kind": "wall-cabinet",
+      "levelId": "tang-1",
+      "position": [0.38, 8.2],
+      "rotationDeg": -90,
+      "size": [0.8, 0.35, 0.8],
+      "elevation": 1.55,
+      "finish": "wood",
+      "color": "#caa986",
+      "sections": 2
+    },
+    {
+      "id": "tu-tren-2",
+      "groupId": "bep-chinh",
+      "kind": "wall-cabinet",
+      "levelId": "tang-1",
+      "position": [0.38, 9.6],
+      "rotationDeg": -90,
+      "size": [2, 0.35, 0.8],
+      "elevation": 1.55,
+      "finish": "wood",
+      "color": "#caa986",
+      "sections": 4
+    },
+    {
+      "id": "cay-bep",
+      "kind": "planter",
+      "levelId": "tang-1",
+      "position": [4.25, 6.6],
+      "rotationDeg": 0,
+      "size": [0.65, 0.65, 1.28]
+    },
+    {
+      "id": "cay-hien-trai",
+      "kind": "planter",
+      "levelId": "tang-1",
+      "position": [1.14, -0.54],
+      "rotationDeg": 0,
+      "size": [0.65, 0.65, 1.18]
+    },
+    {
+      "id": "cay-hien-phai",
+      "kind": "planter",
+      "levelId": "tang-1",
+      "position": [3.86, -0.54],
+      "rotationDeg": 0,
+      "size": [0.65, 0.65, 1.18]
+    },
+    {
+      "id": "da-san-1",
+      "kind": "paver",
+      "levelId": "tang-1",
+      "position": [2.5, -0.24],
+      "rotationDeg": 0,
+      "size": [1.64, 0.46, 0.06]
+    },
+    {
+      "id": "da-san-2",
+      "kind": "paver",
+      "levelId": "tang-1",
+      "position": [2.5, -0.78],
+      "rotationDeg": 0,
+      "size": [1.64, 0.46, 0.06]
+    },
+    {
+      "id": "da-san-3",
+      "kind": "paver",
+      "levelId": "tang-1",
+      "position": [2.5, -1.32],
+      "rotationDeg": 0,
+      "size": [1.64, 0.46, 0.06]
+    },
+    {
+      "id": "da-san-4",
+      "kind": "paver",
+      "levelId": "tang-1",
+      "position": [2.5, -1.86],
+      "rotationDeg": 0,
+      "size": [1.64, 0.46, 0.06]
+    },
+    {
+      "id": "da-san-5",
+      "kind": "paver",
+      "levelId": "tang-1",
+      "position": [2.5, -2.4000000000000004],
+      "rotationDeg": 0,
+      "size": [1.64, 0.46, 0.06]
     }
   ]
 }

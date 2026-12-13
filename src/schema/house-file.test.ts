@@ -93,6 +93,54 @@ describe('houseFileSchema structure', () => {
     expect(parseHouseFile(house)).toEqual(house);
   });
 
+  it('accepts valid #RRGGBB colors and rejects invalid color formats', () => {
+    const colored: HouseFile = {
+      ...house,
+      meta: { ...house.meta, groundColor: '#a1b2c3' },
+      walls: [{ ...wall, color: '#ffffff' }],
+      rooms: [{ ...room, floorColor: '#123456', ceilingColor: '#ABCDEF' }],
+      stairs: [{ ...house.stairs[0]!, color: '#654321' }],
+    };
+    expect(parseHouseFile(colored)).toEqual(colored);
+    expectIssue({ ...house, meta: { ...house.meta, groundColor: 'red' } }, [
+      'meta',
+      'groundColor',
+    ]);
+    expectIssue({ ...house, walls: [{ ...wall, color: '#fff' }] }, [
+      'walls',
+      0,
+      'color',
+    ]);
+    expectIssue({ ...house, rooms: [{ ...room, floorColor: '#12345g' }] }, [
+      'rooms',
+      0,
+      'floorColor',
+    ]);
+    expectIssue(
+      { ...house, stairs: [{ ...house.stairs[0]!, color: '123456' }] },
+      ['stairs', 0, 'color'],
+    );
+  });
+
+  it('accepts all stair styles and furniture colors, and rejects invalid stair styles', () => {
+    for (const style of ['straight', 'l-shape', 'u-shape', 'spiral'] as const) {
+      const candidate: HouseFile = {
+        ...house,
+        stairs: [{ ...house.stairs[0]!, style }],
+        furniture: [{ ...house.furniture[0]!, color: '#2b7a78' }],
+      };
+      expect(parseHouseFile(candidate)).toEqual(candidate);
+    }
+    expectIssue(
+      { ...house, stairs: [{ ...house.stairs[0]!, style: 'curved' }] },
+      ['stairs', 0, 'style'],
+    );
+    expectIssue(
+      { ...house, furniture: [{ ...house.furniture[0]!, color: 'teal' }] },
+      ['furniture', 0, 'color'],
+    );
+  });
+
   it.each([
     { ...house, version: 2 },
     { ...house, meta: { name: ' ', northAngleDeg: 90 } },

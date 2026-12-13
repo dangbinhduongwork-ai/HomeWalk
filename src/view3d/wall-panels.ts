@@ -12,6 +12,21 @@ export function openingFrameRail(width: number, height: number): number {
   return Math.min(0.055, width / 5, height / 5);
 }
 
+// Local coordinates relative to the middle of an opening. With the leaf
+// fully open its inside face lines up with the clear edge of the jamb.
+export function doorLeafDimensions(width: number, height: number) {
+  const rail = openingFrameRail(width, height);
+  const depth = Math.min(0.042, rail * 0.85);
+  const bottom = Math.min(0.012, height * 0.04);
+  return {
+    width: width - 2 * rail,
+    height: height - rail - bottom,
+    depth,
+    bottom,
+    hingeX: -width / 2 + rail - depth / 2,
+  };
+}
+
 export function openingCut(
   length: number,
   height: number,

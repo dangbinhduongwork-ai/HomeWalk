@@ -30,10 +30,10 @@ describe('rough cost estimate', () => {
     ]);
     const estimate = estimateCost(report, prices);
     expect(estimate.levels).toMatchObject([
-      { amount: 14_744_600, priced: 3 }, // 40.886 × 100,000 + 495.30 × 20,000 + 750,000.
+      { amount: 14_672_600, priced: 3 }, // 40.886 × 100,000 + 491.70 × 20,000 + 750,000.
       { amount: 14_438_000, priced: 3 }, // 37.328 × 100,000 + 460.26 × 20,000 + 1,500,000.
     ]);
-    expect(estimate.total).toMatchObject({ amount: 29_182_600, priced: 3 });
+    expect(estimate.total).toMatchObject({ amount: 29_110_600, priced: 3 });
     expect(estimate.total.items).toBeGreaterThan(estimate.total.priced);
   });
 
@@ -41,10 +41,10 @@ describe('rough cost estimate', () => {
     const paint = quantityKey('paint');
     const estimate = estimateCost(report, new Map([[paint, 2]]));
     expect(estimate.lines.get(paint)).toEqual({
-      levels: [991, 921],
-      total: 1912,
+      levels: [983, 921],
+      total: 1904,
     });
-    expect(estimate.total.amount).toBe(1912);
+    expect(estimate.total.amount).toBe(1904);
   });
 
   it('reads valid stored prices while discarding invalid entries', () => {

@@ -1,26 +1,57 @@
 import {
+  ACESFilmicToneMapping,
   AmbientLight,
   Box3,
+  BufferGeometry,
   Color,
   DirectionalLight,
+  HemisphereLight,
   Mesh,
   MeshStandardMaterial,
+  MOUSE,
+  TOUCH,
   PCFShadowMap,
+  PMREMGenerator,
+  SpotLight,
   PerspectiveCamera,
-  PlaneGeometry,
   Raycaster,
   Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import {
+  bindFlight,
+  entryView,
+  viewDirection,
+  viewDistance,
+  viewpoints,
+  type CameraMode,
+  type Viewpoint,
+} from './view-controls';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HouseFile } from '../schema/house-file';
 import { selectionLevel } from '../schema/house-selection';
 import type { HouseSelection } from '../schema/house-selection';
+import { roomLabelLayout, planBounds } from '../editor2d/geometry';
+import { stripAxes } from '../schema/site';
+import { streetEntry } from '../schema/street-entry';
+import { groundLayout, lawnGeometry, LandscapeScene } from './landscape';
+import { landscapeOptions, sunlight } from '../schema/landscape';
 import { HouseScene } from './house-scene';
+import { swatches } from './surface-patterns';
 import { mountWalkthrough } from './walk/walkthrough';
 
-const viewingDirection = new Vector3(1.05, 0.99, -1.15).normalize();
+function buildEnvironment(renderer: WebGLRenderer) {
+  const room = new RoomEnvironment();
+  const generator = new PMREMGenerator(renderer);
+  try {
+    return generator.fromScene(room, 0, 0.1, 100, { size: 128 });
+  } finally {
+    room.dispose();
+    generator.dispose();
+  }
+}
 
 export function mountRoomPreview(
   container: HTMLElement,
@@ -44,30 +75,57 @@ export function mountRoomPreview(
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.96;
 
-  const model = new HouseScene(house);
+  const model = new HouseScene(house, requestRender);
   const scene = model.scene;
   scene.background = new Color();
+  // A prefiltered interior provides soft highlights on varnish, glaze and metal.
+  // It is independent of the colour shown outside the model.
+  const environment = context.getExtension('EXT_color_buffer_float')
+    ? buildEnvironment(renderer)
+    : undefined;
+  scene.environment = environment?.texture ?? null;
+  const interiorLamp = new SpotLight(0xffe3bb, 0, 8, 1.48, 0.57, 2);
+  scene.add(interiorLamp, interiorLamp.target);
   const ambient = new AmbientLight();
+  const hemi = new HemisphereLight(0xdce8f8, 0xa89b8a, 0.45);
   const sun = new DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.radius = 2;
   sun.shadow.normalBias = 0.015;
   sun.shadow.bias = -0.0002;
+  const groundTextures = model.groundTextures;
   const ground = new Mesh(
-    new PlaneGeometry(),
-    new MeshStandardMaterial({ roughness: 1 }),
+    new BufferGeometry(),
+    new MeshStandardMaterial({
+      roughness: 0.96,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 3,
+      ...(groundTextures
+        ? {
+            map: groundTextures.map,
+            normalMap: groundTextures.normalMap,
+            roughnessMap: groundTextures.roughnessMap,
+          }
+        : {}),
+    }),
   );
-  ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
-  scene.add(ambient, sun, sun.target, ground);
+  const landscape = new LandscapeScene();
+  scene.add(ambient, hemi, sun, sun.target, ground, landscape.root);
 
   const camera = new PerspectiveCamera(38, 1, 0.01, 1000);
   const walkCamera = new PerspectiveCamera(65, 1, 0.025, 1000);
   const orbit = new OrbitControls(camera, canvas);
   orbit.enabled = false;
-  orbit.maxPolarAngle = Math.PI * 0.51;
+  orbit.zoomToCursor = true;
+  orbit.screenSpacePanning = true;
+  orbit.zoomSpeed = 1.2;
+  orbit.rotateSpeed = 0.78;
   orbit.listenToKeyEvents(canvas);
 
   const toolbar = document.createElement('div');
@@ -82,13 +140,48 @@ export function mountRoomPreview(
   const levels = document.createElement('select');
   const levelLabel = document.createElement('label');
   levelLabel.append('Hiển thị', levels);
+  const garden = document.createElement('button');
+  garden.type = 'button';
+  garden.textContent = 'Góc sân';
+  garden.title = 'Nhìn từ sân về phía ngôi nhà';
   const night = document.createElement('button');
   night.type = 'button';
   night.textContent = 'Ban đêm';
+  const snapshot = document.createElement('button');
+  snapshot.type = 'button';
+  snapshot.textContent = 'Chụp ảnh 3D';
   const reset = document.createElement('button');
   reset.type = 'button';
   reset.textContent = 'Đặt lại góc nhìn';
-  orbitActions.append(levelLabel, reset);
+  const angles = document.createElement('select');
+  angles.setAttribute('aria-label', 'Góc nhìn 3D');
+  angles.append(
+    new Option('Đổi góc nhìn', ''),
+    ...Object.entries(viewpoints).map(([id, label]) => new Option(label, id)),
+  );
+  const street = document.createElement('button');
+  street.type = 'button';
+  street.textContent = 'Từ mặt đường';
+  street.title = 'Đứng ở phía bên kia đường và nhìn về nhà';
+  orbitActions.append(levelLabel, angles, reset, street);
+  const controls = document.createElement('div');
+  controls.className = 'camera-controls';
+  controls.setAttribute('role', 'group');
+  controls.setAttribute('aria-label', 'Điều khiển góc nhìn');
+  controls.innerHTML = `<button type="button" data-camera="orbit" title="Kéo chuột trái để xoay quanh tâm">Xoay</button>
+    <button type="button" data-camera="pan" title="Kéo chuột trái để dịch khung nhìn">Dịch</button>
+    <button type="button" data-camera="fly" title="Bay qua các phòng, kể cả xuyên tường">Bay tự do</button>
+    <button type="button" data-zoom="out" aria-label="Thu nhỏ 3D">−</button>
+    <button type="button" data-zoom="in" aria-label="Phóng to 3D">+</button>`;
+  const cameraHint = document.createElement('p');
+  cameraHint.className = 'camera-hint';
+  cameraHint.setAttribute('aria-live', 'polite');
+  const allParts = document.createElement('button');
+  allParts.type = 'button';
+  allParts.textContent = 'Xem cả nhà';
+  allParts.hidden = true;
+  let isolated: Set<string> | undefined;
+  let isolatedAngle = 0;
   const blueprint = document.createElement('button');
   blueprint.type = 'button';
   blueprint.textContent = 'Xem bản vẽ';
@@ -100,26 +193,144 @@ export function mountRoomPreview(
 
   let bounds = new Box3();
   let active = false;
-  let walking = true;
+  let walking = false;
+  let controlMode: CameraMode = 'orbit';
+  let flightDistance = 1;
+  let lastPreset: Viewpoint = 'perspective';
+  let nightEnabled = false;
   let needsFit = true;
   let frame = 0;
   let levelSignature = '';
   let currentHouse = house;
-  const walk = mountWalkthrough(viewport, canvas, walkCamera, requestRender);
-  toolbar.append(editor, mode, walk.toolbar, orbitActions, night, blueprint);
+  const walk = mountWalkthrough(
+    viewport,
+    canvas,
+    walkCamera,
+    model,
+    ground,
+    requestRender,
+  );
+  scene.add(walk.avatar, walk.meter);
+  viewport.append(controls, cameraHint);
+  const flight = bindFlight(canvas, camera, requestRender, () =>
+    setControl('orbit'),
+  );
+  function setControl(next: CameraMode) {
+    if (controlMode === 'fly' && next !== 'fly') {
+      const forward = camera.getWorldDirection(new Vector3());
+      orbit.target
+        .copy(camera.position)
+        .addScaledVector(forward, flightDistance);
+      orbit.update();
+    }
+    if (next === 'fly') lastPreset = 'perspective';
+    if (next === 'fly' && controlMode !== 'fly')
+      flightDistance = orbit.getDistance();
+    controlMode = next;
+    const flying = next === 'fly';
+    orbit.enabled = !walking && !flying;
+    orbit.mouseButtons.LEFT = next === 'pan' ? MOUSE.PAN : MOUSE.ROTATE;
+    orbit.touches.ONE = next === 'pan' ? TOUCH.PAN : TOUCH.ROTATE;
+    flight.setActive(active && !walking && flying);
+    viewport.dataset.camera = next;
+    controls.hidden = cameraHint.hidden = walking || bounds.isEmpty();
+    for (const b of controls.querySelectorAll('button[data-camera]'))
+      b.setAttribute(
+        'aria-pressed',
+        String(b.getAttribute('data-camera') === next),
+      );
+    cameraHint.textContent = flying
+      ? 'Kéo để nhìn · WASD di chuyển · E lên / Q xuống · Shift tăng tốc · Esc thoát'
+      : (next === 'pan'
+          ? 'Kéo trái để dịch'
+          : 'Kéo trái xoay · Kéo phải dịch') +
+        ' · Cuộn để thu phóng · Bấm đúp để lấy tâm';
+    requestRender();
+  }
+  controls.addEventListener('click', (e) => {
+    if (!(e.target instanceof HTMLButtonElement)) return;
+    const { camera: mode, zoom } = e.target.dataset;
+    if (mode === 'pan' || mode === 'orbit' || mode === 'fly') setControl(mode);
+    if (zoom) {
+      if (controlMode === 'fly') camera.translateZ(zoom === 'in' ? -0.6 : 0.6);
+      else {
+        const delta = camera.position.clone().sub(orbit.target);
+        const distance = orbit.getDistance() * (zoom === 'in' ? 0.8 : 1.25);
+        camera.position
+          .copy(orbit.target)
+          .add(
+            delta.setLength(
+              Math.max(
+                orbit.minDistance,
+                Math.min(orbit.maxDistance, distance),
+              ),
+            ),
+          );
+        orbit.update();
+      }
+      requestRender();
+    }
+    canvas.focus({ preventScroll: true });
+  });
+  toolbar.append(
+    editor,
+    mode,
+    walk.toolbar,
+    orbitActions,
+    allParts,
+    garden,
+    night,
+    snapshot,
+    blueprint,
+  );
 
   function showLevels() {
+    allParts.hidden = !isolated;
+    levelLabel.hidden = !!isolated;
+    landscape.root.visible = ground.visible = !isolated;
     model.showThrough(
       walking ? '' : levels.value,
       !walking && Boolean(levels.value),
+      isolated,
     );
+  }
+
+  let litRoom: HouseFile['rooms'][number] | undefined;
+  function drawFrame() {
+    const room = walking ? walk.occupiedRoom : undefined;
+    if (room !== litRoom) {
+      litRoom = room;
+      if (room) {
+        const [x, z] = roomLabelLayout(room.polygon).point;
+        const level = currentHouse.levels.find((l) => l.id === room.levelId)!;
+        interiorLamp.position.set(x, level.elevation + level.height * 0.97, z);
+        interiorLamp.target.position.set(x, level.elevation, z);
+      }
+    }
+    interiorLamp.visible = !!room;
+    const view = walking ? walkCamera : camera;
+    // A millimetre-scale near plane makes distant floors indistinguishable
+    // from the yard on lower-precision depth buffers. Adapt to orbit zoom.
+    if (!walking) {
+      const near =
+        controlMode === 'fly'
+          ? 0.025
+          : Math.max(0.01, orbit.getDistance() / 65);
+      if (Math.abs(near - camera.near) > 1e-6) {
+        camera.near = near;
+        camera.updateProjectionMatrix();
+      }
+    }
+    landscape.sky.position.copy(view.position);
+    landscape.sky.scale.setScalar(view.far * 0.5);
+    renderer.render(scene, view);
   }
 
   function render(time: number): void {
     frame = 0;
     if (!active || bounds.isEmpty()) return;
-    const moving = walking && walk.tick(time);
-    renderer.render(scene, walking ? walkCamera : camera);
+    const moving = walking ? walk.tick(time) : flight.tick(time);
+    drawFrame();
     if (moving) requestRender();
   }
 
@@ -129,10 +340,19 @@ export function mountRoomPreview(
 
   function updateStage(): void {
     bounds = model.bounds();
+    if (isolated && bounds.isEmpty()) {
+      isolated = undefined;
+      showLevels();
+      bounds = model.bounds();
+      needsFit = true;
+    }
     const isEmpty = bounds.isEmpty();
     canvas.hidden = isEmpty;
     empty.hidden = !isEmpty;
+    controls.hidden = cameraHint.hidden = walking || isEmpty;
+    angles.disabled = isEmpty;
     reset.disabled = isEmpty;
+    snapshot.disabled = isEmpty;
     if (isEmpty) {
       needsFit = true;
       return;
@@ -140,29 +360,59 @@ export function mountRoomPreview(
 
     const center = bounds.getCenter(new Vector3());
     const radius = Math.max(bounds.getSize(new Vector3()).length() / 2, 0.2);
+    const shadowRadius = radius + 7;
     const shadowCamera = sun.shadow.camera;
-    shadowCamera.left = shadowCamera.bottom = -radius;
-    shadowCamera.right = shadowCamera.top = radius;
-    shadowCamera.near = radius * 0.5;
-    shadowCamera.far = radius * 5;
+    shadowCamera.left = shadowCamera.bottom = -shadowRadius;
+    shadowCamera.right = shadowCamera.top = shadowRadius;
+    shadowCamera.near = shadowRadius * 0.25;
+    shadowCamera.far = shadowRadius * 5;
     shadowCamera.updateProjectionMatrix();
     sun.target.position.copy(center);
     sun.position
       .copy(center)
-      .addScaledVector(new Vector3(-0.55, 0.95, -0.75), radius * 2);
-    ground.scale.set(radius * 25, radius * 25, 1);
-    ground.position.set(center.x, bounds.min.y - radius * 0.002, center.z);
-    camera.near = Math.max(radius / 2000, 0.001);
-    camera.far = radius * 80;
+      .addScaledVector(
+        new Vector3(...sunlight(currentHouse.meta)),
+        shadowRadius * 2.5,
+      );
+    const groundSize = Math.max(150, radius * 52);
+    ground.scale.set(groundSize, 1, groundSize);
+    if (groundTextures) {
+      for (const layer of Object.values(groundTextures)) {
+        layer.repeat.set(
+          groundSize / swatches.ground.width,
+          groundSize / swatches.ground.height,
+        );
+      }
+    }
+    const { y: groundY, holes } = groundLayout(
+      currentHouse,
+      walking ? '' : levels.value,
+    );
+    ground.geometry.dispose();
+    ground.geometry = lawnGeometry(holes, center, groundSize);
+    ground.position.set(center.x, groundY, center.z);
+    landscape.update(currentHouse, bounds, groundY);
+    landscape.light(currentHouse.meta, nightEnabled);
+    walkCamera.near = 0.055;
+    camera.far = Math.max(150, radius * 80);
     walkCamera.far = Math.max(camera.far, 100);
-    orbit.minDistance = radius * 0.05;
-    orbit.maxDistance = radius * 25;
+    orbit.minDistance = Math.min(0.12, radius * 0.05);
+    orbit.maxDistance = Math.max(30, radius * 25);
     camera.updateProjectionMatrix();
     walkCamera.updateProjectionMatrix();
     renderer.shadowMap.needsUpdate = true;
   }
 
-  function fit(): void {
+  function unobstructedHeight() {
+    // On narrow screens the controls overlap the centre of the image.
+    const margin =
+      viewport.clientWidth < 720
+        ? Math.max(controls.offsetHeight, cameraHint.offsetHeight) + 10
+        : 0;
+    return Math.max(0.5, 1 - (2 * margin) / viewport.clientHeight);
+  }
+
+  function fit(preset: Viewpoint = 'perspective'): void {
     if (
       !active ||
       walking ||
@@ -172,30 +422,20 @@ export function mountRoomPreview(
     )
       return;
     needsFit = false;
-    const center = bounds.getCenter(new Vector3());
-    const right = new Vector3()
-      .crossVectors(camera.up, viewingDirection)
-      .normalize();
-    const up = new Vector3().crossVectors(viewingDirection, right);
-    const slope = Math.tan((camera.fov * Math.PI) / 360);
-    const corner = new Vector3();
-    let distance = 0;
-    for (const x of [bounds.min.x, bounds.max.x]) {
-      for (const y of [bounds.min.y, bounds.max.y]) {
-        for (const z of [bounds.min.z, bounds.max.z]) {
-          corner.set(x, y, z).sub(center);
-          distance = Math.max(
-            distance,
-            viewingDirection.dot(corner) +
-              1.13 *
-                Math.max(
-                  Math.abs(corner.dot(right)) / (slope * camera.aspect),
-                  Math.abs(corner.dot(up)) / slope,
-                ),
-          );
-        }
-      }
-    }
+    lastPreset = preset;
+    const framed = visibleBounds();
+    const center = framed.getCenter(new Vector3());
+    setControl('orbit');
+    const viewingDirection = viewDirection(
+      preset,
+      isolated ? isolatedAngle : undefined,
+    );
+    const distance = viewDistance(
+      framed,
+      viewingDirection,
+      camera,
+      unobstructedHeight(),
+    );
     orbit.target.copy(center);
     camera.position
       .copy(center)
@@ -207,10 +447,22 @@ export function mountRoomPreview(
     requestRender();
   }
 
+  function visibleBounds() {
+    const framed = bounds.clone();
+    if (
+      !isolated &&
+      ground.position.y > bounds.min.y &&
+      ground.position.y < bounds.max.y
+    )
+      framed.min.y = ground.position.y;
+    return framed;
+  }
+
   function resize(): void {
     const { clientWidth: width, clientHeight: height } = viewport;
     if (!active || !width || !height) return;
     walkCamera.aspect = camera.aspect = width / height;
+    if (walking) walk.resize();
     camera.updateProjectionMatrix();
     walkCamera.updateProjectionMatrix();
     renderer.setSize(width, height, false);
@@ -218,20 +470,52 @@ export function mountRoomPreview(
     requestRender();
   }
 
+  function applyGroundColor(): void {
+    const { lawn } = landscapeOptions(currentHouse.meta);
+    const custom = lawn ? '#83a957' : currentHouse.meta.groundColor;
+    if (custom) {
+      ground.material.color.set(custom);
+      if (nightEnabled) ground.material.color.multiplyScalar(0.38);
+    } else {
+      ground.material.color.setHex(nightEnabled ? 0x43557a : 0xbac9cb);
+    }
+  }
+
   function setNight(enabled: boolean): void {
+    nightEnabled = enabled;
     night.setAttribute('aria-pressed', String(enabled));
+    landscape.light(currentHouse.meta, enabled);
     scene.background = new Color(enabled ? 0x172338 : 0xd8e8f0);
-    ground.material.color.setHex(enabled ? 0x43557a : 0xbac9cb);
+    applyGroundColor();
     ambient.color.setHex(enabled ? 0xadc4fc : 0xe6edff);
-    ambient.intensity = enabled ? 0.65 : 1.55;
+    scene.environmentIntensity = enabled ? 0.075 : 0.29;
+    ambient.intensity = environment
+      ? enabled
+        ? 0.23
+        : 0.49
+      : enabled
+        ? 0.5
+        : 1.15;
+    interiorLamp.intensity = enabled ? 11 : 3.6;
+    hemi.color.setHex(enabled ? 0x5671a8 : 0xe0eeff);
+    hemi.groundColor.setHex(enabled ? 0x2a2433 : 0xa59684);
+    hemi.intensity = enabled ? 0.29 : 0.54;
     sun.color.setHex(enabled ? 0x97b6ff : 0xffecd1);
-    sun.intensity = enabled ? 0.85 : 2.4;
+    sun.intensity = enabled ? 0.72 : 2.85;
     requestRender();
   }
 
   function update(next: HouseFile, refit = false): void {
+    const groundChanged =
+      next.meta.groundColor !== currentHouse.meta.groundColor ||
+      next.meta.northAngleDeg !== currentHouse.meta.northAngleDeg ||
+      JSON.stringify(next.meta.landscape) !==
+        JSON.stringify(currentHouse.meta.landscape);
+    const siteChanged =
+      JSON.stringify(next.site) !== JSON.stringify(currentHouse.site);
     currentHouse = next;
-    walk.update(next, refit);
+    street.hidden = !next.site?.some((s) => s.kind === 'road');
+    applyGroundColor();
     const signature = JSON.stringify(
       next.levels.map(({ id, name, elevation }) => [id, name, elevation]),
     );
@@ -248,11 +532,37 @@ export function mountRoomPreview(
       levelSignature = signature;
     }
     if (refit) {
+      isolated = undefined;
       levels.value = '';
       needsFit = true;
     }
     const changed = model.update(next);
-    if (changed || levelsChanged || refit) {
+    walk.update(next, refit);
+    if (changed && !refit && !bounds.isEmpty()) {
+      const nextBounds = model.bounds();
+      if (!nextBounds.isEmpty()) {
+        const before = bounds.getCenter(new Vector3());
+        const delta = nextBounds.getCenter(new Vector3()).sub(before);
+        const resized =
+          nextBounds
+            .getSize(new Vector3())
+            .distanceTo(bounds.getSize(new Vector3())) > 1e-5;
+        // Track a rigid move of the entire house even if it happened in 2D
+        // while the 3D tab was hidden. Keep the chosen orbit and zoom.
+        if (isolated || !resized) {
+          camera.position.add(delta);
+          orbit.target.add(delta);
+        }
+        if (
+          (isolated || siteChanged) &&
+          resized &&
+          !walking &&
+          controlMode !== 'fly'
+        )
+          needsFit = true;
+      }
+    }
+    if (changed || levelsChanged || refit || groundChanged) {
       showLevels();
       updateStage();
       if (needsFit) fit();
@@ -260,16 +570,14 @@ export function mountRoomPreview(
     }
   }
 
-  function setMode(firstPerson: boolean): void {
-    walking = firstPerson;
+  function setMode(walkMode: boolean): void {
+    walking = walkMode;
+    if (walkMode) isolated = undefined;
     mode.textContent = walking ? 'Xem tổng thể' : 'Đi bộ';
     orbitActions.hidden = walking;
-    orbit.enabled = !walking;
+    setControl('orbit');
     viewport.toggleAttribute('data-walking', walking);
-    canvas.setAttribute(
-      'aria-label',
-      walking ? 'Góc nhìn thứ nhất' : 'Mô hình 3D của ngôi nhà',
-    );
+    if (!walking) canvas.setAttribute('aria-label', 'Mô hình 3D của ngôi nhà');
     walk.setActive(active, walking);
     showLevels();
     updateStage();
@@ -278,22 +586,192 @@ export function mountRoomPreview(
 
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
-  orbit.addEventListener('change', requestRender);
+  orbit.addEventListener('start', () => {
+    lastPreset = 'perspective';
+  });
+  orbit.addEventListener('change', () => {
+    // Orbit may look up at the facade from eye level. Keep the camera in front of the lawn.
+    if (
+      !isolated &&
+      controlMode !== 'fly' &&
+      camera.position.y < ground.position.y + 0.08
+    ) {
+      camera.position.y = ground.position.y + 0.08;
+      camera.lookAt(orbit.target);
+    }
+    requestRender();
+  });
+  angles.addEventListener('change', () => {
+    const preset = angles.value as Viewpoint;
+    if (!preset) return;
+    angles.value = '';
+    if (
+      preset === 'top' &&
+      !isolated &&
+      !levels.value &&
+      levels.options.length > 1
+    ) {
+      levels.selectedIndex = levels.options.length - 1;
+      showLevels();
+      updateStage();
+    }
+    fit(preset);
+    canvas.focus({ preventScroll: true });
+  });
   levels.addEventListener('change', () => {
     showLevels();
     updateStage();
-    fit();
+    fit(lastPreset);
+  });
+  allParts.addEventListener('click', () => {
+    levels.value = '';
+    isolated = undefined;
+    needsFit = true;
+    setMode(false);
+  });
+  street.addEventListener('click', () => {
+    const roads = currentHouse.site?.filter((s) => s.kind === 'road');
+    const entry = streetEntry(currentHouse);
+    const road = entry?.road ?? roads?.find((s) => s.frontage) ?? roads?.[0];
+    if (!road) return;
+    isolated = undefined;
+    levels.value = '';
+    lastPreset = 'perspective';
+    setMode(false);
+    const level = currentHouse.levels.find((l) => l.id === road.levelId)!;
+    const building = planBounds(currentHouse, level.id, false, false);
+    const axes = stripAxes(road);
+    if (entry && building) {
+      const upper = currentHouse.levels.find(
+        (l) => l.id === entry.stair.toLevelId,
+      )!;
+      // A close street view has to frame the kerb as well as the upstairs
+      // doorway. A fixed eye-level target clips one of them in a narrow pane.
+      const framing = entryView(
+        entry,
+        building,
+        level.elevation,
+        upper,
+        camera,
+        unobstructedHeight(),
+      );
+      orbit.target.copy(framing.target);
+      camera.position.copy(framing.position);
+      orbit.update();
+      requestRender();
+      return;
+    }
+    const yard =
+      road.frontage &&
+      currentHouse.site?.find(
+        (s) => s.frontage && s.levelId === level.id && s.kind === 'yard',
+      );
+    const [tx, tz] = yard
+      ? yard.start
+      : building
+        ? [
+            building.left + building.width / 2,
+            building.top + building.height / 2,
+          ]
+        : axes.world(axes.length / 2, road.width);
+    const dir = axes.local([tx, tz])[1] < 0 ? 1 : -1;
+    const [cx, cz] = axes.world(
+      axes.length / 2 + Math.min(axes.length * 0.18, 2),
+      dir * road.width * 0.43,
+    );
+    const h =
+      road.startHeight +
+      ((road.endHeight - road.startHeight) * axes.local([cx, cz])[0]) /
+        axes.length;
+    camera.position.set(cx, level.elevation + h + 1.65, cz);
+    orbit.target.set(tx, level.elevation + level.height * 0.35, tz);
+    // Make the difference between the road surface and the threshold visible.
+    if (yard) orbit.target.y = level.elevation + 0.7;
+    orbit.update();
+    requestRender();
+  });
+  garden.addEventListener('click', () => {
+    isolated = undefined;
+    levels.value = '';
+    lastPreset = 'perspective';
+    setMode(false);
+    if (bounds.isEmpty()) return;
+    const framed = visibleBounds();
+    const size = framed.getSize(new Vector3()),
+      center = framed.getCenter(new Vector3());
+    const distance = Math.max(6, (size.x * 1.5) / camera.aspect, size.y * 1.6);
+    orbit.target.set(center.x, framed.min.y + size.y * 0.55, bounds.min.z);
+    camera.position.set(
+      center.x + distance * 0.28,
+      ground.position.y + 1.75,
+      bounds.min.z - distance,
+    );
+    orbit.update();
+    requestRender();
   });
   night.addEventListener('click', () =>
     setNight(night.getAttribute('aria-pressed') !== 'true'),
   );
+  snapshot.addEventListener('click', () => {
+    if (bounds.isEmpty()) return;
+    drawFrame();
+    snapshot.disabled = true;
+    snapshot.textContent = 'Đang tạo ảnh…';
+    canvas.toBlob((blob) => {
+      snapshot.disabled = bounds.isEmpty();
+      snapshot.textContent = 'Chụp ảnh 3D';
+      if (!blob) {
+        snapshot.textContent = 'Chụp lại ảnh';
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'homewalk-3d.png';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+    }, 'image/png');
+  });
   editor.addEventListener('click', goToEditor);
   blueprint.addEventListener('click', goToBlueprint);
-  mode.addEventListener('click', () => setMode(!walking));
-  reset.addEventListener('click', fit);
+  mode.addEventListener('click', () => {
+    setMode(!walking);
+    if (walking) canvas.focus({ preventScroll: true });
+  });
+  reset.addEventListener('click', () => fit());
   const ray = new Raycaster();
+  function pointerRay(event: MouseEvent) {
+    const box = canvas.getBoundingClientRect();
+    const coordinates = walking
+      ? new Vector2()
+      : new Vector2(
+          ((event.clientX - box.left) / box.width) * 2 - 1,
+          1 - ((event.clientY - box.top) / box.height) * 2,
+        );
+    const activeCamera = walking ? walkCamera : camera;
+    activeCamera.updateMatrixWorld();
+    ray.setFromCamera(coordinates, activeCamera);
+    return ray;
+  }
+  canvas.addEventListener('dblclick', (event) => {
+    if (walking || controlMode === 'fly' || event.button !== 0) return;
+    const hit = model.focusPoint(pointerRay(event));
+    if (!hit) return;
+    const offset = camera.position.clone().sub(orbit.target);
+    const distance = Math.max(
+      orbit.minDistance,
+      Math.min(orbit.getDistance(), camera.position.distanceTo(hit)) * 0.62,
+    );
+    camera.position.copy(hit).add(offset.setLength(distance));
+    orbit.target.copy(hit);
+    orbit.update();
+    canvas.focus({ preventScroll: true });
+    requestRender();
+  });
   let pressed: { id: number; x: number; y: number } | undefined;
   canvas.addEventListener('pointerdown', (event) => {
+    if (!event.isPrimary) pressed = undefined;
+    if (!walking) canvas.focus({ preventScroll: true });
     if (
       event.button !== 0 ||
       !event.isPrimary ||
@@ -318,40 +796,56 @@ export function mountRoomPreview(
       Math.hypot(pressed.x - event.clientX, pressed.y - event.clientY) <= 5;
     pressed = undefined;
     if (!wasClick) return;
-    const viewport = canvas.getBoundingClientRect();
-    const coordinates = walking
-      ? new Vector2()
-      : new Vector2(
-          ((event.clientX - viewport.left) / viewport.width) * 2 - 1,
-          1 - ((event.clientY - viewport.top) / viewport.height) * 2,
-        );
-    const activeCamera = walking ? walkCamera : camera;
-    activeCamera.updateMatrixWorld();
-    ray.setFromCamera(coordinates, activeCamera);
-    onSelect(model.pick(ray));
+    onSelect(model.pick(pointerRay(event)));
   });
   setNight(false);
   update(house);
-  setMode(true);
+  setMode(false);
 
   return {
     update,
+    inspect(keys: string[], rotation: number) {
+      isolated = new Set(keys);
+      isolatedAngle = rotation;
+      needsFit = true;
+      setMode(false);
+    },
     setSelection(selection?: HouseSelection, reveal = false) {
-      blueprint.hidden = !selection;
+      blueprint.hidden =
+        !selection ||
+        selection.kind === 'stairs' ||
+        selection.kind === 'furniture' ||
+        selection.kind === 'site';
       if (model.setSelection(currentHouse, selection)) requestRender();
       const level = reveal
         ? selectionLevel(currentHouse, selection)
         : undefined;
+      editor.textContent =
+        selection?.kind === 'site'
+          ? 'Sửa đường và nền'
+          : selection?.kind === 'furniture'
+            ? 'Sửa đồ vật'
+            : selection?.kind === 'stairs'
+              ? 'Sửa cầu thang'
+              : 'Về chỉnh sửa';
       if (level) {
+        isolated = undefined;
         const shouldFit = walking || levels.value !== level;
         levels.value = level;
         if (shouldFit) needsFit = true;
         setMode(false);
       }
     },
+    focusLevel(id: string) {
+      isolated = undefined;
+      levels.value = id;
+      needsFit = true;
+      setMode(false);
+    },
     setActive(visible: boolean) {
       active = visible;
       walk.setActive(active, walking);
+      flight.setActive(active && !walking && controlMode === 'fly');
       if (visible) resize();
       else {
         cancelAnimationFrame(frame);
@@ -363,10 +857,15 @@ export function mountRoomPreview(
       cancelAnimationFrame(frame);
       observer.disconnect();
       walk.dispose();
+      flight.dispose();
       orbit.dispose();
+      landscape.dispose();
       model.dispose();
       ground.geometry.dispose();
       ground.material.dispose();
+
+      scene.environment = null;
+      environment?.dispose();
       sun.shadow.dispose();
       renderer.dispose();
       container.replaceChildren();

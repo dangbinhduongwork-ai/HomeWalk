@@ -1,8 +1,14 @@
 import { FrontSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { expect, it } from 'vitest';
+import { furnitureFootprint } from '../schema/furniture';
 import { roomArea } from '../schema/geometry';
 import type { Point2D } from '../schema/house-file';
-import { stairFootprint, stairSteps, subtractFootprint } from './geometry';
+import {
+  stairFootprint,
+  stairGeometryData,
+  stairSteps,
+  subtractFootprint,
+} from './geometry';
 import { horizontalGeometry } from './meshes';
 
 it('fits equally sized stair treads to the rise and run in both directions', () => {
@@ -35,6 +41,60 @@ it('rotates the centered stair footprint using the plan angle convention', () =>
     [3, 11],
     [3, 9],
   ]);
+});
+
+it('builds valid 3D geometry and footprints for L-shape, U-shape, and spiral stairs', () => {
+  const lShape = stairGeometryData(
+    { width: 2.2, length: 2.4, style: 'l-shape' },
+    3.4,
+  );
+  expect(lShape.boxes.length).toBeGreaterThan(4);
+  expect(Math.max(...lShape.boxes.map((b) => b.y + b.height / 2))).toBeCloseTo(
+    3.4,
+  );
+
+  const uShape = stairGeometryData(
+    { width: 2.2, length: 3.2, style: 'u-shape' },
+    3.4,
+  );
+  expect(uShape.boxes.length).toBeGreaterThan(4);
+  expect(uShape.centerGap).toHaveLength(4);
+  expect(Math.max(...uShape.boxes.map((b) => b.y + b.height / 2))).toBeCloseTo(
+    3.4,
+  );
+
+  const spiral = stairGeometryData(
+    { width: 1.8, length: 1.8, style: 'spiral' },
+    3.4,
+  );
+  expect(spiral.spiral).toBeDefined();
+  expect(spiral.spiral?.wedges.length).toBeGreaterThanOrEqual(8);
+  expect(
+    Math.max(...(spiral.spiral?.wedges.map((w) => w.top) ?? [])),
+  ).toBeCloseTo(3.4);
+
+  const spiralFoot = stairFootprint({
+    id: 'sp',
+    levelId: 'a',
+    toLevelId: 'b',
+    position: [2, 3],
+    rotationDeg: 0,
+    width: 1.8,
+    length: 2.4,
+    style: 'spiral',
+  });
+  expect(spiralFoot).toHaveLength(48);
+  expect(
+    roomArea({ polygon: [...spiralFoot, spiralFoot[0]!] }),
+  ).toBeGreaterThan(2);
+
+  const furnFoot = furnitureFootprint({
+    position: [5, 5],
+    rotationDeg: 90,
+    size: [2, 1, 0.8],
+  });
+  expect(furnFoot[0]![0]).toBeCloseTo(5.5);
+  expect(furnFoot[0]![1]).toBeCloseTo(4);
 });
 
 it('subtracts a cutout that crosses a room boundary and ignores an edge contact', () => {
