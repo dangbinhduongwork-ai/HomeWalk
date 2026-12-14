@@ -24,6 +24,7 @@ import {
   entryView,
   viewDirection,
   viewDistance,
+  previewPixelRatio,
   viewpoints,
   type CameraMode,
   type Viewpoint,
@@ -41,6 +42,8 @@ import { landscapeOptions, sunlight } from '../schema/landscape';
 import { HouseScene } from './house-scene';
 import { swatches } from './surface-patterns';
 import { mountWalkthrough } from './walk/walkthrough';
+import { mobileLayout, mobileSheet } from '../ui/mobile';
+import './walk/mobile.css';
 
 function buildEnvironment(renderer: WebGLRenderer) {
   const room = new RoomEnvironment();
@@ -60,6 +63,9 @@ export function mountRoomPreview(
   onSelect: (selection?: HouseSelection) => void,
   goToBlueprint: () => void,
 ) {
+  const layout = mobileLayout();
+  const mobileGraphics =
+    layout.matches || matchMedia('(pointer: coarse)').matches;
   const viewport = document.createElement('div');
   viewport.className = 'preview walk-viewport';
   const canvas = document.createElement('canvas');
@@ -71,7 +77,6 @@ export function mountRoomPreview(
   });
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer = new WebGLRenderer({ canvas, context });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -93,7 +98,8 @@ export function mountRoomPreview(
   const hemi = new HemisphereLight(0xdce8f8, 0xa89b8a, 0.45);
   const sun = new DirectionalLight();
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  const shadowSize = mobileGraphics ? 1024 : 2048;
+  sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.radius = 2;
   sun.shadow.normalBias = 0.015;
   sun.shadow.bias = -0.0002;
@@ -132,9 +138,11 @@ export function mountRoomPreview(
   toolbar.className = 'walk-toolbar';
   const editor = document.createElement('button');
   editor.type = 'button';
+  editor.className = 'walk-to-editor';
   editor.textContent = 'Về chỉnh sửa';
   const mode = document.createElement('button');
   mode.type = 'button';
+  mode.className = 'walk-mode';
   const orbitActions = document.createElement('div');
   orbitActions.className = 'walk-actions';
   const levels = document.createElement('select');
@@ -199,6 +207,7 @@ export function mountRoomPreview(
   let lastPreset: Viewpoint = 'perspective';
   let nightEnabled = false;
   let needsFit = true;
+  let framedPreset: Viewpoint | undefined;
   let frame = 0;
   let levelSignature = '';
   let currentHouse = house;
@@ -211,9 +220,30 @@ export function mountRoomPreview(
     requestRender,
   );
   scene.add(walk.avatar, walk.meter);
-  viewport.append(controls, cameraHint);
-  const flight = bindFlight(canvas, camera, requestRender, () =>
-    setControl('orbit'),
+  const pad = document.createElement('div');
+  pad.className = 'flight-pad';
+  pad.setAttribute('role', 'group');
+  pad.setAttribute('aria-label', 'Di chuyển khi bay');
+  pad.innerHTML = [
+    ['KeyQ', 'Hạ xuống', '−'],
+    ['KeyW', 'Tiến', '↑'],
+    ['KeyE', 'Bay lên', '+'],
+    ['KeyA', 'Sang trái', '←'],
+    ['KeyS', 'Lùi', '↓'],
+    ['KeyD', 'Sang phải', '→'],
+  ]
+    .map(
+      ([code, label, icon]) =>
+        `<button type="button" data-direction="${code}" aria-label="${label}">${icon}</button>`,
+    )
+    .join('');
+  viewport.append(controls, cameraHint, pad);
+  const flight = bindFlight(
+    canvas,
+    camera,
+    requestRender,
+    () => setControl('orbit'),
+    pad,
   );
   function setControl(next: CameraMode) {
     if (controlMode === 'fly' && next !== 'fly') {
@@ -223,7 +253,10 @@ export function mountRoomPreview(
         .addScaledVector(forward, flightDistance);
       orbit.update();
     }
-    if (next === 'fly') lastPreset = 'perspective';
+    if (next === 'fly') {
+      lastPreset = 'perspective';
+      framedPreset = undefined;
+    }
     if (next === 'fly' && controlMode !== 'fly')
       flightDistance = orbit.getDistance();
     controlMode = next;
@@ -239,12 +272,18 @@ export function mountRoomPreview(
         'aria-pressed',
         String(b.getAttribute('data-camera') === next),
       );
-    cameraHint.textContent = flying
-      ? 'Kéo để nhìn · WASD di chuyển · E lên / Q xuống · Shift tăng tốc · Esc thoát'
-      : (next === 'pan'
-          ? 'Kéo trái để dịch'
-          : 'Kéo trái xoay · Kéo phải dịch') +
-        ' · Cuộn để thu phóng · Bấm đúp để lấy tâm';
+    if (layout.matches || matchMedia('(pointer: coarse)').matches) {
+      cameraHint.textContent = flying
+        ? 'Vuốt để nhìn · Giữ mũi tên để bay · ± lên xuống'
+        : (next === 'pan' ? 'Vuốt để dịch' : 'Vuốt để xoay') +
+          ' · Chụm hai ngón để thu phóng';
+    } else
+      cameraHint.textContent = flying
+        ? 'Kéo để nhìn · WASD di chuyển · E lên / Q xuống · Shift tăng tốc · Esc thoát'
+        : (next === 'pan'
+            ? 'Kéo trái để dịch'
+            : 'Kéo trái xoay · Kéo phải dịch') +
+          ' · Cuộn để thu phóng · Bấm đúp để lấy tâm';
     requestRender();
   }
   controls.addEventListener('click', (e) => {
@@ -252,6 +291,7 @@ export function mountRoomPreview(
     const { camera: mode, zoom } = e.target.dataset;
     if (mode === 'pan' || mode === 'orbit' || mode === 'fly') setControl(mode);
     if (zoom) {
+      framedPreset = undefined;
       if (controlMode === 'fly') camera.translateZ(zoom === 'in' ? -0.6 : 0.6);
       else {
         const delta = camera.position.clone().sub(orbit.target);
@@ -283,6 +323,39 @@ export function mountRoomPreview(
     snapshot,
     blueprint,
   );
+
+  const more = document.createElement('button');
+  more.type = 'button';
+  more.id = 'walk-menu';
+  more.className = 'mobile-only';
+  more.setAttribute('aria-label', 'Tùy chọn 3D');
+  more.innerHTML =
+    '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zm6 10h4v4h-4z"/></svg>';
+  toolbar.append(more);
+  const walkingActions = [...walk.toolbar.querySelectorAll('button')];
+  for (const item of walkingActions) item.classList.add('walk-in-motion');
+  for (const item of [levelLabel, reset, street])
+    item.classList.add('walk-in-orbit');
+  const menu = mobileSheet(
+    layout,
+    toolbar,
+    more,
+    'Tùy chọn 3D',
+    [
+      levelLabel,
+      allParts,
+      street,
+      garden,
+      reset,
+      ...walkingActions,
+      night,
+      snapshot,
+      editor,
+      blueprint,
+    ],
+    'button',
+  );
+  levels.addEventListener('change', menu.close);
 
   function showLevels() {
     allParts.hidden = !isolated;
@@ -406,7 +479,7 @@ export function mountRoomPreview(
   function unobstructedHeight() {
     // On narrow screens the controls overlap the centre of the image.
     const margin =
-      viewport.clientWidth < 720
+      viewport.clientWidth < 720 && !controls.hidden && controls.offsetHeight
         ? Math.max(controls.offsetHeight, cameraHint.offsetHeight) + 10
         : 0;
     return Math.max(0.5, 1 - (2 * margin) / viewport.clientHeight);
@@ -422,7 +495,7 @@ export function mountRoomPreview(
     )
       return;
     needsFit = false;
-    lastPreset = preset;
+    lastPreset = framedPreset = preset;
     const framed = visibleBounds();
     const center = framed.getCenter(new Vector3());
     setControl('orbit');
@@ -465,8 +538,17 @@ export function mountRoomPreview(
     if (walking) walk.resize();
     camera.updateProjectionMatrix();
     walkCamera.updateProjectionMatrix();
-    renderer.setSize(width, height, false);
-    if (needsFit) fit();
+    const ratio = previewPixelRatio(
+      width,
+      height,
+      window.devicePixelRatio,
+      mobileGraphics,
+    );
+    const resized =
+      canvas.width !== Math.floor(width * ratio) ||
+      canvas.height !== Math.floor(height * ratio);
+    if (resized) renderer.setDrawingBufferSize(width, height, ratio);
+    if (needsFit || (resized && framedPreset)) fit(framedPreset);
     requestRender();
   }
 
@@ -532,6 +614,7 @@ export function mountRoomPreview(
       levelSignature = signature;
     }
     if (refit) {
+      framedPreset = undefined;
       isolated = undefined;
       levels.value = '';
       needsFit = true;
@@ -571,10 +654,12 @@ export function mountRoomPreview(
   }
 
   function setMode(walkMode: boolean): void {
+    if (walking && !walkMode && framedPreset) needsFit = true;
     walking = walkMode;
     if (walkMode) isolated = undefined;
     mode.textContent = walking ? 'Xem tổng thể' : 'Đi bộ';
     orbitActions.hidden = walking;
+    toolbar.toggleAttribute('data-walking', walking);
     setControl('orbit');
     viewport.toggleAttribute('data-walking', walking);
     if (!walking) canvas.setAttribute('aria-label', 'Mô hình 3D của ngôi nhà');
@@ -587,6 +672,7 @@ export function mountRoomPreview(
   const observer = new ResizeObserver(resize);
   observer.observe(viewport);
   orbit.addEventListener('start', () => {
+    framedPreset = undefined;
     lastPreset = 'perspective';
   });
   orbit.addEventListener('change', () => {
@@ -630,6 +716,7 @@ export function mountRoomPreview(
     setMode(false);
   });
   street.addEventListener('click', () => {
+    framedPreset = undefined;
     const roads = currentHouse.site?.filter((s) => s.kind === 'road');
     const entry = streetEntry(currentHouse);
     const road = entry?.road ?? roads?.find((s) => s.frontage) ?? roads?.[0];
@@ -691,6 +778,7 @@ export function mountRoomPreview(
     requestRender();
   });
   garden.addEventListener('click', () => {
+    framedPreset = undefined;
     isolated = undefined;
     levels.value = '';
     lastPreset = 'perspective';
@@ -757,6 +845,7 @@ export function mountRoomPreview(
     if (walking || controlMode === 'fly' || event.button !== 0) return;
     const hit = model.focusPoint(pointerRay(event));
     if (!hit) return;
+    framedPreset = undefined;
     const offset = camera.position.clone().sub(orbit.target);
     const distance = Math.max(
       orbit.minDistance,
@@ -807,6 +896,7 @@ export function mountRoomPreview(
     inspect(keys: string[], rotation: number) {
       isolated = new Set(keys);
       isolatedAngle = rotation;
+      framedPreset = undefined;
       needsFit = true;
       setMode(false);
     },
@@ -856,6 +946,7 @@ export function mountRoomPreview(
       active = false;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      menu.dispose();
       walk.dispose();
       flight.dispose();
       orbit.dispose();

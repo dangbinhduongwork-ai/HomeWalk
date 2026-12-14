@@ -7,6 +7,8 @@ import type { HouseSelection } from './schema/house-selection';
 import { mountTakeoff } from './takeoff/panel';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
+import './ui/mobile.css';
+import './editor2d/mobile.css';
 
 function getElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -207,6 +209,8 @@ const focusButton = getElement('focus-mode');
 focusButton.addEventListener('click', () => {
   const enlarged = document.body.classList.toggle('focus-mode');
   focusButton.setAttribute('aria-pressed', String(enlarged));
-  focusButton.textContent = enlarged ? 'Thu gọn' : 'Mở rộng';
+  const label = enlarged ? 'Thu gọn' : 'Mở rộng';
+  focusButton.setAttribute('aria-label', label);
+  focusButton.querySelector('span')!.textContent = label;
   requestAnimationFrame(() => editPanel.fit());
 });

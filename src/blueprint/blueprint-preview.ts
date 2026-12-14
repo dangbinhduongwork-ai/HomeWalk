@@ -7,6 +7,7 @@ import { defaultCut } from './plan';
 import type { CutLine } from './plan';
 import { generateSheets } from './sheets';
 import type { Paper, Scale, Sheet } from './sheets';
+import { mobileLayout, mobileSheet } from '../ui/mobile';
 import './blueprint.css';
 
 function button(text: string) {
@@ -73,7 +74,61 @@ export function mountBlueprint(
   controls.append(setCut, flipCut, modelButton, status);
   const surface = document.createElement('div');
   surface.className = 'blueprint-surface';
+  const options = button('In / Xuất');
+  options.id = 'sheet-options';
+  options.className = 'mobile-only';
+  toolbar.append(options);
+  const zoom = document.createElement('div');
+  zoom.className = 'mobile-only sheet-zoom';
+  const smaller = button('−');
+  const larger = button('+');
+  const fit = button('100%');
+  smaller.setAttribute('aria-label', 'Thu nhỏ bản vẽ');
+  larger.setAttribute('aria-label', 'Phóng to bản vẽ');
+  fit.setAttribute('aria-label', 'Vừa khung bản vẽ');
+  zoom.append(smaller, fit, larger);
+  controls.append(zoom);
   container.replaceChildren(toolbar, controls, surface);
+  const layout = mobileLayout();
+  const menu = mobileSheet(layout, container, options, 'Bản vẽ và xuất tệp', [
+    paper.parentElement!,
+    ratio.parentElement!,
+    actions,
+    setCut,
+    flipCut,
+  ]);
+  const feedback = document.createElement('p');
+  feedback.className = 'blueprint-status';
+  feedback.setAttribute('role', 'status');
+  menu.body.append(feedback);
+  setCut.addEventListener('click', menu.close);
+  flipCut.addEventListener('click', menu.close);
+
+  // Zoom only the on-screen SVG. Paper scale and exported coordinates stay intact.
+  let zoomFactor = 1;
+  function setZoom(next: number) {
+    const factor = next / zoomFactor;
+    const offset = parseFloat(getComputedStyle(surface).paddingLeft) || 0;
+    const left = surface.scrollLeft;
+    const top = surface.scrollTop;
+    const x = left + surface.clientWidth / 2 - offset;
+    const y = top + surface.clientHeight / 2 - offset;
+    zoomFactor = next;
+    surface.style.setProperty('--sheet-width', next * 100 + '%');
+    surface.scrollLeft = next === 1 ? 0 : left + x * (factor - 1);
+    surface.scrollTop = next === 1 ? 0 : top + y * (factor - 1);
+    fit.textContent = next * 100 + '%';
+    smaller.disabled = fit.disabled = next === 1;
+    larger.disabled = next === 4;
+  }
+  smaller.addEventListener('click', () =>
+    setZoom(Math.max(1, zoomFactor - 0.5)),
+  );
+  larger.addEventListener('click', () =>
+    setZoom(Math.min(4, zoomFactor + 0.5)),
+  );
+  fit.addEventListener('click', () => setZoom(1));
+  layout.addEventListener('change', () => setZoom(1));
 
   let house: HouseFile | undefined;
   let editorLevel: string | undefined;
@@ -129,6 +184,8 @@ export function mountBlueprint(
         (overflow.length
           ? `${overflow.length} bản vẽ vượt khổ giấy ở tỷ lệ đã chọn.`
           : `Bộ PDF · ${sheets.length} tờ`);
+    feedback.textContent = status.textContent;
+    options.textContent = editingCut ? 'Đường cắt' : 'In / Xuất';
     surface.toggleAttribute('data-overflow', current?.fits === false);
   }
 
@@ -137,6 +194,7 @@ export function mountBlueprint(
     firstPoint = undefined;
     current = sheets.find(({ id }) => id === drawing.value);
     surface.innerHTML = current?.svg ?? '';
+    setZoom(1);
     const targets = new Set<string>();
     for (const target of surface.querySelectorAll('[data-kind][data-id]')) {
       const key = JSON.stringify([

@@ -184,6 +184,9 @@ export function createPropertyForm(options: {
       if (field.placeholder) input.placeholder = field.placeholder;
       if (field.rule) {
         input.type = 'number';
+        if (field.rule === 'positive' || field.rule === 'nonNegative') {
+          input.inputMode = field.integer ? 'numeric' : 'decimal';
+        }
         input.step = field.integer ? '1' : 'any';
         if (field.rule === 'positive' || field.rule === 'nonNegative') {
           input.min = '0';

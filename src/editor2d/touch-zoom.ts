@@ -33,7 +33,6 @@ export function pinchView(view: View, previous: Pair, next: Pair): View {
 
 export function bindPinch(
   surface: HTMLElement,
-  isSelecting: () => boolean,
   point: (event: PointerEvent) => Point2D,
   cancel: () => void,
   change: (prev: Pair, next: Pair) => void,
@@ -47,8 +46,7 @@ export function bindPinch(
   surface.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.pointerType !== 'touch' || (!isSelecting() && !pinching))
-        return;
+      if (event.pointerType !== 'touch') return;
       fingers.set(event.pointerId, point(event));
       surface.setPointerCapture(event.pointerId);
       if (fingers.size < 2 && !pinching) return;

@@ -112,7 +112,7 @@ export function mountEditor(
   onOpen3D?: () => void,
   onInspect?: (keys: string[], rotation: number) => void,
 ) {
-  mountEditorUI(root);
+  const mobile = mountEditorUI(root);
   function get<T extends HTMLElement = HTMLElement>(id: string): T {
     const element = root.querySelector<T>(`#editor-${id}`);
     if (!element) throw new Error(`Missing editor control: ${id}`);
@@ -204,6 +204,8 @@ export function mountEditor(
   let origin: Point2D = [0, 0];
   let size: Point2D = [0, 0];
   let needsFit = true;
+  let fitted = true;
+  let pendingTouch: number | undefined;
   let space = false;
   let shiftDown = false;
   let showDimensions = true;
@@ -272,6 +274,8 @@ export function mountEditor(
     moveScope = undefined;
     multi = false;
     tool = next;
+    pendingTouch = undefined;
+    toolOptions.scrollLeft = 0;
     if (next === 'site') siteMode = 'front';
     if (
       next === 'garden' ||
@@ -306,6 +310,7 @@ export function mountEditor(
     const underlay = underlayPlan();
     return {
       showDimensions,
+      compact: mobile.layout.matches,
       ...(underlay ? { underlay } : {}),
       traceImage: trace.image,
     };
@@ -715,7 +720,7 @@ export function mountEditor(
     overlay.append(text);
   }
 
-  function drawScene(houseOverride?: HouseFile): void {
+  function updateTransform(): void {
     const grid = scale * (scale < 8 ? 10 : 1);
     surface.style.setProperty('--grid-size', `${grid}px`);
     surface.style.setProperty(
@@ -728,6 +733,10 @@ export function mountEditor(
       'transform',
       `translate(${origin.join(' ')}) scale(${scale})`,
     );
+  }
+
+  function drawScene(houseOverride?: HouseFile): void {
+    updateTransform();
     const activePlan = houseOverride ? levelPlan(houseOverride, levelId) : plan;
     const wallHint =
       pointer && (tool === 'door' || tool === 'window')
@@ -753,6 +762,33 @@ export function mountEditor(
   }
 
   function updateHint(): void {
+    if (mobile.layout.matches && levelId && !message) {
+      if (moveScope)
+        hint.textContent = 'Kéo trong khung để di chuyển mặt bằng.';
+      else if (selectedStair())
+        hint.textContent = 'Kéo nút ↻ để xoay cầu thang.';
+      else if (tool === 'select')
+        hint.textContent = selection
+          ? 'Chọn Thuộc tính để chỉnh chi tiết.'
+          : 'Kéo vùng trống để dịch · Chụm để thu phóng';
+      else if (tool === 'kitchen')
+        hint.textContent = 'Chọn mẫu, chỉnh Thuộc tính rồi chạm để đặt bếp.';
+      else if (tool === 'site')
+        hint.textContent =
+          siteMode === 'front'
+            ? 'Mở Thuộc tính để thiết kế đường và sân.'
+            : 'Chạm hai điểm để vẽ đường tim.';
+      else if (tool === 'wall')
+        hint.textContent = start
+          ? 'Chạm điểm cuối của tường.'
+          : 'Chạm điểm đầu của tường · Tùy chọn để gióng góc';
+      else if (tool === 'box' && start)
+        hint.textContent = 'Chạm góc đối diện để tạo phòng.';
+      else if (tool === 'measure' && start && !measureEnd)
+        hint.textContent = 'Chạm điểm thứ hai để đo.';
+      else hint.textContent = tools[tool].hint;
+      return;
+    }
     hint.textContent =
       message ||
       (moveScope
@@ -808,6 +844,7 @@ export function mountEditor(
   function render(): void {
     const frame = planFrame;
     if (selection || tool !== 'select' || !frame) moveScope = undefined;
+    mobile.update(tool, Boolean(selection || moveScope || multi));
     selectAllButton.disabled = !frame;
     selectAllButton.setAttribute('aria-pressed', String(moveScope === 'house'));
     for (const button of toolButtons) {
@@ -864,6 +901,7 @@ export function mountEditor(
     ]);
     if (key !== inspectorKey) {
       inspectorKey = key;
+      mobile.properties.body.scrollTop = 0;
       if (inspector.parentElement) inspector.parentElement.scrollTop = 0;
     }
     const options = [
@@ -1042,13 +1080,15 @@ export function mountEditor(
       return;
     }
     needsFit = false;
+    fitted = true;
+    const margin = mobile.layout.matches ? 0.89 : 0.78;
     const bounds = planBounds(store.house, levelId, true);
     if (bounds) {
       scale = Math.max(
         Number.MIN_VALUE,
         Math.min(
-          (width * 0.78) / Math.max(bounds.width, 0.1),
-          (height * 0.78) / Math.max(bounds.height, 0.1),
+          (width * margin) / Math.max(bounds.width, 0.1),
+          (height * margin) / Math.max(bounds.height, 0.1),
           BASE_SCALE * 2,
         ),
       );
@@ -1074,6 +1114,7 @@ export function mountEditor(
     const [x, y] = toWorld(at);
     const next = Math.max(Math.min(0.02, scale), Math.min(900, scale * factor));
     if (next === scale) return;
+    fitted = false;
     scale = next;
     origin = [at[0] - x * scale, at[1] - y * scale];
     drawScene();
@@ -1180,7 +1221,7 @@ export function mountEditor(
       const snapped = sitePoint(point);
       if (!start) {
         start = snapped;
-        notify('Bấm điểm B để hoàn tất. Esc để hủy.');
+        notify('Chọn điểm B để hoàn tất.');
         drawOverlay();
         return;
       }
@@ -1390,11 +1431,12 @@ export function mountEditor(
     }
   }
 
+  let pinchFrame = 0;
   bindPinch(
     surface,
-    () => tool === 'select',
     localPoint,
     () => {
+      pendingTouch = undefined;
       boxDrag = undefined;
       drag = undefined;
       pan = undefined;
@@ -1404,8 +1446,15 @@ export function mountEditor(
       drawScene();
     },
     (previous, next) => {
+      fitted = false;
       ({ scale, origin } = pinchView({ scale, origin }, previous, next));
-      drawScene();
+      // Move the SVG immediately. Refresh dimension text and line widths once per frame.
+      updateTransform();
+      if (!pinchFrame)
+        pinchFrame = requestAnimationFrame(() => {
+          pinchFrame = 0;
+          drawScene();
+        });
     },
   );
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
@@ -1424,6 +1473,12 @@ export function mountEditor(
       return;
     }
     pointer = toWorld(at);
+    // A second finger may turn a tap into a pinch. Never edit the house before release.
+    if (event.pointerType === 'touch' && tool !== 'select') {
+      pendingTouch = event.pointerId;
+      drawOverlay();
+      return;
+    }
     if (tool === 'select' && levelId) {
       const area = moveScope && planFrame;
       if (area && inside(area, pointer, 6 / scale)) {
@@ -1573,17 +1628,20 @@ export function mountEditor(
     hint.textContent =
       'Góc xoay ' +
       angle.toLocaleString('vi-VN') +
-      '° · Giữ Shift để xoay từng 15° · Esc hủy';
+      (mobile.layout.matches
+        ? '°'
+        : '° · Giữ Shift để xoay từng 15° · Esc hủy');
     drawScene(drag.draft);
   }
   surface.addEventListener('pointermove', (event) => {
     const at = localPoint(event);
     if (pan?.pointerId === event.pointerId) {
+      fitted = false;
       origin = [
         pan.origin[0] + at[0] - pan.at[0],
         pan.origin[1] + at[1] - pan.at[1],
       ];
-      drawScene();
+      updateTransform();
       return;
     }
     if (boxDrag?.pointerId === event.pointerId) {
@@ -1773,6 +1831,7 @@ export function mountEditor(
     }
   }
   function cancelDrag() {
+    pendingTouch = undefined;
     const id = drag?.pointerId ?? boxDrag?.pointerId ?? pan?.pointerId;
     drag = boxDrag = pan = undefined;
     if (id !== undefined && surface.hasPointerCapture(id))
@@ -1783,12 +1842,18 @@ export function mountEditor(
   }
   surface.addEventListener('pointercancel', cancelDrag);
   surface.addEventListener('pointerup', (event) => {
+    if (pendingTouch === event.pointerId) {
+      pendingTouch = undefined;
+      clickPlan(toWorld(localPoint(event)));
+      return;
+    }
     finishBoxDrag(event);
     if (drag?.pointerId === event.pointerId && drag.kind === 'stair-turn')
       turnStair(event);
     finishDrag(event.pointerId);
   });
   surface.addEventListener('lostpointercapture', (event) => {
+    if (pendingTouch === event.pointerId) pendingTouch = undefined;
     if (
       boxDrag?.pointerId === event.pointerId ||
       drag?.pointerId === event.pointerId
@@ -2002,7 +2067,7 @@ export function mountEditor(
     }
   });
   window.addEventListener('blur', () => {
-    if (drag || boxDrag || pan) cancelDrag();
+    if (drag || boxDrag || pan || pendingTouch !== undefined) cancelDrag();
     releaseModifiers();
   });
   selectAllButton.addEventListener('click', () =>
@@ -2016,6 +2081,13 @@ export function mountEditor(
       surface.focus({ preventScroll: true });
     });
   }
+  get('cancel').addEventListener('click', () => {
+    cancelDrag();
+    selection = undefined;
+    chooseTool('select');
+  });
+  mobile.layout.addEventListener('change', updateHint);
+  get('start-sample').addEventListener('click', () => get('sample').click());
   get('start').addEventListener('click', () => {
     chooseTool('wall');
     surface.focus({ preventScroll: true });
@@ -2108,7 +2180,8 @@ export function mountEditor(
     start = undefined;
     message = '';
     render();
-    inspector.querySelector<HTMLElement>('input, select')?.focus();
+    if (mobile.layout.matches) mobile.properties.show();
+    else inspector.querySelector<HTMLElement>('input, select')?.focus();
   });
   undoButton.addEventListener('click', () => history('undo'));
   redoButton.addEventListener('click', () => history('redo'));
@@ -2170,7 +2243,7 @@ export function mountEditor(
       origin[1] + (next[1] - size[1]) / 2,
     ];
     size = next;
-    if (needsFit) fit();
+    if (needsFit || (mobile.layout.matches && fitted)) fit();
     else drawScene();
   }).observe(surface);
   store.subscribe((change) => {

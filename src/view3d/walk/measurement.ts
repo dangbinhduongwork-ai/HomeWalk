@@ -199,6 +199,21 @@ export function mountMeasurement(
     if (focus) canvas.focus({ preventScroll: true });
   }
   label();
+  // A drag on the scene can suppress the next synthesized click on a touch screen.
+  // Consume that click and activate only when the finger lifts inside the button.
+  for (const control of [button, again]) {
+    control.addEventListener(
+      'touchend',
+      (event) => {
+        const touch = event.changedTouches[0];
+        if (!event.cancelable || !touch || event.touches.length) return;
+        event.preventDefault();
+        const target = document.elementFromPoint(touch.clientX, touch.clientY);
+        if (control.contains(target)) control.click();
+      },
+      { passive: false, signal },
+    );
+  }
   button.addEventListener('click', () => enable(layer.hidden, true), {
     signal,
   });

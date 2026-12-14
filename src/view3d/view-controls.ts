@@ -155,15 +155,59 @@ export function lookAround(camera: PerspectiveCamera, dx: number, dy: number) {
   camera.rotation.set(angles.x, angles.y, 0, 'YXZ');
 }
 
+// Bound both the device scale and the number of shaded pixels on dense touch screens.
+export function previewPixelRatio(
+  width: number,
+  height: number,
+  density: number,
+  mobile: boolean,
+) {
+  if (!mobile) return Math.min(density, 1.5);
+  return Math.min(
+    density,
+    1.25,
+    Math.sqrt(720000 / Math.max(1, width * height)),
+  );
+}
+
 export function bindFlight(
   canvas: HTMLCanvasElement,
   camera: PerspectiveCamera,
   wake: () => void,
   exit: () => void,
+  pad: HTMLElement,
 ) {
   const controller = new AbortController();
   const { signal } = controller;
   const keys = new Set<string>();
+  const held = new Map<number, string>();
+  pad.addEventListener(
+    'pointerdown',
+    (event) => {
+      if (!active || !(event.target instanceof Element)) return;
+      const code = event.target.closest('button')?.dataset.direction;
+      if (!code || event.button !== 0) return;
+      event.preventDefault();
+      canvas.focus({ preventScroll: true });
+      pad.setPointerCapture(event.pointerId);
+      held.set(event.pointerId, code);
+      wake();
+    },
+    { signal },
+  );
+  for (const type of [
+    'pointerup',
+    'pointercancel',
+    'lostpointercapture',
+  ] as const) {
+    pad.addEventListener(
+      type,
+      (event) => {
+        held.delete(event.pointerId);
+      },
+      { signal },
+    );
+  }
   const movement = new Set([
     'KeyW',
     'KeyA',
@@ -185,6 +229,7 @@ export function bindFlight(
   let previous = 0;
   function clear() {
     keys.clear();
+    held.clear();
     previous = 0;
     if (pointer && canvas.hasPointerCapture(pointer.id))
       canvas.releasePointerCapture(pointer.id);
@@ -218,7 +263,7 @@ export function bindFlight(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
-      if (!active || !e.isPrimary || e.button !== 0) return;
+      if (!active || pointer || e.button !== 0) return;
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(e.pointerId);
       pointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
@@ -266,11 +311,14 @@ export function bindFlight(
       if (!enabled) clear();
     },
     tick(time: number) {
-      if (!active || !keys.size) {
+      if (!active || (!keys.size && !held.size)) {
         previous = 0;
         return false;
       }
-      const direction = flyDirection(camera, keys);
+      const direction = flyDirection(
+        camera,
+        held.size ? new Set([...keys, ...held.values()]) : keys,
+      );
       if (!direction.lengthSq()) {
         previous = 0;
         return false;

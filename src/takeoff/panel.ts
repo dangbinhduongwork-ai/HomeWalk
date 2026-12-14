@@ -8,6 +8,7 @@ import {
 } from './prices';
 import { dimensions, measureHouse } from './quantities';
 import type { QuantityLine } from './quantities';
+import { mobileLayout } from '../ui/mobile';
 import './takeoff.css';
 
 const quantity = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
@@ -81,6 +82,11 @@ export function mountTakeoff(container: HTMLElement) {
       </details>
     </div>`;
 
+  const assumptions = container.querySelector<HTMLDetailsElement>(
+    '.takeoff-assumptions',
+  )!;
+  const layout = mobileLayout();
+  assumptions.open = !layout.matches;
   const element = (name: string) =>
     container.querySelector<HTMLElement>(`#takeoff-${name}`)!;
   const exportButton =

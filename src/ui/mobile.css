@@ -1,0 +1,266 @@
+.mobile-only {
+  display: none;
+}
+
+.mobile-only:is(svg),
+.mobile-sheet header svg {
+  width: 1.35rem;
+  height: 1.35rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+@media screen and (max-width: 56rem),
+  screen and (max-width: 64rem) and (max-height: 32rem),
+  screen and (max-width: 64rem) and (pointer: coarse) {
+  body {
+    --safe-left: env(safe-area-inset-left, 0px);
+    --safe-right: env(safe-area-inset-right, 0px);
+    --safe-bottom: env(safe-area-inset-bottom, 0px);
+    height: 100vh;
+    height: 100dvh;
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+    overflow: hidden;
+    background: #fff;
+    -webkit-tap-highlight-color: transparent;
+  }
+  :is(button, summary, select) {
+    touch-action: manipulation;
+  }
+  button,
+  select {
+    color: inherit;
+  }
+  .mobile-only:not([hidden]) {
+    display: flex;
+  }
+  .desktop-label,
+  .units,
+  #focus-mode span,
+  #focus-mode[aria-pressed='false'] path:last-child,
+  #focus-mode[aria-pressed='true'] path:first-child {
+    display: none;
+  }
+  .site-header {
+    padding: env(safe-area-inset-top, 0px) var(--safe-right) 0 var(--safe-left);
+  }
+  body .site-header-inner {
+    width: 100%;
+    min-height: 3.25rem;
+    gap: 0.75rem;
+    padding-inline: 0.95rem 0.35rem;
+  }
+  .brand {
+    gap: 0.45rem;
+  }
+  .brand h1 {
+    font-size: 1rem;
+  }
+  .brand-mark {
+    width: 1.25rem;
+  }
+  #house-name {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.79rem;
+    line-height: 1.32;
+    padding-inline-start: 0.75rem;
+  }
+  #focus-mode {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    border: none;
+    color: #dcf5ea;
+  }
+  .workspace,
+  body.focus-mode .workspace {
+    min-height: 0;
+    width: 100%;
+    padding: 0 var(--safe-right) 0 var(--safe-left);
+  }
+  .workbench {
+    display: grid;
+    height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .tabs {
+    grid-row: 2;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 0.25rem 0.25rem calc(0.25rem + var(--safe-bottom));
+    border-bottom: none;
+    border-top: 1px solid var(--border);
+    gap: 0.2rem;
+    box-shadow: 0 -3px 12px #173b3006;
+    z-index: 1;
+    background: white;
+  }
+  .tabs button {
+    border: none;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.22rem;
+    padding: 0.3rem 0;
+    font-size: 0.72rem;
+    font-weight: 600;
+    min-height: 3.35rem;
+    border-radius: 0.8rem;
+    white-space: nowrap;
+  }
+  .tabs button[aria-selected='true'] {
+    color: #105c4c;
+    background: #e3f3ec;
+    font-weight: 700;
+  }
+  .tabs button[aria-selected='true'] svg {
+    stroke-width: 2.1;
+  }
+  .focus-mode .tabs {
+    display: none;
+  }
+  body.focus-mode .workspace {
+    padding-bottom: var(--safe-bottom);
+  }
+  body .panel,
+  body.focus-mode .panel {
+    min-height: 0;
+    min-width: 0;
+    grid-row: 1;
+    padding: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  #editor,
+  #walk {
+    overflow: hidden;
+  }
+  #walk > h3 {
+    display: none;
+  }
+  .mobile-sheet {
+    max-height: min(85dvh, 44rem);
+    max-width: min(100%, 38rem);
+    margin: auto auto 0;
+    border: 0;
+    width: 100%;
+    padding: 0;
+    border-radius: 1.25rem 1.25rem 0 0;
+    box-shadow: 0 -6px 36px #09241f26;
+    color: #173832;
+    background: #fff;
+    text-align: left;
+  }
+  .mobile-sheet[open] {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .mobile-sheet::backdrop,
+  .projects::backdrop {
+    background: #061f1b66;
+    backdrop-filter: none;
+  }
+  .mobile-sheet > header {
+    padding: 0.5rem calc(0.6rem + var(--safe-right)) 0.5rem
+      calc(1rem + var(--safe-left));
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 1rem;
+  }
+  .mobile-sheet > header button,
+  .projects header button {
+    display: grid;
+    place-items: center;
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    background: #f0f5f3;
+    color: var(--accent);
+    border: 0;
+    border-radius: 50%;
+  }
+  .sheet-body {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 1rem calc(1rem + var(--safe-right))
+      calc(1.25rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
+  }
+  .mobile-sheet :where(button, select, input:not([type='checkbox'])),
+  .projects :is(input, button) {
+    min-height: 2.75rem;
+  }
+  .mobile-sheet :is(select, input),
+  .projects input,
+  #takeoff-prices input,
+  .blueprint-toolbar select {
+    font-size: 1rem;
+  }
+  .projects {
+    padding: 0 1rem 1rem;
+    max-height: 90dvh;
+    overscroll-behavior: contain;
+  }
+  .projects header {
+    position: sticky;
+    inset-block-start: 0;
+    background: white;
+    padding-block: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .projects h2 {
+    font-size: 1.12rem;
+  }
+  .projects article div {
+    flex-basis: 100%;
+  }
+  .projects input {
+    flex-basis: 10rem;
+  }
+}
+@media screen and (orientation: landscape) and (max-width: 64rem) and (max-height: 32rem) {
+  body .site-header-inner {
+    min-height: 2.75rem;
+  }
+  .workbench {
+    grid-template-columns: 5rem minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr);
+    padding-bottom: var(--safe-bottom);
+  }
+  .tabs {
+    grid-row: 1;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(4, minmax(0, 1fr));
+    border: 0;
+    border-right: 1px solid var(--border);
+    padding: 0.2rem;
+  }
+  .tabs button {
+    min-height: 0;
+    font-size: 0.69rem;
+  }
+  .focus-mode .workbench {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 0;
+  }
+  .mobile-sheet {
+    max-height: 96dvh;
+  }
+}

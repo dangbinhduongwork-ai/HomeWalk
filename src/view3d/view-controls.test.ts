@@ -4,6 +4,7 @@ import sample from '../../public/samples/nha-ong-5x20.json';
 import { parseHouseFile } from '../schema/house-file';
 import { HouseScene } from './house-scene';
 import {
+  previewPixelRatio,
   flyDirection,
   lookAround,
   viewDirection,
@@ -11,6 +12,15 @@ import {
   viewpoints,
   type Viewpoint,
 } from './view-controls';
+
+it('caps dense mobile render targets while preserving smaller displays and desktop quality', () => {
+  expect(previewPixelRatio(390, 680, 3, true)).toBe(1.25);
+  expect(previewPixelRatio(360, 640, 1, true)).toBe(1);
+  expect(previewPixelRatio(1280, 960, 2, true) ** 2 * 1280 * 960).toBeCloseTo(
+    720000,
+  );
+  expect(previewPixelRatio(1600, 900, 2, false)).toBe(1.5);
+});
 
 it.each(Object.keys(viewpoints) as Viewpoint[])(
   'frames all corners for %s even in the narrow split pane',

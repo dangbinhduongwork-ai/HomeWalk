@@ -130,3 +130,80 @@
 #takeoff-prices input[aria-invalid='true'] {
   border-color: #ad342f;
 }
+
+@media screen and (max-width: 56rem),
+  screen and (max-width: 64rem) and (max-height: 32rem),
+  screen and (max-width: 64rem) and (pointer: coarse) {
+  #takeoff-preview {
+    padding: 1rem 0.85rem;
+  }
+  .takeoff-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .takeoff-heading h3 {
+    font-size: 1rem;
+  }
+  .takeoff-heading .panel-note {
+    font-size: 0.78rem;
+  }
+  .takeoff-heading button {
+    font-size: 0.82rem;
+    min-height: 2.75rem;
+    border-radius: 0.65rem;
+  }
+  .takeoff-assumptions {
+    padding: 0.1rem 0.75rem;
+  }
+  .takeoff-assumptions ul {
+    padding-block-end: 0.7rem;
+  }
+  #takeoff-preview summary {
+    line-height: 1.5rem;
+    padding-block: 0.65rem;
+    font-size: 0.88rem;
+  }
+  #takeoff-preview h4 {
+    font-size: 0.94rem;
+  }
+  .takeoff-scroll {
+    overscroll-behavior-inline: contain;
+    scroll-padding-left: min(35vw, 10rem);
+    scrollbar-color: #92b9ac #f1f7f3;
+  }
+  .takeoff-scroll table {
+    font-size: 0.81rem;
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+  #takeoff-preview .takeoff-scroll tr > th:first-child {
+    position: sticky;
+    left: 0;
+    width: min(35vw, 10rem);
+    min-width: min(35vw, 10rem);
+    max-width: min(35vw, 10rem);
+    background: #f1f7f3;
+    box-shadow: 1px 0 #d5e4dc;
+    z-index: 1;
+    overflow-wrap: anywhere;
+    white-space: normal;
+    text-align: left;
+  }
+  #takeoff-preview .takeoff-scroll tbody tr > th:first-child {
+    background: #fff;
+  }
+  #takeoff-preview .takeoff-scroll tfoot th[colspan] {
+    position: static;
+  }
+  .takeoff-scroll :is(td, th) {
+    padding: 0.7rem 0.56rem;
+  }
+  .takeoff-scroll thead th:not(:first-child) {
+    white-space: nowrap;
+  }
+  #takeoff-prices input {
+    min-height: 2.75rem;
+    font-size: 1rem;
+  }
+}

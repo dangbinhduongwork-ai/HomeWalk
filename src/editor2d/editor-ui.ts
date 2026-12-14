@@ -1,3 +1,5 @@
+import { mobileLayout, mobileSheet, moveOnMobile } from '../ui/mobile';
+
 export const tools = {
   select: {
     label: 'Chọn',
@@ -102,9 +104,14 @@ function icon(path: string): string {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${path}"/></svg>`;
 }
 
-export function mountEditorUI(root: HTMLElement): void {
+export function mountEditorUI(root: HTMLElement) {
   root.classList.add('floor-editor');
   root.innerHTML = `
+    <div class="mobile-only mobile-editor-bar">
+      <button type="button" id="editor-files" aria-label="Tệp và dự án" class="editor-icon">
+        ${icon('M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10h18')}
+      </button>
+    </div>
     <div class="editor-header">
       <div class="editor-title">
         <h3>Mặt bằng 2D</h3>
@@ -121,7 +128,7 @@ export function mountEditorUI(root: HTMLElement): void {
       </div>
     </div>
     <div class="editor-strip">
-      <label class="editor-level-label">Tầng <select id="editor-level"></select></label>
+      <label class="editor-level-label"><span>Tầng</span><select id="editor-level" aria-label="Tầng"></select></label>
       <button type="button" class="editor-button editor-compact" id="editor-add-level" title="Thêm tầng mới">+ Tầng</button>
       <button type="button" class="editor-button editor-compact" id="editor-copy-level" title="Sao chép mặt bằng tầng hiện tại lên tầng mới">Nhân bản tầng</button>
       <span id="editor-level-meta" class="editor-level-meta"></span>
@@ -157,7 +164,10 @@ export function mountEditorUI(root: HTMLElement): void {
           <span class="editor-guide-icon">${icon('M4 4h16v16H4zM4 12h7v8m0-8h9M11 8V4')}</span>
           <strong>Tầng này còn trống</strong>
           <span>Đặt hai điểm để vẽ đoạn tường đầu tiên.</span>
-          <button type="button" id="editor-start" class="editor-button editor-primary">Vẽ tường <kbd>W</kbd></button>
+          <div class="start-actions">
+            <button type="button" id="editor-start" class="editor-button editor-primary">Vẽ tường <kbd>W</kbd></button>
+            <button type="button" id="editor-start-sample" class="editor-button mobile-only">Tải nhà mẫu</button>
+          </div>
         </div>
         <div id="editor-clipboard" role="group" aria-label="Thao tác nội thất" hidden>
           <button type="button" class="editor-button editor-compact" id="editor-multi" aria-pressed="false">Chọn nhiều</button>
@@ -184,6 +194,18 @@ export function mountEditorUI(root: HTMLElement): void {
     <div class="editor-status">
       <span id="editor-hint" role="status"></span>
       <span id="editor-count"></span>
+      <button class="mobile-only" type="button" id="editor-cancel" hidden>Hủy</button>
+    </div>
+    <div class="mobile-only editor-dock">
+      <button type="button" id="editor-palette" aria-label="Công cụ">
+        ${icon('M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm14 0v7m-3-3.5h6')}<span>Công cụ</span>
+      </button>
+      <button type="button" id="editor-config">
+        ${icon('M4 7h4m4 0h8M4 17h8m4 0h4M8 5h4v4H8zm4 10h4v4h-4z')}<span>Tùy chọn</span>
+      </button>
+      <button type="button" id="editor-properties">
+        ${icon('M4 4h16v16H4zM4 10h16M11 10v10')}<span>Thuộc tính</span>
+      </button>
     </div>
     <details class="editor-shortcuts">
       <summary>Phím tắt và thao tác</summary>
@@ -207,4 +229,61 @@ export function mountEditorUI(root: HTMLElement): void {
       </ul>
     </details>
   `;
+  const layout = mobileLayout();
+  const find = (selector: string) => root.querySelector<HTMLElement>(selector)!;
+  const button = (id: string) =>
+    root.querySelector<HTMLButtonElement>('#editor-' + id)!;
+  const bar = find('.mobile-editor-bar');
+  moveOnMobile(
+    layout,
+    bar,
+    find('.editor-level-label'),
+    find('.editor-history'),
+    button('split'),
+  );
+  mobileSheet(
+    layout,
+    root,
+    button('files'),
+    'Tệp và dự án',
+    [find('.editor-header')],
+    'button',
+  );
+  mobileSheet(
+    layout,
+    root,
+    button('palette'),
+    'Công cụ thiết kế',
+    [find('.editor-tools')],
+    '[data-tool]',
+  );
+  mobileSheet(
+    layout,
+    root,
+    button('config'),
+    'Tầng và mặt bằng',
+    [find('.editor-strip'), find('.editor-shortcuts')],
+    '#editor-settings, #editor-select-all, #editor-trace-btn, #editor-add-level, #editor-copy-level',
+  );
+  const properties = mobileSheet(
+    layout,
+    root,
+    button('properties'),
+    'Thuộc tính',
+    [find('.editor-inspector')],
+    '#editor-isolate',
+  );
+  const toolName = find('#editor-palette span');
+  return {
+    layout,
+    properties,
+    update(tool: Tool, selected: boolean) {
+      const choosing = tool === 'select';
+      toolName.textContent = choosing ? 'Công cụ' : tools[tool].label;
+      button('palette').classList.toggle('is-active', !choosing);
+      button('properties').classList.toggle('is-active', selected);
+      button('cancel').hidden = choosing && !selected;
+      button('cancel').textContent = choosing ? 'Bỏ chọn' : 'Hủy';
+    },
+  };
 }

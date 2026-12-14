@@ -35,7 +35,7 @@ export function bindWalkInput(
   let active = false;
   let touchMovement: Point2D = [0, 0];
   let joystickPointer: number | undefined;
-  let drag: { id: number; x: number; y: number } | undefined;
+  const pointers = new Map<number, Point2D>();
   let dragged = false;
 
   function moveStick(point: Point2D) {
@@ -46,15 +46,15 @@ export function bindWalkInput(
 
   function clear() {
     keys.clear();
-    if (drag && canvas.hasPointerCapture(drag.id))
-      canvas.releasePointerCapture(drag.id);
+    for (const id of pointers.keys())
+      if (canvas.hasPointerCapture(id)) canvas.releasePointerCapture(id);
+    pointers.clear();
     if (
       joystickPointer !== undefined &&
       joystick.hasPointerCapture(joystickPointer)
     )
       joystick.releasePointerCapture(joystickPointer);
     joystickPointer = undefined;
-    drag = undefined;
     moveStick([0, 0]);
     callbacks.stop();
   }
@@ -172,24 +172,39 @@ export function bindWalkInput(
   canvas.addEventListener(
     'pointerdown',
     (event) => {
-      if (!active || locked() || drag || event.button !== 0) return;
+      if (!active || locked() || event.button !== 0 || pointers.size >= 2)
+        return;
+      if (pointers.size && event.pointerType !== 'touch') return;
       if (event.pointerType === 'touch')
         joystick.classList.add('walk-joystick-touch');
       canvas.focus({ preventScroll: true });
       canvas.setPointerCapture(event.pointerId);
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
-      dragged = false;
+      pointers.set(event.pointerId, [event.clientX, event.clientY]);
+      dragged = pointers.size > 1;
     },
     { signal },
   );
   canvas.addEventListener(
     'pointermove',
     (event) => {
-      if (drag?.id !== event.pointerId || locked()) return;
-      const dx = event.clientX - drag.x;
-      const dy = event.clientY - drag.y;
+      const previous = pointers.get(event.pointerId);
+      if (!previous || locked()) return;
+      const { clientX: x, clientY: y } = event;
+      pointers.set(event.pointerId, [x, y]);
+      // Only fingers on the scene take part in a pinch. The stick remains independent.
+      if (pointers.size === 2) {
+        for (const [id, [otherX, otherY]] of pointers) {
+          if (id === event.pointerId) continue;
+          const before = Math.hypot(previous[0] - otherX, previous[1] - otherY);
+          const after = Math.hypot(x - otherX, y - otherY);
+          if (before > 4 && after > 4)
+            callbacks.zoom(1000 * Math.log(before / after));
+        }
+        return;
+      }
+      const dx = x - previous[0];
+      const dy = y - previous[1];
       dragged ||= dx !== 0 || dy !== 0;
-      drag = { id: event.pointerId, x: event.clientX, y: event.clientY };
       callbacks.look(dx, dy);
     },
     { signal },
@@ -202,7 +217,7 @@ export function bindWalkInput(
     canvas.addEventListener(
       type,
       (event) => {
-        if (drag?.id === event.pointerId) drag = undefined;
+        pointers.delete(event.pointerId);
       },
       { signal },
     );

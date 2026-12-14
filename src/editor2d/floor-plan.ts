@@ -678,6 +678,7 @@ export type TraceImage = {
 
 export type DrawPlanOptions = {
   showDimensions?: boolean;
+  compact?: boolean;
   underlay?: ReturnType<typeof levelPlan>;
   traceImage?: TraceImage;
 };
@@ -758,7 +759,7 @@ export function drawPlan(
     const areaValue = plan.measurements.get(room.id)!.floorArea;
     const fontSize = Math.min(
       pixel * 13,
-      0.42,
+      options?.compact ? 0.7 : 0.42,
       Math.sqrt(areaValue) / 4,
       width / 5,
     );
@@ -906,7 +907,7 @@ export function drawPlan(
   }
   const dimensionsLayer = svgElement('g');
   if (options?.showDimensions) {
-    const dimSize = Math.min(pixel * 11, 0.34);
+    const dimSize = Math.min(pixel * 11, options?.compact ? 0.44 : 0.34);
     for (const wall of plan.walls) {
       const length = wallLength(wall);
       if (length < 0.25) continue;
