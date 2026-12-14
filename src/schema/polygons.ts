@@ -121,3 +121,29 @@ export function overlapArea(first: Point2D[], second: Point2D[]): number {
   }
   return area;
 }
+
+// Broad phase only. Touching edges still go through the exact polygon test.
+export function polygonBounds(polygon: readonly Point2D[]) {
+  let left = Infinity,
+    top = Infinity,
+    right = -Infinity,
+    bottom = -Infinity;
+  for (const [x, y] of polygon) {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  return { left, right, top, bottom };
+}
+export function boundsIntersect(
+  a: ReturnType<typeof polygonBounds>,
+  b: ReturnType<typeof polygonBounds>,
+) {
+  return (
+    a.left <= b.right &&
+    a.right >= b.left &&
+    a.top <= b.bottom &&
+    a.bottom >= b.top
+  );
+}

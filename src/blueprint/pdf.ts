@@ -1,10 +1,18 @@
 import type { Sheet } from './sheets';
 
 type PageImage = { bytes: ArrayBuffer; width: number; height: number };
-const pixelsPerMillimeter = 10;
+type PdfOptions = {
+  compact?: boolean;
+  signal?: AbortSignal;
+  onPage?: (page: number, total: number) => void;
+};
 const pointsPerMillimeter = 72 / 25.4;
 
-async function renderSheet(sheet: Sheet): Promise<PageImage> {
+async function renderSheet(
+  sheet: Sheet,
+  { compact, signal }: PdfOptions,
+): Promise<PageImage> {
+  const pixelsPerMillimeter = compact ? 5 : 10;
   const url = URL.createObjectURL(
     new Blob([sheet.svg], { type: 'image/svg+xml;charset=utf-8' }),
   );
@@ -13,6 +21,7 @@ async function renderSheet(sheet: Sheet): Promise<PageImage> {
   try {
     image.src = url;
     await image.decode();
+    signal?.throwIfAborted();
     canvas.width = sheet.width * pixelsPerMillimeter;
     canvas.height = sheet.height * pixelsPerMillimeter;
     const context = canvas.getContext('2d', { alpha: false });
@@ -25,7 +34,7 @@ async function renderSheet(sheet: Sheet): Promise<PageImage> {
             ? resolve(blob)
             : reject(new Error('Không thể mã hóa trang PDF.')),
         'image/jpeg',
-        0.96,
+        compact ? 0.86 : 0.96,
       ),
     );
     return {
@@ -39,7 +48,10 @@ async function renderSheet(sheet: Sheet): Promise<PageImage> {
   }
 }
 
-export async function exportPdf(sheets: readonly Sheet[]): Promise<Blob> {
+export async function exportPdf(
+  sheets: readonly Sheet[],
+  options: PdfOptions = {},
+): Promise<Blob> {
   if (!sheets.length || sheets.some(({ fits }) => !fits))
     throw new Error('Bản vẽ vượt khổ giấy ở tỷ lệ đã chọn.');
 
@@ -70,7 +82,10 @@ export async function exportPdf(sheets: readonly Sheet[]): Promise<Blob> {
   const kids = sheets.map((_, index) => `${3 + index * 3} 0 R`).join(' ');
   object(`<< /Type /Pages /Kids [${kids}] /Count ${sheets.length} >>`);
   for (const [index, sheet] of sheets.entries()) {
-    const image = await renderSheet(sheet);
+    options.signal?.throwIfAborted();
+    options.onPage?.(index + 1, sheets.length);
+    const image = await renderSheet(sheet, options);
+    options.signal?.throwIfAborted();
     const w = (sheet.width * pointsPerMillimeter).toFixed(6);
     const h = (sheet.height * pointsPerMillimeter).toFixed(6);
     const imageId = 4 + index * 3;

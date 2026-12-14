@@ -25,6 +25,7 @@ export function plant(
   wood: Material,
   pot: Material,
   seed = 9,
+  compact = false,
 ) {
   const root = new Group(),
     rand = seededRandom(seed);
@@ -41,7 +42,7 @@ export function plant(
     const axis = b.clone().sub(a),
       mid = a.clone().lerp(b, 0.5);
     branches.push(
-      new CylinderGeometry(r * 0.54, r, axis.length(), 8)
+      new CylinderGeometry(r * 0.54, r, axis.length(), compact ? 5 : 8)
         .applyQuaternion(
           new Quaternion().setFromUnitVectors(up, axis.normalize()),
         )
@@ -83,7 +84,7 @@ export function plant(
         new Vector3(x, y, z),
         tree ? 0.015 : 0.022,
       );
-    const geo = new IcosahedronGeometry(1, 1);
+    const geo = new IcosahedronGeometry(1, compact ? 0 : 1);
     const attr = geo.getAttribute('position');
     const colors: number[] = [];
     const tone = 0.55 + rand() * 0.54 + 0.26 * t;

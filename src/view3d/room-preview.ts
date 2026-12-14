@@ -1,3 +1,4 @@
+import { createWalkBatches } from './walk/static-batches';
 import {
   ACESFilmicToneMapping,
   AmbientLight,
@@ -84,12 +85,12 @@ export function mountRoomPreview(
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.96;
 
-  const model = new HouseScene(house, requestRender);
+  const model = new HouseScene(house, requestRender, mobileGraphics);
   const scene = model.scene;
   scene.background = new Color();
   // A prefiltered interior provides soft highlights on varnish, glaze and metal.
   // It is independent of the colour shown outside the model.
-  const environment = context.getExtension('EXT_color_buffer_float')
+  let environment = context.getExtension('EXT_color_buffer_float')
     ? buildEnvironment(renderer)
     : undefined;
   scene.environment = environment?.texture ?? null;
@@ -122,7 +123,7 @@ export function mountRoomPreview(
     }),
   );
   ground.receiveShadow = true;
-  const landscape = new LandscapeScene();
+  const landscape = new LandscapeScene(mobileGraphics);
   scene.add(ambient, hemi, sun, sun.target, ground, landscape.root);
 
   const camera = new PerspectiveCamera(38, 1, 0.01, 1000);
@@ -210,6 +211,44 @@ export function mountRoomPreview(
   let needsFit = true;
   let framedPreset: Viewpoint | undefined;
   let frame = 0;
+  let contextLost = false;
+  const contextNotice = document.createElement('div');
+  contextNotice.className = 'walk-context-notice';
+  contextNotice.setAttribute('role', 'status');
+  contextNotice.textContent = 'Đang khôi phục hiển thị 3D…';
+  contextNotice.hidden = true;
+  viewport.append(contextNotice);
+  function loseContext(event: Event) {
+    event.preventDefault();
+    contextLost = true;
+    cancelAnimationFrame(frame);
+    frame = 0;
+    contextNotice.hidden = false;
+    walk.setSuspended(true);
+    flight.setActive(false);
+    snapshot.disabled = true;
+  }
+  function restoreContext() {
+    contextLost = false;
+    // GPU render targets, unlike data textures, lose their content on reset.
+    if (environment) {
+      environment.dispose();
+      environment = buildEnvironment(renderer);
+      scene.environment = environment.texture;
+    }
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    renderer.shadowMap.needsUpdate = true;
+    contextNotice.hidden = true;
+    snapshot.disabled = bounds.isEmpty();
+    flight.setActive(active && !walking && controlMode === 'fly');
+    walk.setSuspended(false);
+    resize();
+    requestRender();
+  }
+  canvas.addEventListener('webglcontextlost', loseContext);
+  canvas.addEventListener('webglcontextrestored', restoreContext);
   let levelSignature = '';
   let currentHouse = house;
   const walk = mountWalkthrough(
@@ -265,7 +304,7 @@ export function mountRoomPreview(
     orbit.enabled = !walking && !flying;
     orbit.mouseButtons.LEFT = next === 'pan' ? MOUSE.PAN : MOUSE.ROTATE;
     orbit.touches.ONE = next === 'pan' ? TOUCH.PAN : TOUCH.ROTATE;
-    flight.setActive(active && !walking && flying);
+    flight.setActive(active && !contextLost && !walking && flying);
     viewport.dataset.camera = next;
     controls.hidden = cameraHint.hidden = walking || bounds.isEmpty();
     for (const b of controls.querySelectorAll('button[data-camera]'))
@@ -358,7 +397,13 @@ export function mountRoomPreview(
   );
   levels.addEventListener('change', menu.close);
 
+  let batches: ReturnType<typeof createWalkBatches> | undefined;
+  function invalidateBatches() {
+    batches?.dispose();
+    batches = undefined;
+  }
   function showLevels() {
+    invalidateBatches();
     allParts.hidden = !isolated;
     levelLabel.hidden = !!isolated;
     landscape.root.visible = ground.visible = !isolated;
@@ -397,7 +442,10 @@ export function mountRoomPreview(
     }
     landscape.sky.position.copy(view.position);
     landscape.sky.scale.setScalar(view.far * 0.5);
-    renderer.render(scene, view);
+    if (walking && mobileGraphics) {
+      batches ??= createWalkBatches(model.model);
+      batches.draw(scene, () => renderer.render(scene, view));
+    } else renderer.render(scene, view);
   }
 
   function render(time: number): void {
@@ -409,7 +457,7 @@ export function mountRoomPreview(
   }
 
   function requestRender(): void {
-    if (active && !frame) frame = requestAnimationFrame(render);
+    if (active && !frame && !contextLost) frame = requestAnimationFrame(render);
   }
 
   function updateStage(): void {
@@ -620,6 +668,7 @@ export function mountRoomPreview(
       levels.value = '';
       needsFit = true;
     }
+    invalidateBatches();
     const changed = model.update(next);
     walk.update(next, refit);
     if (changed && !refit && !bounds.isEmpty()) {
@@ -907,7 +956,10 @@ export function mountRoomPreview(
         selection.kind === 'stairs' ||
         selection.kind === 'furniture' ||
         selection.kind === 'site';
-      if (model.setSelection(currentHouse, selection)) requestRender();
+      if (model.setSelection(currentHouse, selection)) {
+        invalidateBatches();
+        requestRender();
+      }
       const level = reveal
         ? selectionLevel(currentHouse, selection)
         : undefined;
@@ -936,7 +988,9 @@ export function mountRoomPreview(
     setActive(visible: boolean) {
       active = visible;
       walk.setActive(active, walking);
-      flight.setActive(active && !walking && controlMode === 'fly');
+      flight.setActive(
+        active && !contextLost && !walking && controlMode === 'fly',
+      );
       if (visible) resize();
       else {
         cancelAnimationFrame(frame);
@@ -946,12 +1000,15 @@ export function mountRoomPreview(
     dispose() {
       active = false;
       cancelAnimationFrame(frame);
+      canvas.removeEventListener('webglcontextlost', loseContext);
+      canvas.removeEventListener('webglcontextrestored', restoreContext);
       observer.disconnect();
       menu.dispose();
       walk.dispose();
       flight.dispose();
       orbit.dispose();
       landscape.dispose();
+      invalidateBatches();
       model.dispose();
       ground.geometry.dispose();
       ground.material.dispose();

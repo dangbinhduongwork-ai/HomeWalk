@@ -60,3 +60,25 @@ export function estimateCost(takeoff: Takeoff, prices: Prices) {
 
   return { levels, total, lines };
 }
+
+// Per-line writes keep concurrent edits to unrelated items independent.
+// An empty string is a tombstone so a deleted legacy price stays deleted.
+export const LINE_PREFIX = 'homewalk.takeoff.line.v2:';
+export function getLinePrice(
+  storage: Pick<Storage, 'getItem'>,
+  key: string,
+  legacy: Prices,
+) {
+  const raw = storage.getItem(LINE_PREFIX + key);
+  if (raw === null) return legacy.get(key);
+  return raw.trim() && validPrice(Number(raw)) ? Number(raw) : undefined;
+}
+export function saveLinePrice(
+  storage: Pick<Storage, 'setItem'>,
+  key: string,
+  value: number | undefined,
+) {
+  if (value !== undefined && !validPrice(value))
+    throw new RangeError('Đơn giá không hợp lệ');
+  storage.setItem(LINE_PREFIX + key, value === undefined ? '' : String(value));
+}

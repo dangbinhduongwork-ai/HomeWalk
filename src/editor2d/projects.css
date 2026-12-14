@@ -143,3 +143,15 @@
 .sample-floors text {
   display: none;
 }
+
+.projects [data-findings] {
+  margin-top: 1rem;
+  padding: 0.85rem;
+  border-radius: 0.75rem;
+  background: #f3f6f1;
+  line-height: 1.5;
+}
+.projects [data-findings] article span {
+  flex: 1 1 15rem;
+  overflow-wrap: anywhere;
+}

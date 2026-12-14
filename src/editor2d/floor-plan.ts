@@ -854,19 +854,27 @@ export function drawPlan(
   }
 
   const walls = svgElement('g');
+  const highlights = new Map<string, SVGLineElement>();
+  let hovered: SVGLineElement | undefined;
+  const highlightWall = (id?: string) => {
+    const next = id ? highlights.get(id) : undefined;
+    if (next === hovered) return;
+    hovered?.classList.remove('plan-selected');
+    hovered = next;
+    hovered?.classList.add('plan-selected');
+  };
   for (const wall of plan.walls) {
     const selected = selection?.kind === 'walls' && selection.id === wall.id;
-    const active = selected || wallHint === wall.id;
-    walls.append(
-      line(
-        wall.start,
-        wall.end,
-        active ? 'plan-wall plan-selected' : 'plan-wall',
-        wall.thickness,
-      ),
+    const edge = line(
+      wall.start,
+      wall.end,
+      selected ? 'plan-wall plan-selected' : 'plan-wall',
+      wall.thickness,
     );
+    if (!selected) highlights.set(wall.id, edge);
+    walls.append(edge);
     const fill = wall.material === 'glass-railing' ? '#a3d9dc' : wall.color;
-    if (fill && !active) {
+    if (fill && !selected) {
       const inner = line(
         wall.start,
         wall.end,
@@ -953,5 +961,6 @@ export function drawPlan(
     dimensionsLayer,
   );
   target.replaceChildren(traceLayer, underlayLayer, content);
-  return { content, underlayLayer };
+  highlightWall(wallHint);
+  return { content, underlayLayer, highlightWall };
 }

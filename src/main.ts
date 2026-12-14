@@ -1,10 +1,8 @@
-import { mountBlueprint } from './blueprint/blueprint-preview';
 import { mountEditor } from './editor2d/editor';
 import { HouseStore } from './editor2d/house-store';
 import { linkedSample, loadSample } from './editor2d/samples';
 import { selectionLevel } from './schema/house-selection';
 import type { HouseSelection } from './schema/house-selection';
-import { mountTakeoff } from './takeoff/panel';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
 import './ui/mobile.css';
@@ -26,9 +24,9 @@ const store = new HouseStore({
   getItem: (key) => window.localStorage.getItem(prefix + key),
   setItem: (key, value) => window.localStorage.setItem(prefix + key, value),
 });
-if (sample && store.saveStatus === 'idle') {
+if (sample && store.canLoadSample) {
   try {
-    store.commit(await loadSample(sample.id), 'replace');
+    store.initializeSample(await loadSample(sample.id));
   } catch {
     window.alert('Không tải được mẫu. Vui lòng thử lại trong mục Tải nhà mẫu.');
   }
@@ -62,16 +60,52 @@ function openTab(id: string) {
   tab.focus();
 }
 
-const blueprint = mountBlueprint(
-  getElement('blueprint-preview'),
-  (next) => {
-    selection = next;
-    selectedFromBlueprint = Boolean(selection);
-    blueprint.setSelection(selection);
-  },
-  () => openTab('walk-tab'),
-);
-const takeoff = mountTakeoff(getElement('takeoff-preview'));
+let blueprint:
+  | ReturnType<typeof import('./blueprint/blueprint-preview').mountBlueprint>
+  | undefined;
+let takeoff:
+  | ReturnType<typeof import('./takeoff/panel').mountTakeoff>
+  | undefined;
+const loadingPanels = new Set<string>();
+async function loadPanel(tab: string) {
+  if (loadingPanels.has(tab)) return;
+  const container = getElement(
+    tab === 'blueprint-tab' ? 'blueprint-preview' : 'takeoff-preview',
+  );
+  loadingPanels.add(tab);
+  container.textContent = 'Đang tải…';
+  try {
+    if (tab === 'blueprint-tab') {
+      const { mountBlueprint } = await import('./blueprint/blueprint-preview');
+      blueprint = mountBlueprint(
+        container,
+        (next) => {
+          selection = next;
+          selectedFromBlueprint = Boolean(selection);
+          blueprint?.setSelection(selection);
+        },
+        () => openTab('walk-tab'),
+      );
+      if (activeTab === tab) refreshBlueprint();
+    } else {
+      const { mountTakeoff } = await import('./takeoff/panel');
+      takeoff = mountTakeoff(container);
+      if (activeTab === tab) takeoff.update(store.house);
+    }
+  } catch (error) {
+    console.error(error);
+    container.textContent =
+      'Không tải được công cụ. Hãy kiểm tra kết nối rồi mở lại mục này.';
+  } finally {
+    loadingPanels.delete(tab);
+  }
+}
+function refreshPanel() {
+  if (activeTab === 'blueprint-tab' && blueprint) refreshBlueprint();
+  else if (activeTab === 'takeoff-tab' && takeoff) takeoff.update(store.house);
+  else if (activeTab === 'blueprint-tab' || activeTab === 'takeoff-tab')
+    void loadPanel(activeTab);
+}
 
 setupTabs(getElement('view-tabs'), (tab) => {
   activeTab = tab.id;
@@ -142,16 +176,14 @@ store.subscribe((change) => {
   pendingReset ||= change === 'replace';
   if (change === 'replace') activePreviewLevel = undefined;
   syncPreview();
-  if (activeTab === 'blueprint-tab') refreshBlueprint();
-  if (activeTab === 'takeoff-tab') takeoff.update(store.house);
+  refreshPanel();
 });
 window.addEventListener('pagehide', (event) => {
   if (!event.persisted) walkPreview?.dispose();
 });
 
 function refreshPreviews(): void {
-  if (activeTab === 'blueprint-tab') refreshBlueprint();
-  if (activeTab === 'takeoff-tab') takeoff.update(store.house);
+  refreshPanel();
   const slot = splitVisible() ? live : walkPanel;
   if (walk.parentElement !== slot) slot.append(walk);
   if (!splitVisible()) activePreviewLevel = undefined;
@@ -161,6 +193,7 @@ function refreshPreviews(): void {
 }
 
 function refreshBlueprint() {
+  if (!blueprint) return;
   blueprint.update(store.house, levelId, resetBlueprint);
   resetBlueprint = false;
   blueprint.setSelection(selection, revealBlueprint);
@@ -170,6 +203,7 @@ function refreshBlueprint() {
 async function showWalkPreview(): Promise<void> {
   loadingWalk = true;
   try {
+    walk.textContent = 'Đang dựng mô hình 3D…';
     const { mountRoomPreview } = await import('./view3d/room-preview');
     walkPreview = mountRoomPreview(
       walk,

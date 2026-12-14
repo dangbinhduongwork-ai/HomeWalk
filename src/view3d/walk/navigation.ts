@@ -20,9 +20,10 @@ import type {
 import { stairTravel } from '../stair-layout';
 import { siteAt } from '../../schema/site';
 import { streetEntry } from '../../schema/street-entry';
-import { footprintBounds } from '../geometry';
+import { footprintBounds, wallFootprint } from '../geometry';
 import {
   isBlocked,
+  barrierIndex,
   BODY_HEIGHT,
   PLAYER_RADIUS,
   slideAgainstWalls,
@@ -60,13 +61,40 @@ export function createWalkWorld(house: HouseFile) {
     const travel = stairTravel(stair, end.elevation - start.elevation);
     return travel.heights.length ? [{ stair, start, end, travel }] : [];
   });
+  const supports = new Map<string, Point2D[][]>();
+  const strips = new Map<string, NonNullable<HouseFile['site']>>();
+  for (const level of house.levels) {
+    const id = level.id;
+    strips.set(id, house.site?.filter((s) => s.levelId === id) ?? []);
+    if (level.elevation <= GEOMETRY_TOLERANCE) continue;
+    const walls = house.walls.filter((w) => w.levelId === id);
+    const floors = rooms.get(id)?.map((r) => r.polygon) ?? detectRooms(walls);
+    // Preserve the free navigation of unfinished models without a floor.
+    if (!floors.length) continue;
+    supports.set(id, [
+      ...floors,
+      ...walls.map((w) =>
+        wallFootprint(
+          w,
+          Math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]),
+        ),
+      ),
+    ]);
+  }
+  const barriers = [...wallBarriers(house), ...furnitureBarriers(house)];
+  const lookup = barrierIndex(barriers);
   return {
     house,
     levels,
     rooms,
+    strips,
+    supports,
+    nearby(this: { barriers: typeof barriers }, point: Point2D) {
+      return this.barriers === barriers ? lookup(point) : this.barriers;
+    },
     stairs,
     entry: streetEntry(house),
-    barriers: [...wallBarriers(house), ...furnitureBarriers(house)],
+    barriers,
   };
 }
 
@@ -225,11 +253,19 @@ export function outdoorFloor(
   point: Point2D,
 ): WalkPosition {
   const level = world.levels.get(levelId)!;
-  const surface = siteAt(
-    world.house.site?.filter((s) => s.levelId === levelId) ?? [],
-    point,
-  );
+  const surface = siteAt(world.strips.get(levelId) ?? [], point);
   return { levelId, point, feet: level.elevation + (surface?.height ?? 0) };
+}
+
+function supported(world: WalkWorld, position: WalkPosition) {
+  const { levelId, point, stairId } = position;
+  const surfaces = world.supports.get(levelId);
+  return (
+    !!stairId ||
+    !surfaces ||
+    !!siteAt(world.strips.get(levelId) ?? [], point) ||
+    surfaces.some((polygon) => containsPoint(polygon, point))
+  );
 }
 
 export function movePlayer(
@@ -252,13 +288,17 @@ export function movePlayer(
       position.point,
       target,
       proposed.feet,
-      world.barriers,
+      world.nearby(target),
       height,
     );
     if (point === position.point) continue;
     const next =
       point === target ? proposed : floorAt(world, position, point, height);
-    if (next && !isBlocked(next.point, next.feet, world.barriers, height))
+    if (
+      next &&
+      supported(world, next) &&
+      !isBlocked(next.point, next.feet, world.nearby(next.point), height)
+    )
       position = next;
   }
   return position;
@@ -270,7 +310,11 @@ export function isSafePosition(
   height = BODY_HEIGHT,
 ): boolean {
   const { point, feet } = position;
-  if (isBlocked(point, feet, world.barriers, height)) return false;
+  if (
+    !supported(world, position) ||
+    isBlocked(point, feet, world.nearby(point), height)
+  )
+    return false;
   return !world.stairs.some((flight) => {
     const { start, end, travel } = flight;
     return (
@@ -497,6 +541,74 @@ export function entranceSpawn(
           point[1] - entry.stair.position[1],
         ),
       };
+    }
+  }
+}
+
+export function landingView(world: WalkWorld, flight: WalkStair) {
+  const { travel, start, end, stair } = flight;
+  const landing = travel.midLanding();
+  if (!landing) return;
+  const position: WalkPosition = {
+    point: landing.point,
+    levelId: start.id,
+    feet: Math.min(start.elevation, end.elevation) + landing.height,
+    stairId: stair.id,
+  };
+  if (!isSafePosition(world, position)) return;
+  const target = travel.landing(start.elevation > end.elevation, 0);
+  return {
+    position,
+    yaw: Math.atan2(
+      position.point[0] - target[0],
+      position.point[1] - target[1],
+    ),
+    pitch: -0.14,
+  };
+}
+
+export function kitchenEntrance(world: WalkWorld, room: Room) {
+  if (
+    !world.house.furniture.some(
+      (item) =>
+        item.levelId === room.levelId &&
+        ['cooktop', 'hood'].includes(item.kind) &&
+        containsPoint(room.polygon, item.position),
+    )
+  )
+    return;
+  const doors = world.house.openings.filter((o) => o.type === 'door');
+  for (const door of doors) {
+    const wall = world.house.walls.find(
+      (w) => w.id === door.wallId && w.levelId === room.levelId,
+    );
+    if (!wall) continue;
+    const length = wallLength(wall);
+    const [x, z] = pointOnWall(wall, door.offset);
+    const nx = (wall.start[1] - wall.end[1]) / length,
+      nz = (wall.end[0] - wall.start[0]) / length;
+    for (const sign of [-1, 1]) {
+      const at = (distance: number): Point2D => [
+        x + nx * sign * distance,
+        z + nz * sign * distance,
+      ];
+      const edge = wall.thickness / 2 + 0.04;
+      if (
+        !containsPoint(room.polygon, at(edge)) ||
+        containsPoint(room.polygon, at(-edge))
+      )
+        continue;
+      for (const distance of [0.8, 0.56, 0.35]) {
+        const point = at(wall.thickness / 2 + distance);
+        if (!containsPoint(room.polygon, point)) continue;
+        const position = outdoorFloor(world, room.levelId, point);
+        if (isSafePosition(world, position))
+          return {
+            position,
+            yaw: Math.atan2(-nx * sign, -nz * sign),
+            pitch: -0.13,
+          };
+      }
     }
   }
 }

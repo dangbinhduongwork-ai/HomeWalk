@@ -75,9 +75,23 @@ export function bindWalkInput(
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!active || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (
+        !active ||
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      )
+        return;
+      if (
+        canvas.closest('#editor-live') &&
+        !locked() &&
+        !canvas.parentElement?.contains(document.activeElement)
+      )
+        return;
       if (
         event.code === 'KeyB' &&
+        !document.querySelector('dialog[open]') &&
         !(
           event.target instanceof HTMLElement &&
           event.target.matches('select, input, textarea, [contenteditable]')

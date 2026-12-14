@@ -146,5 +146,24 @@ export function stairTravel(stair: Stair, rise: number) {
         (stair.length / 2 + clearance),
     ]);
   }
-  return { local, inside, indexAt, atGate, landing, heights, clearsBelow };
+  // The first box at the far end of a turned stair is its shared landing.
+  function midLanding() {
+    if (stair.style !== 'u-shape' && stair.style !== 'l-shape') return;
+    const box = boxes.reduce(
+      (best, b) => (b.z > best.z + EPS ? b : best),
+      boxes[0]!,
+    );
+    if (!box) return;
+    return { point: world([box.x, box.z]), height: box.height };
+  }
+  return {
+    local,
+    inside,
+    indexAt,
+    atGate,
+    landing,
+    midLanding,
+    heights,
+    clearsBelow,
+  };
 }

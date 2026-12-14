@@ -18,6 +18,7 @@ export function surfacePoint(
   rect: Pick<DOMRect, 'width' | 'height' | 'left' | 'top'>,
   clientX: number,
   clientY: number,
+  snapping = false,
 ) {
   if (!rect.width || !rect.height) return;
   const x = (2 * (clientX - rect.left)) / rect.width - 1;
@@ -29,7 +30,11 @@ export function surfacePoint(
   const cosine = ray.ray.direction.dot(camera.getWorldDirection(new Vector3()));
   ray.near = camera.near / cosine;
   ray.far = camera.far / cosine;
-  const hit = house.focusPoint(ray);
+  // A six-pixel pick radius, capped in world units by the scene.
+  const snapRatio = snapping
+    ? (12 * Math.tan((camera.getEffectiveFOV() * Math.PI) / 360)) / rect.height
+    : 0;
+  const hit = house.focusPoint(ray, snapRatio);
   if (!ground.visible) return hit;
   ground.updateWorldMatrix(true, false);
   if (hit) ray.far = ray.ray.origin.distanceTo(hit);
@@ -92,11 +97,22 @@ export function mountMeasurement(
     ${marker('A')}${marker('B')}
   </svg>
   <output class="meter-value" hidden></output>
-  <div class="meter-bar"><span></span><button type="button" hidden>Đo lại</button></div>`;
+  <div class="meter-bar"><span></span><button type="button" hidden>Đo lại</button><button type="button" class="meter-snap" aria-pressed="false" title="Bắt góc và cạnh trong phạm vi 5 cm">Bắt cạnh</button></div>`;
   hud.prepend(layer);
   const value = layer.querySelector('output')!;
   const info = layer.querySelector('span')!;
   const again = layer.querySelector('button')!;
+  const snap = layer.querySelector<HTMLButtonElement>('.meter-snap')!;
+  let snapping = false;
+  snap.addEventListener(
+    'click',
+    () => {
+      snapping = !snapping;
+      snap.setAttribute('aria-pressed', String(snapping));
+      canvas.focus({ preventScroll: true });
+    },
+    { signal },
+  );
   const laser = layer.querySelector('.meter-laser')!;
   const dot = layer.querySelector('.meter-dot')!;
   const lines = layer.querySelectorAll('.meter-edge, .meter-span');
@@ -164,7 +180,7 @@ export function mountMeasurement(
         ? 'Chọn điểm ' + (start ? 'B' : 'A') + ' trên một bề mặt'
         : start
           ? 'Chọn B để hoàn tất phép đo'
-          : 'Nhấn giữ tại A, kéo đến B rồi thả';
+          : 'Đo trên mô hình · Kéo từ A đến B';
     }
   }
   function release() {
@@ -202,7 +218,7 @@ export function mountMeasurement(
   label();
   // A drag on the scene can suppress the next synthesized click on a touch screen.
   // Consume that click and activate only when the finger lifts inside the button.
-  for (const control of [button, again]) {
+  for (const control of [button, again, snap]) {
     control.addEventListener(
       'touchend',
       (event) => {
@@ -259,6 +275,7 @@ export function mountMeasurement(
       { left: 0, top: 0, width, height },
       x,
       y,
+      snapping,
     );
     missed = !hover;
   }

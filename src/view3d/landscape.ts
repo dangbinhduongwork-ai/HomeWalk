@@ -210,7 +210,9 @@ export class LandscapeScene {
     roughness: 1,
   });
   private key = '';
-  constructor() {
+  private readonly compact: boolean;
+  constructor(compact = false) {
+    this.compact = compact;
     this.root.add(this.sky, this.bed);
   }
   light(meta: HouseFile['meta'], night: boolean) {
@@ -242,7 +244,14 @@ export class LandscapeScene {
     this.bed.clear();
     this.root.add(this.bed);
     for (const [i, tree] of planting(w, d, trees).entries()) {
-      const crown = plant('tree', this.leaves, this.bark, this.bark, 100 + i);
+      const crown = plant(
+        'tree',
+        this.leaves,
+        this.bark,
+        this.bark,
+        100 + i,
+        this.compact,
+      );
       crown.position.set(tree.x, 0, tree.z);
       crown.scale.set(tree.size, tree.height, tree.size);
       this.bed.add(crown);

@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { siteOutline } from './site';
-import { sharedSpan, isSimpleRoom, overlapArea } from './polygons';
+import {
+  polygonBounds,
+  boundsIntersect,
+  sharedSpan,
+  isSimpleRoom,
+  overlapArea,
+} from './polygons';
 import {
   GEOMETRY_TOLERANCE,
   pointsCoincide,
@@ -35,6 +41,7 @@ const wallSchema = z.strictObject({
   thickness: positiveLength,
   height: positiveLength.optional(),
   material: text,
+  paintSides: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
   color: hexColor.optional(),
 });
 
@@ -57,6 +64,7 @@ const roomSchema = z.strictObject({
   polygon: z.array(pointSchema).min(4),
   floorMaterial: text,
   floorColor: hexColor.optional(),
+  paintCeiling: z.boolean().optional(),
   ceilingMaterial: text.optional(),
   ceilingColor: hexColor.optional(),
 });
@@ -214,6 +222,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
       }
     }
   }
+  const roomBounds = house.rooms.map((room) => polygonBounds(room.polygon));
   const linked = new Set<string>();
   for (const [index, strip] of (house.site ?? []).entries()) {
     const length = wallLength(strip);
@@ -230,10 +239,12 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
       );
     const polygon = siteOutline(strip);
     polygon.push(polygon[0]!);
+    const bounds = polygonBounds(polygon);
     if (
       house.rooms.some(
-        (r) =>
+        (r, i) =>
           r.levelId === strip.levelId &&
+          boundsIntersect(bounds, roomBounds[i]!) &&
           overlapArea(r.polygon, polygon) > GEOMETRY_TOLERANCE,
       )
     )
@@ -436,7 +447,9 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
     }
   }
 
+  const checked = new Map<string, number[]>();
   for (const [index, room] of house.rooms.entries()) {
+    const earlier = checked.get(room.levelId) ?? [];
     const first = room.polygon[0];
     const last = room.polygon.at(-1);
     if (!first || !last || !pointsCoincide(first, last)) {
@@ -465,13 +478,12 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'Đường bao phòng bị tự cắt hoặc có cạnh dài bằng 0.',
       );
     } else if (
-      house.rooms
-        .slice(0, index)
-        .some(
-          (other) =>
-            other.levelId === room.levelId &&
-            overlapArea(other.polygon, room.polygon) > GEOMETRY_TOLERANCE ** 2,
-        )
+      earlier.some(
+        (i) =>
+          boundsIntersect(roomBounds[i]!, roomBounds[index]!) &&
+          overlapArea(house.rooms[i]!.polygon, room.polygon) >
+            GEOMETRY_TOLERANCE ** 2,
+      )
     ) {
       report(
         'rooms',
@@ -480,6 +492,8 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'Các phòng cùng tầng không được chồng diện tích.',
       );
     }
+    earlier.push(index);
+    checked.set(room.levelId, earlier);
   }
 });
 

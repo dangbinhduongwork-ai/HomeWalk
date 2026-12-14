@@ -1,3 +1,4 @@
+import type { Selection } from './edits';
 import { houseFileSchema } from '../schema/house-file';
 import { emptyHouse, type HouseStore } from './house-store';
 import './projects.css';
@@ -55,6 +56,7 @@ export function mountProjects(
   trigger: HTMLElement,
   store: HouseStore,
   onReplace: () => void,
+  onInspect: (selection: Selection | undefined, level: string) => void,
 ) {
   const dialog = document.createElement('dialog');
   dialog.className = 'projects';
@@ -65,7 +67,9 @@ export function mountProjects(
  <form><input aria-label="Tên bản lưu" required maxlength="120" placeholder="Tên bản lưu">
  <button class="editor-button editor-primary">Lưu bản mới</button></form>
  <div class="project-actions"><button type="button" class="editor-button" data-new>+ Nhà mới</button>
- <button type="button" class="editor-button" data-export>Xuất bản hiện tại</button></div>
+ <button type="button" class="editor-button" data-export>Xuất bản hiện tại</button>
+ <button type="button" class="editor-button" data-check>Kiểm tra thiết kế</button></div>
+ <section data-findings aria-live="polite" hidden></section>
  <output role="status"></output>
  <h3>Bản đã lưu</h3><div data-list></div>
  <h3>Khôi phục gần đây</h3>
@@ -161,7 +165,41 @@ export function mountProjects(
         'Không mở được kho dự án. Hãy xuất JSON để giữ thiết kế.';
     }
   }
+  const findings = dialog.querySelector<HTMLElement>('[data-findings]')!;
+  const check = dialog.querySelector<HTMLButtonElement>('[data-check]')!;
+  check.addEventListener('click', async () => {
+    findings.hidden = false;
+    findings.textContent = 'Đang kiểm tra thiết kế…';
+    check.disabled = true;
+    try {
+      const { checkDesign } = await import('./design-check');
+      const issues = checkDesign(store.house);
+      findings.textContent = issues.length
+        ? issues.length + ' điểm cần xem lại'
+        : 'Chưa phát hiện chồng tầng, vùng kín thiếu cửa hoặc đồ lấn lối vào.';
+      for (const item of issues) {
+        const row = document.createElement('article');
+        const message = document.createElement('span');
+        message.textContent = item.message;
+        row.append(message);
+        const level = item.level;
+        if (level)
+          row.append(
+            action('Xem trên 2D', () => {
+              dialog.close();
+              onInspect(item.target, level);
+            }),
+          );
+        findings.append(row);
+      }
+    } catch {
+      findings.textContent = 'Không thể kiểm tra thiết kế. Hãy thử lại.';
+    } finally {
+      check.disabled = false;
+    }
+  });
   trigger.addEventListener('click', () => {
+    findings.hidden = true;
     input.value = store.house.meta.name;
     output.textContent = '';
     dialog.showModal();

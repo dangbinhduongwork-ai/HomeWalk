@@ -65,7 +65,13 @@ export function takeoffCsv(takeoff: Takeoff, prices: Prices): string {
     ]);
   }
 
-  for (const { level, room, floorArea, ceilingArea } of takeoff.rooms) {
+  for (const {
+    level,
+    room,
+    floorArea,
+    ceilingArea,
+    paintedCeiling,
+  } of takeoff.rooms) {
     const location = ['Theo phòng', level.id, level.name];
     rows.push(
       [
@@ -83,6 +89,14 @@ export function takeoffCsv(takeoff: Takeoff, prices: Prices): string {
         room.ceilingMaterial ?? 'Chưa khai báo',
         'm²',
         ceilingArea,
+      ],
+      [
+        ...location,
+        'Sơn trần',
+        room.name,
+        room.ceilingMaterial ?? 'Chưa khai báo',
+        'm²',
+        paintedCeiling,
       ],
     );
   }

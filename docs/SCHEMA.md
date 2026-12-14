@@ -67,15 +67,16 @@ Cao độ thay đổi tuyến tính dọc tim đoạn. Mặt cắt cộng thêm 
 
 ### `Wall` · Tường
 
-| Trường         | Kiểu      | Ý nghĩa                                                                             |
-| -------------- | --------- | ----------------------------------------------------------------------------------- |
-| `id`           | Chuỗi     | Mã tường.                                                                           |
-| `levelId`      | Chuỗi     | Mã tầng chứa tường.                                                                 |
-| `start`, `end` | `[x, y]`  | Hai đầu đường tim tường. Chiều từ `start` đến `end` xác định hướng đo vị trí ô cửa. |
-| `thickness`    | Số dương  | Bề dày tường, tính đối xứng qua tim tường.                                          |
-| `height?`      | Số dương  | Chiều cao riêng của tường tính từ mặt sàn. Khi bỏ qua, dùng `height` của tầng.      |
-| `material`     | Chuỗi     | Mã vật liệu tường. Dùng `glass-railing` cho lan can kính theo biên sàn.             |
-| `color?`       | `#RRGGBB` | Màu hoàn thiện tùy chỉnh cho tường.                                                 |
+| Trường         | Kiểu        | Ý nghĩa                                                                             |
+| -------------- | ----------- | ----------------------------------------------------------------------------------- |
+| `id`           | Chuỗi       | Mã tường.                                                                           |
+| `levelId`      | Chuỗi       | Mã tầng chứa tường.                                                                 |
+| `start`, `end` | `[x, y]`    | Hai đầu đường tim tường. Chiều từ `start` đến `end` xác định hướng đo vị trí ô cửa. |
+| `thickness`    | Số dương    | Bề dày tường, tính đối xứng qua tim tường.                                          |
+| `height?`      | Số dương    | Chiều cao riêng của tường tính từ mặt sàn. Khi bỏ qua, dùng `height` của tầng.      |
+| `paintSides?`  | 0, 1 hoặc 2 | Số mặt tính sơn của tường. Mặc định là 2. Bỏ qua với lan can kính.                  |
+| `material`     | Chuỗi       | Mã vật liệu tường. Dùng `glass-railing` cho lan can kính theo biên sàn.             |
+| `color?`       | `#RRGGBB`   | Màu hoàn thiện tùy chỉnh cho tường.                                                 |
 
 ### `Opening` · Ô cửa
 
@@ -103,6 +104,7 @@ Cửa lùa cần một đoạn tường trống cửa đi dài ít nhất bằng
 | `polygon`          | `[x, y][]` | Các đỉnh liên tiếp theo chu vi phòng, cùng chiều hoặc ngược chiều kim đồng hồ. Lặp lại đỉnh đầu ở cuối mảng để khép kín. |
 | `floorMaterial`    | Chuỗi      | Mã vật liệu hoàn thiện sàn.                                                                                              |
 | `floorColor?`      | `#RRGGBB`  | Màu hoàn thiện tùy chỉnh cho nền sàn.                                                                                    |
+| `paintCeiling?`    | Boolean    | Bật hoặc bỏ sơn trần trong dự toán. Nếu không khai báo, mái tre bỏ qua sơn, các trần khác tính sơn.                      |
 | `ceilingMaterial?` | Chuỗi      | Mã vật liệu hoàn thiện trần.                                                                                             |
 | `ceilingColor?`    | `#RRGGBB`  | Màu hoàn thiện tùy chỉnh cho trần.                                                                                       |
 

@@ -1,3 +1,4 @@
+import { snapToEdge } from './walk/edge-snap';
 import {
   Box3,
   Group,
@@ -98,8 +99,10 @@ export class HouseScene {
     halfWidth: number;
   }[] = [];
 
-  constructor(house: HouseFile, onTextureReady?: () => void) {
-    this.#materials = createMaterials(onTextureReady);
+  readonly #compact: boolean;
+  constructor(house: HouseFile, onTextureReady?: () => void, compact = false) {
+    this.#compact = compact;
+    this.#materials = createMaterials(onTextureReady, compact);
     this.scene.add(this.model);
     this.update(house);
   }
@@ -508,12 +511,23 @@ export class HouseScene {
     }
   }
 
-  focusPoint(ray: Raycaster) {
+  focusPoint(ray: Raycaster, snapRatio = 0) {
     this.model.updateMatrixWorld(true);
     for (const { object, point } of ray.intersectObject(this.model)) {
       let current: Object3D | null = object;
       while (current?.visible) current = current.parent;
-      if (!current) return point;
+      if (!current) {
+        if (snapRatio > 0 && object instanceof Mesh) {
+          const distance = ray.ray.origin.distanceTo(point);
+          return snapToEdge(
+            object.geometry,
+            object.matrixWorld,
+            point,
+            Math.min(0.05, distance * snapRatio),
+          );
+        }
+        return point;
+      }
     }
     return undefined;
   }
@@ -697,7 +711,9 @@ export class HouseScene {
           item.handles,
         ],
         (holder) => {
-          holder.add(furnitureMesh(item, this.#materials, customMaterial));
+          holder.add(
+            furnitureMesh(item, this.#materials, customMaterial, this.#compact),
+          );
         },
       );
       this.#targets.set(group, { kind: 'furniture', id: item.id });

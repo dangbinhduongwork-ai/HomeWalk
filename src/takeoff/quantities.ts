@@ -1,3 +1,5 @@
+import { siteMaterials, siteNames } from '../schema/site';
+import { furniturePreset } from '../schema/furniture';
 import { roomMeasurements } from '../schema/surfaces';
 import { stairFootprint } from '../view3d/geometry';
 import {
@@ -18,6 +20,11 @@ const items = {
   wallPaint: { label: 'Sơn tường', unit: 'm²', rate: false },
   ceilingPaint: { label: 'Sơn trần', unit: 'm²', rate: false },
   paint: { label: 'Tổng diện tích sơn', unit: 'm²', rate: true },
+  openings: { label: 'Ô mở cửa đi và lối thông', unit: 'ô', rate: false },
+  roof: { label: 'Mái đã tính trong trần', unit: 'm²', rate: false },
+  site: { label: 'Đường và sân', unit: 'm²', rate: true },
+  furniture: { label: 'Đồ vật và cây', unit: 'cái', rate: true },
+  passage: { label: 'Lối thông', unit: 'cái', rate: false },
   door: { label: 'Cửa đi', unit: 'cái', rate: true },
   window: { label: 'Cửa sổ', unit: 'cái', rate: true },
   stair: { label: 'Cầu thang', unit: 'bộ', rate: true },
@@ -51,6 +58,7 @@ export type RoomQuantity = {
   room: HouseFile['rooms'][number];
   floorArea: number;
   ceilingArea: number;
+  paintedCeiling: number;
 };
 
 export type StairQuantity = {
@@ -93,7 +101,10 @@ export function dimensions(first: number, second: number): string {
   return `${String(first).replace('.', ',')} × ${String(second).replace('.', ',')} m`;
 }
 
-export function measureHouse(house: HouseFile): Takeoff {
+export function measureHouse(
+  house: HouseFile,
+  includeFurniture = false,
+): Takeoff {
   const levels = new Map(
     house.levels.map((level, index) => [level.id, { level, index }]),
   );
@@ -120,6 +131,7 @@ export function measureHouse(house: HouseFile): Takeoff {
         unit,
         rate:
           rate &&
+          (item !== 'furniture' || includeFurniture) &&
           (detail !== undefined || item === 'paint' || item === 'stair'),
         quantities: Array<number>(house.levels.length).fill(0),
         total: 0,
@@ -143,19 +155,61 @@ export function measureHouse(house: HouseFile): Takeoff {
       add(index, 'wallArea', area, wall.material);
       add(index, 'wallVolume', volume);
       add(index, 'wallVolume', volume, wall.material);
-      add(index, 'wallPaint', 2 * area);
-      add(index, 'paint', 2 * area);
+      const paint = (wall.paintSides ?? 2) * area;
+      add(index, 'wallPaint', paint);
+      add(index, 'paint', paint);
     }
     for (const opening of openings) {
-      add(index, opening.type, 1);
-      add(index, opening.type, 1, dimensions(opening.width, opening.height));
+      if (opening.type === 'door') add(index, 'openings', 1);
+      const kind = opening.doorStyle === 'passage' ? 'passage' : opening.type;
+      const style =
+        opening.doorStyle === 'sliding'
+          ? 'Kính lùa · '
+          : opening.doorStyle === 'solid'
+            ? 'Gỗ kín · '
+            : opening.doorSwing
+              ? 'Cánh mở · '
+              : '';
+      add(index, kind, 1);
+      add(index, kind, 1, style + dimensions(opening.width, opening.height));
     }
+  }
+
+  for (const strip of house.site ?? []) {
+    const entry = levels.get(strip.levelId);
+    if (!entry) continue;
+    const area =
+      Math.hypot(wallLength(strip), strip.endHeight - strip.startHeight) *
+      strip.width;
+    add(entry.index, 'site', area);
+    add(
+      entry.index,
+      'site',
+      area,
+      siteNames[strip.kind] + ' · ' + siteMaterials[strip.finish].label,
+    );
   }
 
   for (const item of house.furniture) {
     const entry = levels.get(item.levelId);
     if (entry && item.kind === 'glass-railing')
       add(entry.index, 'glassRail', item.size[0] * item.size[2], 'Đoạn rời');
+    else if (entry && item.kind !== 'person') {
+      const preset = furniturePreset(item.kind);
+      const label =
+        item.name ?? (preset.kind === item.kind ? preset.label : item.kind);
+      const [w, d, h] = item.size;
+      const detail =
+        label +
+        ' · ' +
+        dimensions(w, d) +
+        ' · cao ' +
+        String(h).replace('.', ',') +
+        ' m' +
+        (item.finish ? ' · ' + item.finish : '');
+      add(entry.index, 'furniture', 1);
+      add(entry.index, 'furniture', 1, detail);
+    }
   }
 
   const measurements = roomMeasurements(house);
@@ -164,13 +218,27 @@ export function measureHouse(house: HouseFile): Takeoff {
     if (!entry) continue;
     const { level, index } = entry;
     const { floorArea, ceilingArea } = measurements.get(room.id)!;
-    rooms.push({ level, room, floorArea, ceilingArea });
+    const paintedCeiling =
+      (room.paintCeiling ?? room.ceilingMaterial !== 'mai-tre')
+        ? ceilingArea
+        : 0;
+    rooms.push({ level, room, floorArea, ceilingArea, paintedCeiling });
     add(index, 'floor', floorArea);
     add(index, 'floor', floorArea, room.floorMaterial);
     add(index, 'ceiling', ceilingArea);
     add(index, 'ceiling', ceilingArea, room.ceilingMaterial ?? null);
-    add(index, 'ceilingPaint', ceilingArea);
-    add(index, 'paint', ceilingArea);
+    if (
+      room.ceilingMaterial === 'mai-tre' ||
+      room.ceilingMaterial === 'mai-bang'
+    )
+      add(
+        index,
+        'roof',
+        ceilingArea,
+        room.ceilingMaterial === 'mai-tre' ? 'Mái tre' : 'Mái bằng',
+      );
+    add(index, 'ceilingPaint', paintedCeiling);
+    add(index, 'paint', paintedCeiling);
   }
 
   for (const stair of house.stairs) {

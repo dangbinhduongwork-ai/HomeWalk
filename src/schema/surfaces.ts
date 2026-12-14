@@ -1,4 +1,4 @@
-import { ShapeUtils, Vector2 } from 'three';
+import { Earcut } from 'three/src/extras/Earcut.js';
 import {
   footprintBounds,
   stairFootprint,
@@ -61,11 +61,10 @@ export function surfacePieces(
 ): Point2D[][] {
   const contour = outline.slice(0, -1);
   if (!holes.length) return [contour];
-  const triangles = ShapeUtils.triangulateShape(
-    contour.map(([x, y]) => new Vector2(x, y)),
-    [],
-  );
-  let pieces = triangles.map((indices) => indices.map((i) => contour[i]!));
+  const indices = Earcut.triangulate(contour.flat());
+  let pieces: Point2D[][] = [];
+  for (let i = 0; i < indices.length; i += 3)
+    pieces.push(indices.slice(i, i + 3).map((j) => contour[j]!));
   for (const hole of holes)
     pieces = pieces.flatMap((piece) => subtractFootprint(piece, hole));
   return pieces;

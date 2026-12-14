@@ -1125,3 +1125,7 @@
   color: #105044;
   border-color: #76b4a3;
 }
+
+.plan-wall.plan-selected + .plan-wall-fill {
+  display: none;
+}

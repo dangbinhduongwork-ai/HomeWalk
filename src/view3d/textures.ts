@@ -25,8 +25,11 @@ export type TextureLibrary = Record<Pattern, PbrTextures> & {
   dispose: () => void;
 };
 
-export function surfaceTextures(kind: Pattern): PbrTextures {
-  const { size, width, height } = swatches[kind];
+export function surfaceTextures(
+  kind: Pattern,
+  size: number = swatches[kind].size,
+): PbrTextures {
+  const { width, height } = swatches[kind];
   // Keep storage and format stable while the worker builds the final pixels.
   const layer = (initial: number[], srgb = false) => {
     const data = new Uint8Array(size * size * initial.length);
@@ -85,6 +88,7 @@ function creaseTexture() {
 
 export function createTextureLibrary(
   changed: () => void,
+  compact = false,
 ): TextureLibrary | undefined {
   if (typeof document === 'undefined') return undefined;
   const kinds: Pattern[] = [
@@ -99,9 +103,11 @@ export function createTextureLibrary(
     'stone',
     'concrete',
   ];
+  const size = (kind: Pattern) =>
+    compact ? Math.min(256, swatches[kind].size) : swatches[kind].size;
   const pending = new Set(kinds);
   const layers = Object.fromEntries(
-    kinds.map((kind) => [kind, surfaceTextures(kind)]),
+    kinds.map((kind) => [kind, surfaceTextures(kind, size(kind))]),
   ) as Record<Pattern, PbrTextures>;
   const aoCrease = creaseTexture();
   let worker: Worker | undefined;
@@ -118,7 +124,7 @@ export function createTextureLibrary(
     const next = () => {
       const kind = pending.values().next().value;
       if (!kind) return;
-      receive(bakeSurface(kind));
+      receive(bakeSurface(kind, size(kind)));
       if (pending.size) timer = window.setTimeout(next, 0);
     };
     timer = window.setTimeout(next, 0);
@@ -129,7 +135,7 @@ export function createTextureLibrary(
     });
     worker.onmessage = (event: MessageEvent<Pixels>) => receive(event.data);
     worker.onerror = fallback;
-    for (const kind of kinds) worker.postMessage(kind);
+    for (const kind of kinds) worker.postMessage({ kind, compact });
   } catch {
     fallback();
   }

@@ -336,6 +336,7 @@ export function furnitureMesh(
   item: FurnitureItem,
   materials: Materials,
   customMaterial?: Material,
+  compact = false,
 ): Group {
   const size = item.size;
   switch (item.kind.trim().toLowerCase()) {
@@ -375,6 +376,8 @@ export function furnitureMesh(
         customMaterial ?? materials.leaves,
         materials.wood,
         materials.ceramic,
+        9,
+        compact,
       );
       group.scale.set(size[0], size[2], size[1]);
       return group;

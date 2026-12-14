@@ -31,6 +31,8 @@ import {
   outdoorFloor,
   roomDestination,
   stairApproach,
+  landingView,
+  kitchenEntrance,
   utilityView,
 } from './navigation';
 import type { WalkPosition, WalkWorld } from './navigation';
@@ -48,6 +50,7 @@ export function mountWalkthrough(
   toolbar.className = 'walk-actions';
   toolbar.innerHTML = `
     <label>Đến phòng <select></select></label>
+    <button type="button" data-previous disabled>Vị trí trước</button>
     <button type="button" data-reset>Về lối vào</button>
     <button type="button" data-crosshair aria-pressed="true">Tâm ngắm</button>
     <button type="button" data-blueprint aria-pressed="false">Bản vẽ (B)</button>
@@ -68,6 +71,24 @@ export function mountWalkthrough(
     </aside>
   `;
   const rooms = toolbar.querySelector('select')!;
+  const backButton =
+    toolbar.querySelector<HTMLButtonElement>('[data-previous]')!;
+  let lastView:
+    | { position: WalkPosition; yaw: number; pitch: number }
+    | undefined;
+  function remember() {
+    if (position) {
+      lastView = { position, yaw, pitch };
+      backButton.disabled = false;
+    }
+  }
+  backButton.addEventListener('click', () => {
+    if (!lastView) return;
+    const view = lastView;
+    remember();
+    enter(view.position, view.yaw, view.pitch);
+    canvas.focus({ preventScroll: true });
+  });
   const reset = toolbar.querySelector<HTMLButtonElement>('[data-reset]')!;
   const crosshairButton =
     toolbar.querySelector<HTMLButtonElement>('[data-crosshair]')!;
@@ -103,6 +124,7 @@ export function mountWalkthrough(
   let destinations = new Map<string, WalkPosition>();
   const views = new Map<string, { yaw: number; pitch?: number }>();
   let active = false;
+  let suspended = false;
   let visible = false;
 
   const measure = mountMeasurement(
@@ -187,10 +209,7 @@ export function mountWalkthrough(
     minimap.pointAt(position.point, yaw);
     const level = world.levels.get(levelId)?.name;
     const room = currentRoom(world, position);
-    const surface = siteAt(
-      world.house.site?.filter((s) => s.levelId === levelId) ?? [],
-      position.point,
-    );
+    const surface = siteAt(world.strips.get(levelId) ?? [], position.point);
     const outside = surface
       ? (surface.strip.name ?? siteNames[surface.strip.kind]) +
         ' ' +
@@ -271,6 +290,8 @@ export function mountWalkthrough(
     measure.cancel();
     if (position && !resetPosition)
       position = followRoomMove(world, next, position);
+    lastView = undefined;
+    backButton.disabled = true;
     world = createWalkWorld(next);
     spawn = entranceSpawn(world);
     mapLevel = blueprintLevel = undefined;
@@ -298,6 +319,21 @@ export function mountWalkthrough(
           room.id,
         ),
       );
+      const kitchen = kitchenEntrance(world, room);
+      if (kitchen) {
+        const key = 'entrance:' + room.id;
+        destinations.set(key, kitchen.position);
+        views.set(key, kitchen);
+        rooms.add(
+          new Option(
+            'Cửa bếp · ' +
+              room.name +
+              ' · ' +
+              world.levels.get(room.levelId)?.name,
+            key,
+          ),
+        );
+      }
       if (utility?.partition) {
         const key = 'partition:' + room.id;
         destinations.set(key, destination);
@@ -324,6 +360,18 @@ export function mountWalkthrough(
         destinations.set(key, view.position);
         views.set(key, view);
         rooms.add(new Option(name + suffix + ' · ' + view.level.name, key));
+      }
+      const middle = landingView(world, flight);
+      if (middle) {
+        const key = 'stair:' + flight.stair.id + ':mid';
+        destinations.set(key, middle.position);
+        views.set(key, middle);
+        rooms.add(
+          new Option(
+            'Chiếu nghỉ · ' + flight.start.name + ' ↔ ' + flight.end.name,
+            key,
+          ),
+        );
       }
     }
     for (const s of next.site ?? []) {
@@ -384,12 +432,15 @@ export function mountWalkthrough(
     avatar.root.visible = visible && third && !!position;
     if (visible) character.view(third);
     avatar.meter.visible = measure.enabled && visible && !!position;
-    input.setActive(active && visible && Boolean(position) && !measure.enabled);
+    input.setActive(
+      active && !suspended && visible && Boolean(position) && !measure.enabled,
+    );
   }
 
   rooms.addEventListener('change', () => {
     const destination = destinations.get(rooms.value);
     if (destination) {
+      remember();
       const room = world.house.rooms.find((r) => r.id === rooms.value);
       const kitchen =
         room && !views.has(room.id)
@@ -423,6 +474,7 @@ export function mountWalkthrough(
     canvas.focus({ preventScroll: true });
   });
   reset.addEventListener('click', () => {
+    remember();
     enter(spawn?.position, spawn?.yaw);
     canvas.focus({ preventScroll: true });
   });
@@ -448,6 +500,12 @@ export function mountWalkthrough(
     get occupiedRoom() {
       return position && currentRoom(world, position);
     },
+    setSuspended(next: boolean) {
+      suspended = next;
+      lastTime = remainingTime = 0;
+      updateVisibility();
+      if (!next && active && visible) updateView();
+    },
     setActive(nextActive: boolean, nextVisible: boolean) {
       active = nextActive;
       visible = nextVisible;
@@ -462,7 +520,7 @@ export function mountWalkthrough(
       }
     },
     tick(time: number): boolean {
-      if (!active || !visible || !position) return false;
+      if (suspended || !active || !visible || !position) return false;
       if (measure.enabled) {
         if (aimDirty) updateView();
         return false;

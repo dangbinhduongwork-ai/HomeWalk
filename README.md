@@ -77,6 +77,19 @@ Trong **Chỉnh sửa**, chọn tầng có cửa ra đường, bấm **Đường
 - Dùng Ctrl+Z để hoàn tác và Ctrl+Shift+Z để làm lại. Lịch sử có tối đa 100 bước trong phiên. Xem **Phím tắt và thao tác** bên dưới mặt bằng để biết thêm.
 - Trên màn hình cảm ứng, dùng **Chọn** và kéo vùng trống để dịch mặt bằng. Dùng hai ngón hoặc nút thu phóng để đổi tỷ lệ.
 
+## Kiểm tra thiết kế và đi bộ
+
+- **Dự án → Kiểm tra thiết kế** rà vùng chồng cao độ của tầng, cửa dẫn vào vùng tường kín và đồ vật trong khoảng 40 cm hai bên phần thông thủy của cửa. Bấm **Xem trên 2D** để chọn vị trí được báo. Đây là gợi ý rà soát hình học. Kết quả chưa đánh giá toàn bộ đường đi giữa các phòng.
+- Dùng **Vừa nhà** để bỏ phần đường và sân khỏi khung nhìn, **Vừa khu đất** để xem lại toàn cảnh. Chọn phòng để hiện nút **Vừa phòng**.
+- Trong **Đi bộ → Đến phòng**, chọn chiếu nghỉ của thang chữ L hoặc U, hoặc cửa bếp khi có thiết bị nấu và vị trí trống. **Vị trí trước** quay lại góc nhìn đã lưu trước lần chuyển điểm gần nhất.
+- Trong **Thước đo**, bật **Bắt cạnh** để ưu tiên góc hoặc cạnh gần điểm chạm trên mô hình, trong khoảng 6 pixel và tối đa 5 cm. Tắt tùy chọn để lấy đúng điểm trên bề mặt. Kết quả là số đo mô hình.
+
+## Khối lượng và bản vẽ
+
+- Tại **Vật liệu**, nhập đơn giá theo dòng. Hai tab cùng trình duyệt cập nhật từng dòng riêng. Nếu cùng sửa một dòng, lần lưu cuối có hiệu lực. Dòng cửa đi chỉ ghi kích thước dành cho khung, các kiểu cánh có đơn giá riêng. Lối thông không tính tiền cửa.
+- Chọn tường trong 2D để đặt số mặt sơn, chọn phòng để điều chỉnh sơn trần. Mặc định mái tre không tính sơn. Diện tích mái đã nằm trong trần. Sân và đường tính riêng theo độ dốc. Bật **Tính giá đồ vật và cây** để nhập thêm giá cho các chi tiết nội thất và sân vườn.
+- **Bản vẽ → PDF tờ này** chỉ yêu cầu tờ đang xem vừa khổ. **Xuất PDF** tạo cả bộ. Chọn **Nhẹ** cho điện thoại hoặc **Bản in** để có độ phân giải cao hơn. PDF giữ khổ giấy và dùng ảnh từng trang. Dùng SVG khi cần phóng to nét vẽ.
+
 ## Lưu và khôi phục
 
 HomeWalk tự lưu bản đang sửa vào localStorage. Trong **Dự án**, đặt tên và bấm **Lưu bản mới** để giữ riêng từng phương án trong IndexedDB. Mỗi bản lưu riêng là một ảnh chụp dữ liệu tại thời điểm lưu. Việc sửa tiếp chỉ cập nhật bản đang làm.
@@ -93,5 +106,7 @@ npm test
 npm run lint
 npm run format:check
 ```
+
+Sau khi build, chạy `python scripts/smoke.py` để kiểm tra thêm trên Chrome với Playwright cho Python. Bài thử dùng hồ sơ tạm riêng và máy chủ nội bộ, kiểm tra hai tab, lưu bị chặn, nhập tệp lớn, PDF, chia đôi màn hình, đo 3D và mất ngữ cảnh WebGL ở giao diện cảm ứng.
 
 Bản biên dịch trong `dist/` có thể chạy trên máy chủ tĩnh. Dùng `npm run format` để định dạng mã. Xem [hướng dẫn đóng góp](AGENTS.md).

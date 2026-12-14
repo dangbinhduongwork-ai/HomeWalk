@@ -201,3 +201,35 @@ export function slideAgainstWalls(
   }
   return isBlocked(point, feet, barriers, height) ? from : point;
 }
+
+// Build cell lists once. Include a margin for contact sliding and the full
+// interior of solids. Very long segments stay in a bounded fallback list.
+export function barrierIndex(barriers: Barrier[]) {
+  const cells = new Map<string, Barrier[]>(),
+    global: Barrier[] = [];
+  const cell = (v: number) => Math.floor(v / 2);
+  for (const b of barriers) {
+    const p = b.solid ?? [b.start, b.end];
+    const margin = b.halfThickness + PLAYER_RADIUS + 0.5;
+    const left = cell(Math.min(...p.map((a) => a[0])) - margin),
+      right = cell(Math.max(...p.map((a) => a[0])) + margin);
+    const top = cell(Math.min(...p.map((a) => a[1])) - margin),
+      bottom = cell(Math.max(...p.map((a) => a[1])) + margin);
+    if (
+      ![left, right, top, bottom].every(Number.isSafeInteger) ||
+      (right - left + 1) * (bottom - top + 1) > 256
+    ) {
+      global.push(b);
+      continue;
+    }
+    for (let x = left; x <= right; x++)
+      for (let y = top; y <= bottom; y++) {
+        const key = x + ',' + y;
+        const group = cells.get(key) ?? [];
+        group.push(b);
+        cells.set(key, group);
+      }
+  }
+  if (global.length) for (const group of cells.values()) group.push(...global);
+  return ([x, y]: Point2D) => cells.get(cell(x) + ',' + cell(y)) ?? global;
+}

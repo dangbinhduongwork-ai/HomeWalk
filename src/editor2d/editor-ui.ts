@@ -112,6 +112,7 @@ export function mountEditorUI(root: HTMLElement) {
         ${icon('M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10h18')}
       </button>
     </div>
+    <div id="editor-unsaved" hidden role="alert"><span></span><button type="button">Xuất JSON</button></div>
     <div class="editor-header">
       <div class="editor-title">
         <h3>Mặt bằng 2D</h3>
@@ -180,7 +181,9 @@ export function mountEditorUI(root: HTMLElement) {
           <button type="button" class="editor-icon" id="editor-zoom-out" title="Thu nhỏ" aria-label="Thu nhỏ">${icon(icons.minus)}</button>
           <span id="editor-zoom"></span>
           <button type="button" class="editor-icon" id="editor-zoom-in" title="Phóng to" aria-label="Phóng to">${icon(icons.plus)}</button>
-          <button type="button" class="editor-icon" id="editor-fit" title="Vừa khung" aria-label="Vừa khung">${icon(icons.fit)}</button>
+          <button type="button" class="editor-icon" id="editor-room-fit" title="Vừa phòng" aria-label="Vừa phòng" hidden>${icon('M14 4H4v10h10zM7 9h4m-2-2v4m5 3 6 6')}</button>
+          <button type="button" class="editor-icon" id="editor-house-fit" title="Vừa nhà" aria-label="Vừa nhà">${icon('M3 10l9-7 9 7v11h-6v-7H9v7H3z')}</button>
+          <button type="button" class="editor-icon" id="editor-fit" title="Vừa khu đất" aria-label="Vừa khu đất">${icon(icons.fit)}</button>
         </div>
       </div>
       <div id="editor-live" hidden></div>

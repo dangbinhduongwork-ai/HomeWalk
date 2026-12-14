@@ -1,3 +1,10 @@
+import { polygonBounds } from '../schema/polygons';
+import {
+  wallAt,
+  targetAt,
+  planDraft,
+  type PlanDrag,
+} from './plan-interactions';
 import {
   boxSelection,
   inside,
@@ -15,7 +22,7 @@ import {
   type StairPivot,
 } from './stair-rotation';
 import { sitePanel, type SiteMode } from './site-panel';
-import { makeStrip, shiftStrip } from './site-layout';
+import { makeStrip } from './site-layout';
 import { siteAt, siteCaption } from '../schema/site';
 import { createActionButton } from './property-form';
 import { bindPinch, pinchView } from './touch-zoom';
@@ -47,9 +54,6 @@ import {
   furnitureSelection,
   translateFurniture,
   pasteFurniture,
-  moveOpeningOnWall,
-  moveWall,
-  moveWallEndpoint,
   newFurniture,
   newOpening,
   newRoom,
@@ -73,13 +77,10 @@ import type { DrawPlanOptions } from './floor-plan';
 import {
   alignmentGuides,
   constrainAngle,
-  furnitureAt,
   planBounds,
-  projectOntoWall,
   smallestRoomAt,
   snapPoint,
   roundToGrid,
-  stairAt,
 } from './geometry';
 import { roomFaces } from './room-topology';
 import { mountProjects, downloadJson } from './projects';
@@ -90,20 +91,6 @@ import type { EditorDefaults } from './inspector';
 import './editor.css';
 
 const BASE_SCALE = 56;
-
-function wallAt(walls: Wall[], point: Point2D, pixel: number) {
-  let hit: { wall: Wall; offset: number; distance: number } | undefined;
-  for (const wall of walls) {
-    const { offset, distance } = projectOntoWall(point, wall);
-    if (
-      distance <= wall.thickness / 2 + pixel * 5 &&
-      (!hit || distance < hit.distance)
-    ) {
-      hit = { wall, offset, distance };
-    }
-  }
-  return hit;
-}
 
 export function mountEditor(
   root: HTMLElement,
@@ -204,6 +191,11 @@ export function mountEditor(
   let origin: Point2D = [0, 0];
   let size: Point2D = [0, 0];
   let needsFit = true;
+  const unsaved = get('unsaved');
+  unsaved
+    .querySelector('button')!
+    .addEventListener('click', () => get('export').click());
+  let fitHouseOnly = false;
   let fitted = true;
   let pendingTouch: number | undefined;
   let space = false;
@@ -232,26 +224,7 @@ export function mountEditor(
         offset?: Point2D;
       }
     | undefined;
-  let drag:
-    | {
-        pointerId: number;
-        startScreen: Point2D;
-        active: boolean;
-        kind:
-          | 'furniture'
-          | 'stairs'
-          | 'stair-turn'
-          | 'openings'
-          | 'walls'
-          | 'wall-end'
-          | 'site';
-        id: string;
-        which?: 'start' | 'end';
-        startWorld: Point2D;
-        originPos: Point2D;
-        draft?: HouseFile;
-      }
-    | undefined;
+  let drag: PlanDrag | undefined;
   let defaults: EditorDefaults = {
     wallThickness: 0.2,
     wallMaterial: 'gach',
@@ -309,7 +282,7 @@ export function mountEditor(
   function planDrawOptions(): DrawPlanOptions {
     const underlay = underlayPlan();
     return {
-      showDimensions,
+      showDimensions: showDimensions && (!mobile.layout.matches || scale >= 18),
       compact: mobile.layout.matches,
       ...(underlay ? { underlay } : {}),
       traceImage: trace.image,
@@ -851,8 +824,15 @@ export function mountEditor(
       button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
       button.disabled = !levelId;
     }
+    get('room-fit').hidden = selection?.kind !== 'rooms';
     undoButton.disabled = !store.canUndo;
     redoButton.disabled = !store.canRedo;
+    unsaved.hidden =
+      store.saveStatus !== 'failed' && store.saveStatus !== 'conflict';
+    unsaved.querySelector('span')!.textContent =
+      store.saveStatus === 'conflict'
+        ? 'Tab khác đã lưu. Giữ bản riêng.'
+        : 'Chưa thể tự lưu';
     save.dataset.state = store.saveStatus;
     save.textContent = {
       idle: 'Tự động lưu trên trình duyệt',
@@ -1073,7 +1053,7 @@ export function mountEditor(
     drawScene();
   }
 
-  function fit(): void {
+  function fit(roomOnly = false): void {
     const [width, height] = size;
     if (!width || !height) {
       needsFit = true;
@@ -1082,7 +1062,21 @@ export function mountEditor(
     needsFit = false;
     fitted = true;
     const margin = mobile.layout.matches ? 0.89 : 0.78;
-    const bounds = planBounds(store.house, levelId, true);
+    const room =
+      roomOnly && selection?.kind === 'rooms'
+        ? plan.rooms.find((r) => r.id === selection?.id)
+        : undefined;
+    const box = room && polygonBounds(room.polygon);
+    const bounds = box
+      ? {
+          left: box.left,
+          top: box.top,
+          width: box.right - box.left,
+          height: box.bottom - box.top,
+        }
+      : (fitHouseOnly && planBounds(store.house, levelId, false, false)) ||
+        planBounds(store.house, levelId, true);
+    if (room) fitted = false;
     if (bounds) {
       scale = Math.max(
         Number.MIN_VALUE,
@@ -1157,28 +1151,6 @@ export function mountEditor(
       selection = undefined;
     }
     render();
-  }
-
-  function targetAt(point: Point2D): Selection | undefined {
-    const wallHit = wallAt(plan.walls, point, 1 / scale);
-    if (wallHit) {
-      const opening = plan.openings.find(
-        (opening) =>
-          opening.wallId === wallHit.wall.id &&
-          Math.abs(opening.offset - wallHit.offset) <= opening.width / 2,
-      );
-      return opening
-        ? { kind: 'openings', id: opening.id }
-        : { kind: 'walls', id: wallHit.wall.id };
-    }
-    const furniture = furnitureAt(plan.furniture, point);
-    if (furniture) return { kind: 'furniture', id: furniture.id };
-    const stair = stairAt(plan.stairs, point);
-    if (stair) return { kind: 'stairs', id: stair.id };
-    const room = smallestRoomAt(plan.rooms, point);
-    if (room) return { kind: 'rooms', id: room.id };
-    const strip = siteAt(plan.site, point)?.strip;
-    return strip ? { kind: 'site', id: strip.id } : undefined;
   }
 
   function notify(text: string): void {
@@ -1423,7 +1395,7 @@ export function mountEditor(
       return;
     }
 
-    const target = targetAt(point);
+    const target = targetAt(plan, point, scale);
     if (tool === 'delete' && target) edit(removeSelection(house, target));
     else {
       selection = target;
@@ -1535,7 +1507,7 @@ export function mountEditor(
           }
         }
       }
-      const target = targetAt(pointer);
+      const target = targetAt(plan, pointer, scale);
       if (target?.kind !== 'furniture') multi = false;
       if (
         (!target || target.kind === 'rooms') &&
@@ -1631,7 +1603,42 @@ export function mountEditor(
       (mobile.layout.matches
         ? '°'
         : '° · Giữ Shift để xoay từng 15° · Esc hủy');
-    drawScene(drag.draft);
+    queueDraft();
+  }
+
+  let draftFrame = 0;
+  type Motion = { worldPoint: Point2D; free: boolean };
+  let motion: Motion | undefined;
+  function applyMotion({ worldPoint, free }: Motion) {
+    if (!drag) return;
+    const next = planDraft({
+      house: store.house,
+      plan,
+      drag,
+      selection,
+      worldPoint,
+      free,
+      scale,
+      gridStep,
+      lock: orthoLock || shiftDown,
+      snapWalls: snapWallCandidates,
+    });
+    drag.draft = next.draft;
+    hint.textContent = next.hint;
+  }
+  function clearDraft() {
+    cancelAnimationFrame(draftFrame);
+    draftFrame = 0;
+    motion = undefined;
+  }
+  function queueDraft(next?: Motion) {
+    motion = next;
+    if (draftFrame) return;
+    draftFrame = requestAnimationFrame(() => {
+      draftFrame = 0;
+      if (motion) applyMotion(motion);
+      if (drag?.draft) drawScene(drag.draft);
+    });
   }
   surface.addEventListener('pointermove', (event) => {
     const at = localPoint(event);
@@ -1662,87 +1669,7 @@ export function mountEditor(
       drag.active = true;
       updateCursor();
       const worldPoint = toWorld(at);
-      if (drag.kind === 'wall-end' && drag.which) {
-        const wall = plan.walls.find(({ id }) => id === drag?.id);
-        const anchor = wall?.[drag.which === 'start' ? 'end' : 'start'];
-        const otherWalls = snapWallCandidates().filter(
-          ({ id }) => id !== drag?.id,
-        );
-        let snapped = snapPoint(worldPoint, otherWalls, 11 / scale, gridStep);
-        if (anchor && (orthoLock || shiftDown)) {
-          snapped = constrainAngle(anchor, snapped, 45, gridStep);
-        }
-        drag.draft = moveWallEndpoint(
-          store.house,
-          drag.id,
-          drag.which,
-          snapped,
-          true,
-        );
-        const moved = drag.draft.walls.find(({ id }) => id === drag?.id);
-        if (moved) {
-          hint.textContent = `Đang kéo đầu tường · Dài ${formatMeters(wallLength(moved))}`;
-        }
-      } else if (drag.kind === 'site') {
-        const strip = plan.site.find((s) => s.id === drag?.id);
-        if (strip) {
-          const step = event.altKey ? 0.001 : gridStep;
-          const delta: Point2D = [
-            roundToGrid(worldPoint[0] - drag.startWorld[0], step),
-            roundToGrid(worldPoint[1] - drag.startWorld[1], step),
-          ];
-          drag.draft = shiftStrip(store.house, strip, delta);
-          hint.textContent =
-            'Dịch ' +
-            (strip.frontage ? 'cả bộ đường và nền' : siteCaption(strip)) +
-            ' · ' +
-            delta.map(formatMeters).join(' / ');
-        }
-      } else if (drag.kind === 'walls') {
-        const dx = roundToGrid(worldPoint[0] - drag.startWorld[0], gridStep);
-        const dy = roundToGrid(worldPoint[1] - drag.startWorld[1], gridStep);
-        drag.draft = moveWall(store.house, drag.id, [dx, dy]);
-        hint.textContent =
-          'Dịch tường · ΔX ' + formatMeters(dx) + ' · ΔY ' + formatMeters(dy);
-      } else if (drag.kind === 'furniture') {
-        const dx = worldPoint[0] - drag.startWorld[0];
-        const dy = worldPoint[1] - drag.startWorld[1];
-        const nx = roundToGrid(drag.originPos[0] + dx, gridStep);
-        const ny = roundToGrid(drag.originPos[1] + dy, gridStep);
-        if (selection?.kind === 'furniture') {
-          drag.draft = translateFurniture(store.house, selection, [
-            nx - drag.originPos[0],
-            ny - drag.originPos[1],
-          ]);
-        }
-        hint.textContent = `Đang di chuyển tới (${formatMeters(nx)}, ${formatMeters(ny)})`;
-      } else if (drag.kind === 'stairs') {
-        const dx = worldPoint[0] - drag.startWorld[0];
-        const dy = worldPoint[1] - drag.startWorld[1];
-        const nx = roundToGrid(drag.originPos[0] + dx, gridStep);
-        const ny = roundToGrid(drag.originPos[1] + dy, gridStep);
-        drag.draft = {
-          ...store.house,
-          stairs: store.house.stairs.map((item) =>
-            item.id === drag?.id ? { ...item, position: [nx, ny] } : item,
-          ),
-        };
-        hint.textContent = `Đang di chuyển cầu thang tới (${formatMeters(nx)}, ${formatMeters(ny)})`;
-      } else if (drag.kind === 'openings') {
-        const opening = store.house.openings.find(({ id }) => id === drag?.id);
-        const wall = opening
-          ? store.house.walls.find(({ id }) => id === opening.wallId)
-          : undefined;
-        if (wall) {
-          const { offset } = projectOntoWall(worldPoint, wall);
-          drag.draft = moveOpeningOnWall(store.house, drag.id, offset);
-          const moved = drag.draft.openings.find(({ id }) => id === drag?.id);
-          if (moved) {
-            hint.textContent = `Cách đầu tường ${formatMeters(moved.offset)}`;
-          }
-        }
-      }
-      if (drag.draft) drawScene(drag.draft);
+      queueDraft({ worldPoint, free: event.altKey });
       return;
     }
     pointer = toWorld(at);
@@ -1750,8 +1677,9 @@ export function mountEditor(
       updateCursor();
       return;
     }
-    if (tool === 'door' || tool === 'window') drawScene();
-    else drawOverlay();
+    if (tool === 'door' || tool === 'window')
+      layers.highlightWall(wallAt(plan.walls, pointer, 1 / scale)?.wall.id);
+    drawOverlay();
   });
   function updateBoxDrag(at: Point2D, free: boolean) {
     if (!boxDrag) return;
@@ -1820,6 +1748,7 @@ export function mountEditor(
   }
   function finishDrag(pointerId: number): void {
     if (drag?.pointerId !== pointerId) return;
+    clearDraft();
     const finished = drag;
     drag = undefined;
     updateCursor();
@@ -1831,6 +1760,7 @@ export function mountEditor(
     }
   }
   function cancelDrag() {
+    clearDraft();
     pendingTouch = undefined;
     const id = drag?.pointerId ?? boxDrag?.pointerId ?? pan?.pointerId;
     drag = boxDrag = pan = undefined;
@@ -1850,6 +1780,11 @@ export function mountEditor(
     finishBoxDrag(event);
     if (drag?.pointerId === event.pointerId && drag.kind === 'stair-turn')
       turnStair(event);
+    else if (drag?.pointerId === event.pointerId && drag.active)
+      applyMotion({
+        worldPoint: toWorld(localPoint(event)),
+        free: event.altKey,
+      });
     finishDrag(event.pointerId);
   });
   surface.addEventListener('lostpointercapture', (event) => {
@@ -2187,28 +2122,62 @@ export function mountEditor(
   redoButton.addEventListener('click', () => history('redo'));
   get('zoom-in').addEventListener('click', () => zoom(1.25));
   get('zoom-out').addEventListener('click', () => zoom(1 / 1.25));
-  get('fit').addEventListener('click', fit);
+  get('fit').addEventListener('click', () => {
+    fitHouseOnly = false;
+    fit();
+  });
+  get('room-fit').addEventListener('click', () => fit(true));
+  get('house-fit').addEventListener('click', () => {
+    fitHouseOnly = true;
+    fit();
+  });
   get('import').addEventListener('click', () => file.click());
   let fileRequest = 0;
-  mountProjects(get('projects'), store, () => {
-    fileRequest++;
-    notify('Đã mở thiết kế.');
-  });
+  function selectObject(next: Selection | undefined, level: string) {
+    const change = levelId !== level;
+    levelId = level;
+    selection = next;
+    tool = 'select';
+    multi = false;
+    start = pointer = undefined;
+    readStore();
+    if (change) fit();
+  }
+  mountProjects(
+    get('projects'),
+    store,
+    () => {
+      fileRequest++;
+      notify('Đã mở thiết kế.');
+    },
+    selectObject,
+  );
 
-  async function replaceHouse(
-    read: () => Promise<unknown>,
-    success: string,
-    failure: string,
-  ) {
+  async function importDesign(selected: File) {
     const request = ++fileRequest;
+    const previous = store.house;
+    const failure =
+      'Không thể nhập. Hãy kiểm tra định dạng house.json phiên bản 1.';
+    notify(
+      'Đang kiểm tra ' +
+        selected.name +
+        ' · ' +
+        Math.ceil(selected.size / 1024) +
+        ' KB…',
+    );
     try {
-      const candidate = await read();
+      const ok = await store.importFile(
+        selected,
+        () => request === fileRequest,
+      );
       if (request !== fileRequest) return;
-      if (!store.commit(candidate, 'replace')) {
-        notify(store.lastError || failure);
-        return;
-      }
-      notify(success);
+      notify(
+        ok
+          ? 'Đã nhập house.json.'
+          : previous !== store.house
+            ? 'Đã giữ chỉnh sửa mới. Hãy chọn lại tệp nếu muốn thay thế.'
+            : store.lastError || failure,
+      );
     } catch {
       if (request === fileRequest) notify(failure);
     }
@@ -2216,18 +2185,14 @@ export function mountEditor(
   file.addEventListener('change', () => {
     const selected = file.files?.[0];
     file.value = '';
-    if (!selected) return;
-    void replaceHouse(
-      async () => JSON.parse(await selected.text()) as unknown,
-      'Đã nhập house.json.',
-      'Không thể nhập. Hãy kiểm tra định dạng house.json phiên bản 1.',
-    );
+    if (selected) void importDesign(selected);
   });
   mountSamples(get('sample'), (house) => {
-    void replaceHouse(
-      async () => house,
-      'Đã tải ' + house.meta.name + '.',
-      'Không thể tải nhà mẫu.',
+    fileRequest++;
+    notify(
+      store.commit(house, 'replace')
+        ? 'Đã tải ' + house.meta.name + '.'
+        : store.lastError || 'Không thể tải nhà mẫu.',
     );
   });
   get('export').addEventListener('click', () => {
@@ -2251,6 +2216,7 @@ export function mountEditor(
       multi = false;
       clipboard = [];
       pasteCounts.clear();
+      fitHouseOnly = false;
       trace.clear();
       moveScope = boxDrag = pan = undefined;
       drag = undefined;
@@ -2265,15 +2231,6 @@ export function mountEditor(
   readStore();
   return {
     fit,
-    selectObject(next: Selection, level: string) {
-      const change = levelId !== level;
-      levelId = level;
-      selection = next;
-      tool = 'select';
-      multi = false;
-      start = pointer = undefined;
-      readStore();
-      if (change) fit();
-    },
+    selectObject,
   };
 }

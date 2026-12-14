@@ -54,7 +54,12 @@ export function mountBlueprint(
   pdfButton.className = 'blueprint-primary';
   const actions = document.createElement('div');
   actions.className = 'blueprint-actions';
-  actions.append(svgButton, pdfButton);
+  const quality = document.createElement('select');
+  quality.id = 'pdf-quality';
+  quality.append(new Option('Bản in', 'print'), new Option('Nhẹ', 'compact'));
+  quality.value = mobileLayout().matches ? 'compact' : 'print';
+  const pageButton = button('PDF tờ này');
+  actions.append(labeled('PDF', quality), svgButton, pageButton, pdfButton);
   toolbar.append(
     labeled('Bản vẽ', drawing),
     labeled('Khổ giấy', paper),
@@ -138,7 +143,7 @@ export function mountBlueprint(
   let selection: HouseSelection | undefined;
   let editingCut = false;
   let firstPoint: Point2D | undefined;
-  let exporting = false;
+  let exporting: AbortController | undefined;
   let exportMessage = '';
   const date = () =>
     new Intl.DateTimeFormat('vi-VN', {
@@ -173,8 +178,11 @@ export function mountBlueprint(
     setCut.setAttribute('aria-pressed', String(editingCut));
     flipCut.disabled = !activeCut() || editingCut;
     svgButton.disabled = !current?.fits;
+    quality.disabled = !!exporting;
+    pageButton.disabled = !!exporting || !current?.fits;
+    pdfButton.textContent = exporting ? 'Hủy xuất' : 'Xuất PDF';
     pdfButton.disabled =
-      exporting || overflow.length > 0 || sheets.length === 0;
+      !exporting && (overflow.length > 0 || sheets.length === 0);
     surface.toggleAttribute('data-cutting', editingCut);
     status.textContent = editingCut
       ? firstPoint
@@ -329,24 +337,47 @@ export function mountBlueprint(
         `HomeWalk-${drawing.selectedIndex + 1}.svg`,
       );
   });
-  pdfButton.addEventListener('click', async () => {
-    if (exporting) return;
-    const pages = sheets;
-    exporting = true;
+  pdfButton.addEventListener('click', () => {
+    if (exporting) exporting.abort();
+    else void printPdf(sheets, 'HomeWalk-ban-ve.pdf');
+  });
+  pageButton.addEventListener('click', () => {
+    if (current?.fits && !exporting)
+      void printPdf(
+        [current],
+        'HomeWalk-to-' + (drawing.selectedIndex + 1) + '.pdf',
+      );
+  });
+  async function printPdf(pages: Sheet[], name: string) {
+    exporting = new AbortController();
+    const { signal } = exporting;
     exportMessage = 'Đang tạo PDF…';
     showControls();
     try {
       const { exportPdf } = await import('./pdf');
-      download(await exportPdf(pages), 'HomeWalk-ban-ve.pdf');
-      exportMessage = `Đã xuất PDF · ${pages.length} tờ`;
+      const file = await exportPdf(pages, {
+        compact: quality.value === 'compact',
+        signal,
+        onPage: (page, total) => {
+          exportMessage = 'Đang tạo PDF · Tờ ' + page + '/' + total;
+          showControls();
+        },
+      });
+      signal.throwIfAborted();
+      download(file, name);
+      exportMessage = 'Đã xuất PDF · ' + pages.length + ' tờ';
     } catch (error) {
-      console.error('Failed to export the drawing set', error);
-      exportMessage = 'Không thể xuất PDF. Vui lòng thử lại.';
+      if (signal.aborted) exportMessage = 'Đã hủy xuất PDF.';
+      else {
+        console.error(error);
+        exportMessage =
+          'Không thể xuất PDF. Hãy thử PDF nhẹ hoặc xuất từng tờ.';
+      }
     } finally {
-      exporting = false;
+      exporting = undefined;
       showControls();
     }
-  });
+  }
 
   return {
     update(next: HouseFile, levelId: string, replace = false) {

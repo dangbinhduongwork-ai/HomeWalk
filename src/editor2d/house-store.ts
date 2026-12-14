@@ -1,3 +1,4 @@
+import type { ImportResult } from './import-worker';
 import { upgradeLegacyHouse } from '../schema/house';
 import { houseFileSchema, parseHouseFile } from '../schema/house-file';
 import type { HouseFile } from '../schema/house-file';
@@ -66,6 +67,7 @@ type Change = 'edit' | 'replace' | 'history';
 
 export class HouseStore {
   #house: HouseFile;
+  #initialized = false;
   #past: HouseFile[] = [];
   #future: HouseFile[] = [];
   #listeners = new Set<(change: Change) => void>();
@@ -105,6 +107,17 @@ export class HouseStore {
     freeze(this.#house);
   }
 
+  // Loading the initial sample is not an edit. A blocked storage read has
+  // no raw value, while an invalid saved design must remain recoverable.
+  get canLoadSample() {
+    return !this.#initialized && this.#lastRaw === null;
+  }
+
+  initializeSample(sample: HouseFile): void {
+    if (!this.canLoadSample) return;
+    this.#publish(parseHouseFile(sample), 'replace');
+  }
+
   get house(): HouseFile {
     return this.#house;
   }
@@ -136,13 +149,48 @@ export class HouseStore {
         this.#lastError = issue.message;
       return false;
     }
-    if (encodeHouse(parsed.data) === encodeHouse(this.#house)) return true;
+    return this.#accept(parsed.data, change);
+  }
+
+  async importFile(file: File, stillCurrent: () => boolean) {
+    const previous = this.house;
+    const fresh = () => stillCurrent() && previous === this.house;
+    if (file.size < 256 * 1024 || typeof Worker === 'undefined') {
+      const raw = await file.text();
+      return fresh() && this.commit(JSON.parse(raw), 'replace');
+    }
+    // Only data validated by the dedicated parser reaches #accept.
+    const worker = new Worker(new URL('./import-worker.ts', import.meta.url), {
+      type: 'module',
+    });
+    try {
+      const parsed = await new Promise<ImportResult>((resolve, reject) => {
+        worker.onmessage = ({ data }: MessageEvent<ImportResult>) =>
+          resolve(data);
+        worker.onerror = worker.onmessageerror = () =>
+          reject(new Error('Không đọc được tệp.'));
+        worker.postMessage(file);
+      });
+      if (!fresh()) return false;
+      if ('error' in parsed) {
+        this.#lastError = parsed.error;
+        return false;
+      }
+      this.#lastError = '';
+      return this.#accept(parsed.house, 'replace');
+    } finally {
+      worker.terminate();
+    }
+  }
+
+  #accept(house: HouseFile, change: 'replace' | 'edit') {
+    if (encodeHouse(house) === encodeHouse(this.#house)) return true;
 
     if (change === 'replace' && !this.#backup()) return false;
     this.#past.push(this.#house);
     if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
     this.#future = [];
-    this.#publish(parsed.data, change);
+    this.#publish(house, change);
     return true;
   }
 
@@ -187,6 +235,7 @@ export class HouseStore {
   }
 
   #publish(house: HouseFile, change: Change): void {
+    this.#initialized = true;
     freeze(house);
     this.#house = house;
     try {

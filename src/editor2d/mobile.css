@@ -472,3 +472,33 @@
     gap: 0.1rem;
   }
 }
+
+#editor-unsaved {
+  display: none;
+}
+@media screen and (max-width: 56rem),
+  screen and (max-width: 64rem) and (max-height: 32rem),
+  screen and (max-width: 64rem) and (pointer: coarse) {
+  #editor-unsaved:not([hidden]) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    background: #fff1d7;
+    color: #713314;
+    padding: 0.25rem 0.65rem;
+    font-size: 0.8rem;
+    flex: none;
+  }
+  #editor-unsaved button {
+    background: #753518;
+    color: white;
+    border: none;
+    border-radius: 0.5rem;
+    min-height: 2.5rem;
+    white-space: nowrap;
+    padding: 0 0.7rem;
+    font: inherit;
+    font-weight: 600;
+  }
+}

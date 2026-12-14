@@ -1,0 +1,216 @@
+"""Run after npm run build. Uses Python Playwright and an isolated Chromium profile."""
+import json
+import os
+import re
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import expect, sync_playwright
+
+ROOT = Path(__file__).resolve().parents[1]
+SAMPLE = "?mau=nha-6x20-loi-vao-tang-2"
+ERR = []
+
+
+class StaticApp(SimpleHTTPRequestHandler):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, directory=str(ROOT / "dist"), **kwargs)
+
+    def do_GET(self):
+        if self.path.startswith("/HomeWalk/"):
+            self.path = self.path[len("/HomeWalk"):]
+        super().do_GET()
+
+    def log_message(self, *args):
+        pass
+
+
+def open_sample(context, base):
+    page = context.new_page()
+    page.set_default_timeout(25000)
+    page.on("pageerror", lambda e: ERR.append(str(e)))
+    page.goto(base + SAMPLE)
+    expect(page.locator("#house-name")).to_contain_text("6 × 20")
+    expect(page.locator("#editor-undo")).to_be_disabled()
+    return page
+
+
+def desktop(browser, base):
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    a = open_sample(context, base)
+    b = open_sample(context, base)
+    assert not a.evaluate("performance.getEntriesByType('resource').some(r=>r.name.includes('three-renderer'))")
+    for tab in (a, b):
+        tab.click("#takeoff-tab")
+        tab.wait_for_selector("#takeoff-prices input")
+    prices = "#takeoff-prices input"
+    a.locator(prices).nth(0).fill("12400")
+    b.locator(prices).nth(1).fill("2600")
+    expect(b.locator(prices).nth(0)).to_have_value("12400")
+    expect(a.locator(prices).nth(1)).to_have_value("2600")
+    a.reload()
+    a.click("#takeoff-tab")
+    expect(a.locator(prices).nth(0)).to_have_value("12400")
+    expect(a.locator(prices).nth(1)).to_have_value("2600")
+    b.locator(prices).nth(1).fill("")
+    expect(a.locator(prices).nth(1)).to_have_value("")
+    b.close()
+    a.check("#takeoff-items")
+    expect(a.locator("#takeoff-prices")).to_contain_text("Đồ vật và cây")
+    with a.expect_download() as download:
+        a.click("#takeoff-export")
+    csv = download.value.path().read_text(encoding="utf-8-sig")
+    assert '"Sơn trần","","","m²",184.2228,' in csv
+    a.click("#editor-tab")
+    a.click("#editor-projects")
+    a.click("[data-check]")
+    expect(a.locator("[data-findings]")).to_contain_text("Chưa phát hiện")
+    a.click("[data-close]")
+    a.click("#editor-house-fit")
+
+    def plan_xy(x, y):
+        return a.evaluate("""([x,y]) => {
+          const matrix=document.querySelector('.editor-svg .plan-wall').getScreenCTM();
+          const p=new DOMPoint(x,y).matrixTransform(matrix);
+          return [p.x,p.y]
+        }""", [x, y])
+
+    def table_xy():
+        return a.evaluate("""() => {
+          const key=Object.keys(localStorage).find(k=>k.endsWith('house.v1'));
+          return JSON.parse(localStorage.getItem(key)).furniture.find(f=>f.id==='t1-ban-an').position
+        }""")
+
+    a.mouse.move(*plan_xy(2.39, 16.84))
+    a.mouse.down()
+    a.mouse.move(*plan_xy(3.39, 16.84), steps=9)
+    a.mouse.up()
+    assert table_xy() == [3.4, 16.8]
+    a.click("#editor-undo")
+    assert table_xy() == [2.39, 16.84]
+    expect(a.locator("#editor-undo")).to_be_disabled()
+    a.mouse.click(*plan_xy(3.2, 2.1))
+    a.click("#editor-room-fit")
+    a.click("#editor-fit")
+    a.click("[data-tool=door]")
+    assert a.evaluate("""() => {
+      const surface=document.querySelector('#editor-surface');
+      const wall=surface.querySelector('.plan-wall');
+      const rect=wall.getBoundingClientRect();
+      for(let i=0;i<60;i++) surface.dispatchEvent(new PointerEvent('pointermove',{
+        clientX:rect.x+rect.width/2, clientY:rect.y+rect.height/2
+      }));
+      return wall.isConnected && !!surface.querySelector('.plan-wall.plan-selected')
+    }""")
+    a.click("#blueprint-tab")
+    a.wait_for_selector(".blueprint-primary:enabled")
+    a.evaluate("""() => {
+       const button=document.querySelector('.blueprint-primary');
+       button.click(); button.click();
+    }""")
+    expect(a.locator(".blueprint-status").first).to_contain_text("Đã hủy")
+    for quality, label, count, pixels in [("print", "PDF tờ này", 1, 4200),
+                                         ("compact", "Xuất PDF", 7, 2100)]:
+        a.select_option("#pdf-quality", quality)
+        with a.expect_download() as download:
+            a.get_by_role("button", name=label, exact=True).click()
+        pdf = download.value.path().read_bytes()
+        assert pdf.startswith(b"%PDF-") and len(re.findall(rb"/Type /Page\b", pdf)) == count
+        assert re.search(rb"/(Height|Width) " + str(pixels).encode(), pdf)
+        print(label, len(pdf), "bytes")
+    a.click("#editor-tab")
+    data = json.loads((ROOT / "public/samples/nha-6x20-loi-vao-tang-2.json").read_text("utf8"))
+    data["meta"]["name"] = "Imported"
+    a.set_input_files("#editor-file", {"name": "large.json", "mimeType": "application/json",
+                                       "buffer": json.dumps(data).encode() + b" " * 270000})
+    expect(a.locator("#house-name")).to_have_text("Imported")
+    a.click("#editor-undo")
+    expect(a.locator("#house-name")).to_contain_text("6 × 20")
+    a.click("#editor-split")
+    a.click("#editor-live .walk-mode")
+    a.locator("#editor-surface").focus()
+    a.keyboard.press("b")
+    expect(a.locator("[data-tool=box]")).to_have_attribute("aria-pressed", "true")
+    expect(a.locator(".walk-blueprint")).to_be_hidden()
+    a.locator("#editor-live canvas").first.focus()
+    a.keyboard.press("b")
+    expect(a.locator(".walk-blueprint")).to_be_visible()
+    context.close()
+    print("Desktop OK")
+
+
+def mobile(browser, base):
+    context = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                                  has_touch=True, device_scale_factor=2)
+    context.add_init_script("""Object.defineProperty(window, 'localStorage', {
+        get() {throw new DOMException('blocked','SecurityError')} });""")
+    page = open_sample(context, base + "HomeWalk/")
+    with page.expect_download() as download:
+        page.tap("#editor-unsaved button")
+    assert json.loads(download.value.path().read_bytes())["rooms"]
+    before = page.locator("#editor-zoom").inner_text()
+    page.tap("#editor-house-fit")
+    assert page.locator("#editor-zoom").inner_text() != before
+    page.tap("#blueprint-tab")
+    page.tap("#sheet-options")
+    expect(page.locator("#pdf-quality")).to_have_value("compact")
+    page.keyboard.press("Escape")
+    page.tap("#walk-tab")
+    page.tap(".walk-mode")
+    page.tap(".walk-fullscreen")
+    page.set_viewport_size({"width": 844, "height": 390})
+    expect(page.locator(".walk-fullscreen")).to_contain_text("Thoát")
+    page.evaluate("""() => {
+        const gl=document.querySelector('#walk canvas').getContext('webgl2');
+        window.loss=gl.getExtension('WEBGL_lose_context');
+        if(!loss)throw Error('WEBGL_lose_context required');
+        window.frames=0;
+        for (const k of ['drawElements','drawArrays']){
+            const draw=gl[k].bind(gl);
+            gl[k]=(...args)=>{frames++;return draw(...args)}
+        }
+        loss.loseContext()
+    }""")
+    expect(page.locator(".walk-context-notice")).to_be_visible()
+    page.evaluate("frames=0;loss.restoreContext()")
+    expect(page.locator(".walk-context-notice")).to_be_hidden(timeout=15000)
+    page.wait_for_function("frames>100")
+    expect(page.locator(".walk-fullscreen")).to_contain_text("Thoát")
+    page.tap(".meter-toggle")
+    page.tap(".meter-snap")
+    expect(page.locator(".meter-snap")).to_have_attribute("aria-pressed", "true")
+    page.mouse.move(285, 213)
+    page.mouse.down()
+    page.mouse.move(490, 230, steps=4)
+    page.mouse.up()
+    expect(page.locator(".meter-value")).to_contain_text("m")
+    page.tap(".meter-toggle")
+    expect(page.locator(".walk-meter")).to_be_hidden()
+    page.tap(".walk-fullscreen")
+    destinations = page.locator(".walk-actions select").first
+    destinations.select_option("stair:thang-chu-u:mid")
+    expect(page.locator(".walk-location")).to_contain_text("Cầu thang")
+    destinations.select_option("entrance:t1-bep")
+    expect(page.locator(".walk-location")).to_contain_text("Bếp")
+    expect(destinations.locator('[value="entrance:t2-ban-cong"]')).to_have_count(0)
+    page.locator("[data-previous]").evaluate("button => button.click()")
+    expect(page.locator(".walk-location")).to_contain_text("Cầu thang")
+    context.close()
+    print("Mobile OK")
+
+
+if __name__ == "__main__":
+    assert (ROOT / "dist/index.html").exists(), "Run npm run build first"
+    with ThreadingHTTPServer(("127.0.0.1", 0), StaticApp) as server, sync_playwright() as driver:
+        Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_port}/"
+        browser = driver.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"),
+                                         args=["--enable-unsafe-swiftshader"])
+        try:
+            desktop(browser, base)
+            mobile(browser, base)
+            assert not ERR, ERR
+        finally:
+            browser.close()
+            server.shutdown()

@@ -28,7 +28,7 @@ import { roomMeasurements } from '../schema/surfaces';
 import { stairStart, wallLength } from '../schema/geometry';
 import type { HouseFile, StairStyle } from '../schema/house-file';
 import { stairGeometryData } from '../view3d/geometry';
-import { DEFAULT_FINISH_COLORS, finishFor } from '../view3d/materials';
+import { DEFAULT_FINISH_COLORS, finishFor } from '../schema/finishes';
 import {
   changeWalls,
   moveWallEndpoint,
@@ -206,6 +206,16 @@ export function renderInspector(
               { value: 'glass-railing', label: 'Lan can kính hiện đại' },
             ],
           },
+          {
+            name: 'paintSides',
+            label: 'Số mặt sơn trong dự toán',
+            value: String(wall.paintSides ?? 2),
+            options: [
+              { value: '2', label: 'Hai mặt' },
+              { value: '1', label: 'Một mặt' },
+              { value: '0', label: 'Bỏ qua' },
+            ],
+          },
         ],
         extraControls: [splitRow],
         errorFallback:
@@ -226,6 +236,12 @@ export function renderInspector(
             [wall.material, nextWall.material].includes('glass-railing')
           )
             delete nextWall.color;
+          if (
+            nextWall.material === 'glass-railing' ||
+            values.paintSides === '2'
+          )
+            delete nextWall.paintSides;
+          else nextWall.paintSides = values.paintSides === '1' ? 1 : 0;
           if (nextWall.material === 'glass-railing' && height === undefined)
             nextWall.height = 1.1;
           else if (height !== undefined) nextWall.height = height;
@@ -420,6 +436,16 @@ export function renderInspector(
             value: room.ceilingMaterial ?? '',
             options: CEILING_MATERIALS,
           },
+          {
+            name: 'paintCeiling',
+            label: 'Sơn trần trong dự toán',
+            value: String(room.paintCeiling ?? 'auto'),
+            options: [
+              { value: 'auto', label: 'Theo vật liệu' },
+              { value: 'true', label: 'Tính sơn' },
+              { value: 'false', label: 'Bỏ qua' },
+            ],
+          },
         ],
         errorFallback: 'Không thể lưu thông tin phòng.',
         onDelete: {
@@ -433,6 +459,8 @@ export function renderInspector(
             name: String(values.name),
             floorMaterial: String(values.floorMaterial),
           };
+          if (values.paintCeiling === 'auto') delete nextRoom.paintCeiling;
+          else nextRoom.paintCeiling = values.paintCeiling === 'true';
           if (ceilingMaterial) nextRoom.ceilingMaterial = ceilingMaterial;
           else delete nextRoom.ceilingMaterial;
           return commit({

@@ -2,6 +2,9 @@ import type { HouseFile } from '../schema/house-file';
 import { takeoffCsv } from './csv';
 import {
   estimateCost,
+  LINE_PREFIX,
+  getLinePrice,
+  saveLinePrice,
   PRICE_STORAGE_KEY,
   readPrices,
   validPrice,
@@ -49,6 +52,7 @@ export function mountTakeoff(container: HTMLElement) {
         <h3>Khối lượng vật liệu</h3>
         <p class="panel-note">Ước tính sơ bộ từ mô hình nhà hiện tại.</p>
       </div>
+      <label class="price-option"><input type="checkbox" id="takeoff-items"> Tính giá đồ vật và cây</label>
       <button type="button" id="takeoff-export">Xuất CSV</button>
     </div>
     <details class="takeoff-assumptions" open>
@@ -56,21 +60,26 @@ export function mountTakeoff(container: HTMLElement) {
       <ul>
         <li>Tường tính theo chiều dài tim × chiều cao riêng của tường hoặc chiều cao tầng. Trừ phần hợp các ô cửa, rồi nhân độ dày để tính thể tích. Giao giữa các tường được tính theo từng tường.</li>
         <li>Sàn và trần tính riêng từ đường bao phòng, trừ phần ô cầu thang giao với từng mặt ở đúng cao độ như trong 3D.</li>
-        <li>Sơn gồm hai mặt tường sau khi trừ cửa và toàn bộ diện tích trần. Mép tường, cạnh ô cửa và số lớp sơn nằm ngoài phạm vi tính.</li>
-        <li>Cửa được nhóm theo loại và kích thước rộng × cao. Cầu thang tính theo bộ ở tầng xuất phát, diện tích chiếu bằng theo đường bao ô thang.</li>
+        <li>Sơn tường tính theo số mặt đã chọn (mặc định hai) sau khi trừ cửa và diện tích trần có sơn, mặc định bỏ qua mái tre. Mép tường, cạnh ô cửa và số lớp sơn nằm ngoài phạm vi tính.</li>
+        <li>Cửa được nhóm theo cấu tạo và kích thước rộng × cao. Dòng cửa đi chỉ ghi kích thước tính phần khung. Lối thông không tính tiền cửa. Cầu thang tính theo bộ ở tầng xuất phát, diện tích chiếu bằng theo đường bao ô thang.</li>
         <li>Lan can kính ngang tính theo chiều dài × chiều cao, trừ ô mở. Phần này được tách khỏi tường xây và sơn. Lan can dốc tính trong bộ cầu thang.</li>
-        <li>Chi phí dùng thể tích tường, diện tích sàn, trần, sơn và lan can kính ngang, số cửa và số bộ cầu thang. Mỗi thành tiền theo tầng được làm tròn đến đồng. Hao hụt, nhân công và thuế nằm ngoài phạm vi tính.</li>
+        <li>Mái là diện tích chiếu bằng đã nằm trong trần. Sân và đường tính từng dải theo độ dốc, chưa trừ chỗ giao nhau. Có thể bật tính giá từng đồ vật và cây, kể cả chi tiết trong nhóm. Bỏ trống giá của phần đã tính trong bộ khác.</li>
+        <li>Chi phí dùng thể tích tường, diện tích sàn, trần, sơn và lan can kính ngang, số cửa, số bộ cầu thang và các dòng đường, sân, đồ vật có nhập giá. Mỗi thành tiền theo tầng được làm tròn đến đồng. Hao hụt, nhân công và thuế nằm ngoài phạm vi tính.</li>
       </ul>
     </details>
     <p id="takeoff-empty" class="panel-note" hidden>Mô hình chưa có khối lượng để thống kê.</p>
     <div id="takeoff-report" hidden>
-      <h4 id="takeoff-quantity-title">Tổng hợp khối lượng</h4>
-      <div id="takeoff-quantities" class="takeoff-scroll" role="region" tabindex="0" aria-labelledby="takeoff-quantity-title"></div>
+      <details id="takeoff-summary" open><summary id="takeoff-quantity-title">Tổng hợp khối lượng</summary>
+      <div id="takeoff-quantities" class="takeoff-scroll" role="region" tabindex="0" aria-labelledby="takeoff-quantity-title"></div></details>
       <details open>
         <summary id="takeoff-price-title">Bảng đơn giá</summary>
         <p id="takeoff-price-help" class="panel-note">Nhập số nguyên VND từ 0 trở lên. Ô trống được bỏ qua khi tính chi phí. Đơn giá được lưu trong trình duyệt này.</p>
         <p id="takeoff-price-status" class="panel-note" role="status" hidden></p>
         <div id="takeoff-prices" class="takeoff-scroll" role="region" tabindex="0" aria-labelledby="takeoff-price-title"></div>
+      </details>
+      <details id="takeoff-object-details">
+        <summary id="takeoff-object-title">Đồ vật và cây theo kích thước</summary>
+        <div id="takeoff-objects" class="takeoff-scroll" role="region" tabindex="0" aria-labelledby="takeoff-object-title"></div>
       </details>
       <details id="takeoff-room-details">
         <summary id="takeoff-room-title">Sàn và trần theo phòng</summary>
@@ -93,17 +102,67 @@ export function mountTakeoff(container: HTMLElement) {
     container.querySelector<HTMLButtonElement>('#takeoff-export')!;
   const priceStatus = element('price-status');
   const prices = new Map<string, number>();
-  try {
-    for (const [key, value] of readPrices(
-      window.localStorage.getItem(PRICE_STORAGE_KEY),
-    )) {
-      prices.set(key, value);
+  let legacy = new Map<string, number>();
+  const unsaved = new Set<string>();
+  const fields = new Map<string, HTMLInputElement>();
+  let recalculate = () => {};
+  function refreshPrice(key: string) {
+    if (unsaved.has(key)) return;
+    try {
+      const value = getLinePrice(window.localStorage, key, legacy);
+      if (value === undefined) prices.delete(key);
+      else prices.set(key, value);
+    } catch {
+      setPriceStatus('Không thể đọc đơn giá đã lưu.');
     }
-  } catch {
-    setPriceStatus('Không thể đọc đơn giá đã lưu.');
   }
-
+  function loadLegacy() {
+    try {
+      legacy = readPrices(window.localStorage.getItem(PRICE_STORAGE_KEY));
+    } catch {
+      setPriceStatus('Không thể đọc đơn giá cũ.');
+    }
+  }
+  loadLegacy();
+  window.addEventListener('storage', (event) => {
+    if (
+      event.key !== null &&
+      !event.key.startsWith(LINE_PREFIX) &&
+      event.key !== PRICE_STORAGE_KEY
+    )
+      return;
+    if (!event.key || event.key === PRICE_STORAGE_KEY) loadLegacy();
+    let changed = false;
+    for (const [key, input] of fields) {
+      if (
+        event.key &&
+        event.key !== PRICE_STORAGE_KEY &&
+        event.key !== LINE_PREFIX + key
+      )
+        continue;
+      if (unsaved.has(key)) continue;
+      refreshPrice(key);
+      const value = String(prices.get(key) ?? '');
+      if (input.value === value && input.validity.valid) continue;
+      input.value = value;
+      input.removeAttribute('aria-invalid');
+      changed = true;
+    }
+    if (changed) {
+      recalculate();
+      setPriceStatus(
+        'Đã cập nhật đơn giá từ tab khác. Khi cùng sửa một dòng, giá lưu sau cùng được dùng.',
+      );
+    }
+  });
   let current: HouseFile | undefined;
+  const includeItems =
+    container.querySelector<HTMLInputElement>('#takeoff-items')!;
+  includeItems.addEventListener('change', () => {
+    const house = current;
+    current = undefined;
+    if (house) update(house);
+  });
   let takeoff: ReturnType<typeof measureHouse> | undefined;
   exportButton.addEventListener('click', () => {
     if (!takeoff) return;
@@ -125,8 +184,9 @@ export function mountTakeoff(container: HTMLElement) {
 
   function update(house: HouseFile) {
     if (house === current) return;
+    fields.clear();
     current = house;
-    const report = measureHouse(house);
+    const report = measureHouse(house, includeItems.checked);
     takeoff = report;
     const empty = report.lines.length === 0;
     element('empty').hidden = !empty;
@@ -140,8 +200,16 @@ export function mountTakeoff(container: HTMLElement) {
       ...report.levels.map(({ name }) => name),
       'Toàn nhà',
     ]);
+    const objects = createTable(element('objects'), [
+      'Đồ vật và cây',
+      'Đơn vị',
+      ...report.levels.map(({ name }) => name),
+      'Toàn nhà',
+    ]).body;
     for (const line of report.lines) {
-      const row = body.insertRow();
+      const row = (
+        line.item === 'furniture' && line.detail ? objects : body
+      ).insertRow();
       if (line.detail) row.className = 'takeoff-breakdown';
       cell(row, labelOf(line), 'row');
       cell(row, line.unit);
@@ -149,6 +217,7 @@ export function mountTakeoff(container: HTMLElement) {
         cell(row, quantity.format(amount));
       }
     }
+    element('object-details').hidden = !objects.rows.length;
     const costRow = table.createTFoot().insertRow();
     cell(costRow, 'Ước tính sơ bộ', 'row').colSpan = 2;
     const estimates = Array.from({ length: report.levels.length + 1 }, () =>
@@ -177,6 +246,8 @@ export function mountTakeoff(container: HTMLElement) {
       input.max = String(Number.MAX_SAFE_INTEGER);
       input.inputMode = 'numeric';
       input.placeholder = '—';
+      fields.set(line.key, input);
+      refreshPrice(line.key);
       const price = prices.get(line.key);
       input.value = price === undefined ? '' : String(price);
       input.setAttribute(
@@ -199,12 +270,11 @@ export function mountTakeoff(container: HTMLElement) {
         if (input.value === '') prices.delete(line.key);
         else prices.set(line.key, input.valueAsNumber);
         try {
-          window.localStorage.setItem(
-            PRICE_STORAGE_KEY,
-            JSON.stringify([...prices]),
-          );
-          setPriceStatus('');
+          saveLinePrice(window.localStorage, line.key, prices.get(line.key));
+          unsaved.delete(line.key);
+          if (!unsaved.size) setPriceStatus('');
         } catch {
+          unsaved.add(line.key);
           setPriceStatus(
             'Không thể lưu đơn giá trong trình duyệt. Giá đang được dùng trong phiên này.',
           );
@@ -219,6 +289,7 @@ export function mountTakeoff(container: HTMLElement) {
     const priceTotalCell = cell(priceTotal, '');
     priceTotalCell.setAttribute('aria-live', 'polite');
 
+    recalculate = showEstimate;
     function showEstimate() {
       const { levels, total, lines } = estimateCost(report, prices);
       for (const [index, cost] of [...levels, total].entries()) {
@@ -250,8 +321,15 @@ export function mountTakeoff(container: HTMLElement) {
       'Sàn (m²)',
       'Vật liệu trần',
       'Trần (m²)',
+      'Sơn trần (m²)',
     ]).body;
-    for (const { level, room, floorArea, ceilingArea } of report.rooms) {
+    for (const {
+      level,
+      room,
+      floorArea,
+      ceilingArea,
+      paintedCeiling,
+    } of report.rooms) {
       const row = rooms.insertRow();
       cell(row, room.name, 'row');
       cell(row, level.name);
@@ -259,6 +337,7 @@ export function mountTakeoff(container: HTMLElement) {
       cell(row, quantity.format(floorArea));
       cell(row, room.ceilingMaterial ?? 'Chưa khai báo');
       cell(row, quantity.format(ceilingArea));
+      cell(row, quantity.format(paintedCeiling));
     }
     element('stair-details').hidden = report.stairs.length === 0;
     const stairs = createTable(element('stairs'), [
