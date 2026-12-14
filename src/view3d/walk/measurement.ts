@@ -7,6 +7,7 @@ import {
 } from 'three';
 import type { HouseScene } from '../house-scene';
 import { LAWN_DROP } from '../landscape';
+import { localPointer } from './coordinates';
 
 // Use CSS coordinates, independent of the renderer's pixel ratio. Only
 // actual model and terrain surfaces are targets, never the player or sky.
@@ -107,7 +108,7 @@ export function mountMeasurement(
   let missed = false;
   let frame = 0;
   function draw() {
-    const { width, height } = canvas.getBoundingClientRect();
+    const { clientWidth: width, clientHeight: height } = canvas;
     const screen = (p: Vector3) => {
       const v = p.clone().project(camera);
       return { x: ((1 + v.x) * width) / 2, y: ((1 - v.y) * height) / 2 };
@@ -250,13 +251,14 @@ export function mountMeasurement(
     { signal },
   );
   function aim(event: PointerEvent) {
+    const { x, y, width, height } = localPointer(canvas, event);
     hover = surfacePoint(
       camera,
       house,
       ground,
-      canvas.getBoundingClientRect(),
-      event.clientX,
-      event.clientY,
+      { left: 0, top: 0, width, height },
+      x,
+      y,
     );
     missed = !hover;
   }

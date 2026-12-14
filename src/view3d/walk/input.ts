@@ -1,4 +1,5 @@
 import type { Point2D } from '../../schema/house-file';
+import { localPointer, walkAxes } from './coordinates';
 import type { PlayerAction } from './player';
 
 const actions = new Map<string, PlayerAction | 'view'>([
@@ -61,6 +62,10 @@ export function bindWalkInput(
 
   function locked() {
     return document.pointerLockElement === canvas;
+  }
+
+  function look(dx: number, dy: number) {
+    callbacks.look(...walkAxes(dx, dy, !!canvas.closest('[data-turned]')));
   }
 
   function lockFailed() {
@@ -140,7 +145,7 @@ export function bindWalkInput(
   document.addEventListener(
     'mousemove',
     (event) => {
-      if (active && locked()) callbacks.look(event.movementX, event.movementY);
+      if (active && locked()) look(event.movementX, event.movementY);
     },
     { signal },
   );
@@ -205,7 +210,7 @@ export function bindWalkInput(
       const dx = x - previous[0];
       const dy = y - previous[1];
       dragged ||= dx !== 0 || dy !== 0;
-      callbacks.look(dx, dy);
+      look(dx, dy);
     },
     { signal },
   );
@@ -225,11 +230,9 @@ export function bindWalkInput(
 
   function updateJoystick(event: PointerEvent) {
     if (event.pointerId !== joystickPointer) return;
-    const bounds = joystick.getBoundingClientRect();
-    const x =
-      (event.clientX - bounds.left - bounds.width / 2) / (bounds.width * 0.32);
-    const y =
-      (bounds.top + bounds.height / 2 - event.clientY) / (bounds.height * 0.32);
+    const point = localPointer(joystick, event);
+    const x = (point.x / point.width - 0.5) / 0.32;
+    const y = (0.5 - point.y / point.height) / 0.32;
     const strength = Math.max(1, Math.hypot(x, y));
     moveStick([x / strength, y / strength]);
   }

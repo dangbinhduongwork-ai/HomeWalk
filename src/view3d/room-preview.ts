@@ -44,6 +44,7 @@ import { swatches } from './surface-patterns';
 import { mountWalkthrough } from './walk/walkthrough';
 import { mobileLayout, mobileSheet } from '../ui/mobile';
 import './walk/mobile.css';
+import './walk/fullscreen.css';
 
 function buildEnvironment(renderer: WebGLRenderer) {
   const room = new RoomEnvironment();

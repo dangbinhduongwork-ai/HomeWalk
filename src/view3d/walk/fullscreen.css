@@ -1,0 +1,163 @@
+.walk-character .walk-fullscreen {
+  display: none;
+}
+
+@media (any-pointer: coarse),
+  (max-width: 56rem),
+  (max-height: 32rem) and (max-width: 64rem) {
+  .walk-character .walk-fullscreen {
+    display: flex;
+  }
+
+  #walk-preview .walk-viewport[data-walking] {
+    container-type: size;
+  }
+
+  @container (width > 480px) {
+    .walk-hud:not([data-measuring]) .walk-location {
+      max-inline-size: calc(100% - 24.5rem);
+    }
+    .walk-hud[data-measuring] .walk-location {
+      max-inline-size: calc(100% - 18rem);
+    }
+    .walk-hud .walk-location {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  }
+  @container (480px < width < 560px) {
+    .walk-perspective button svg {
+      display: none;
+    }
+    .walk-hud:not([data-measuring]) .walk-location {
+      max-inline-size: calc(100% - 19rem);
+    }
+  }
+  @container (max-width: 480px) {
+    .walk-hud[data-measuring] .walk-perspective {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+}
+
+.walk-character button.walk-fullscreen {
+  color: #d3f8eb;
+  background: #ffffff15;
+  min-width: 2.75rem;
+}
+.walk-character .walk-fullscreen:active {
+  background: #ffffff35;
+}
+
+body:has(#walk-preview[data-immersive]) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs) {
+  visibility: hidden;
+}
+
+#walk-preview[data-immersive] {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  width: 100dvw;
+  height: 100dvh;
+  overflow: hidden;
+  background: #102c29;
+}
+#walk-preview[data-immersive] .walk-toolbar {
+  display: none;
+}
+:is(#walk, #editor-live) #walk-preview[data-immersive] .walk-viewport {
+  --edge-top: env(safe-area-inset-top, 0px);
+  --edge-right: env(safe-area-inset-right, 0px);
+  --edge-bottom: env(safe-area-inset-bottom, 0px);
+  --edge-left: env(safe-area-inset-left, 0px);
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+
+/* Rotate the scene together with its HUD until the device turns. */
+:is(#walk, #editor-live)
+  #walk-preview[data-immersive]
+  .walk-viewport[data-turned] {
+  --edge-top: env(safe-area-inset-right, 0px);
+  --edge-right: env(safe-area-inset-bottom, 0px);
+  --edge-bottom: env(safe-area-inset-left, 0px);
+  --edge-left: env(safe-area-inset-top, 0px);
+  width: 100dvh;
+  height: 100dvw;
+  transform-origin: top left;
+  transform: translateX(100dvw) rotate(90deg);
+}
+
+[data-immersive] .walk-character .walk-fullscreen {
+  display: flex;
+}
+[data-immersive]
+  :is(
+    .walk-location,
+    .walk-minimap,
+    .walk-perspective,
+    .walk-joystick,
+    .walk-poses,
+    .walk-blueprint
+  ) {
+  margin: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
+}
+[data-immersive] .meter-bar {
+  margin-bottom: var(--edge-bottom);
+}
+[data-immersive] .walk-hud .walk-location {
+  max-inline-size: calc(100% - 22rem - var(--edge-left) - var(--edge-right));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@container (max-width: 480px) {
+  [data-immersive] .walk-hud .walk-location {
+    max-inline-size: calc(100% - 9rem - var(--edge-left) - var(--edge-right));
+  }
+}
+@container (max-height: 32rem) {
+  [data-immersive] .walk-minimap {
+    width: 3.5rem;
+    height: 3.5rem;
+    top: 3rem;
+  }
+}
+
+/* Very short previews leave too little room for a vertical button stack. */
+@container (max-height: 15rem) and (max-width: 480px) {
+  .walk-viewport .walk-hud .walk-perspective {
+    flex-direction: row;
+  }
+  .walk-perspective button {
+    min-width: 2.75rem;
+  }
+  .walk-perspective button span {
+    display: none;
+  }
+  .walk-viewport .walk-hud .walk-location {
+    max-inline-size: calc(100% - 11rem);
+  }
+}
+@container (max-height: 13rem) {
+  .walk-hud .walk-minimap {
+    display: none;
+  }
+  .walk-hud .walk-joystick {
+    width: 5rem;
+    height: 5rem;
+  }
+}

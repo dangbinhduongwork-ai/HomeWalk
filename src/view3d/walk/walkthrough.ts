@@ -17,6 +17,7 @@ import {
 } from './player';
 import { siteAt, siteNames, stripAxes, signedMeters } from '../../schema/site';
 import { bindWalkInput } from './input';
+import { mountWalkFullscreen } from './fullscreen';
 import type { HouseScene } from '../house-scene';
 import { mountMeasurement } from './measurement';
 import { createMinimap } from './minimap';
@@ -128,6 +129,8 @@ export function mountWalkthrough(
       wake();
     },
   );
+
+  const fullscreen = mountWalkFullscreen(viewport, hud);
 
   function stop() {
     player.velocity = [0, 0];
@@ -377,6 +380,7 @@ export function mountWalkthrough(
 
   function updateVisibility() {
     hud.hidden = toolbar.hidden = !visible || !position;
+    if (!active || hud.hidden) fullscreen.exit();
     avatar.root.visible = visible && third && !!position;
     if (visible) character.view(third);
     avatar.meter.visible = measure.enabled && visible && !!position;
@@ -496,6 +500,7 @@ export function mountWalkthrough(
       return true;
     },
     dispose() {
+      fullscreen.dispose();
       measure.dispose();
       input.dispose();
       character.dispose();
