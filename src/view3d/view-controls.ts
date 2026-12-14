@@ -6,6 +6,7 @@ import { siteOutline } from '../schema/site';
 
 export const viewpoints = {
   perspective: 'Phối cảnh',
+  overview: 'Toàn cảnh nhà',
   top: 'Từ trên xuống',
   front: 'Mặt trước',
   back: 'Mặt sau',
@@ -17,10 +18,16 @@ export type CameraMode = 'orbit' | 'pan' | 'fly';
 
 // Front faces the entrance at -Z. Keep the plan's +Z axis down on screen
 // in the overhead view, including at the pole of OrbitControls.
-export function viewDirection(preset: Viewpoint, isolatedAngle?: number) {
+export function viewDirection(
+  preset: Viewpoint,
+  isolatedAngle?: number,
+  aspect = 1,
+) {
   const directions: Record<Viewpoint, [number, number, number]> = {
     perspective:
       isolatedAngle === undefined ? [1.05, 0.99, -1.15] : [0.48, 0.43, 1],
+    // Look along the house in portrait, across it in landscape.
+    overview: [Math.min(1.9, Math.max(0.16, aspect - 0.4)), 0.95, -1],
     top: [0, 1, 0.00001],
     front: [0, 0, -1],
     back: [0, 0, 1],
@@ -30,7 +37,9 @@ export function viewDirection(preset: Viewpoint, isolatedAngle?: number) {
   const vector = new Vector3(...directions[preset]).normalize();
   if (isolatedAngle !== undefined && preset !== 'top') {
     const angle =
-      preset === 'perspective' ? -isolatedAngle : 180 - isolatedAngle;
+      preset === 'perspective' || preset === 'overview'
+        ? -isolatedAngle
+        : 180 - isolatedAngle;
     vector.applyAxisAngle(new Vector3(0, 1, 0), (angle * Math.PI) / 180);
   }
   return vector;

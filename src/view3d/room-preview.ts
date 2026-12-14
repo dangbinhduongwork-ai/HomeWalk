@@ -64,6 +64,10 @@ export function mountRoomPreview(
   goToEditor: () => void,
   onSelect: (selection?: HouseSelection) => void,
   goToBlueprint: () => void,
+  {
+    editorLabel,
+    initialView,
+  }: { editorLabel?: string; initialView?: Viewpoint } = {},
 ) {
   const layout = mobileLayout();
   const mobileGraphics =
@@ -141,7 +145,7 @@ export function mountRoomPreview(
   const editor = document.createElement('button');
   editor.type = 'button';
   editor.className = 'walk-to-editor';
-  editor.textContent = 'Về chỉnh sửa';
+  editor.textContent = editorLabel ?? 'Về chỉnh sửa';
   const mode = document.createElement('button');
   mode.type = 'button';
   mode.className = 'walk-mode';
@@ -209,7 +213,7 @@ export function mountRoomPreview(
   let lastPreset: Viewpoint = 'perspective';
   let nightEnabled = false;
   let needsFit = true;
-  let framedPreset: Viewpoint | undefined;
+  let framedPreset: Viewpoint | undefined = initialView;
   let frame = 0;
   let contextLost = false;
   const contextNotice = document.createElement('div');
@@ -546,11 +550,28 @@ export function mountRoomPreview(
     needsFit = false;
     lastPreset = framedPreset = preset;
     const framed = visibleBounds();
+    if (preset === 'overview' && !isolated) {
+      // Include the entrance stairs, but keep a wide road from shrinking the house.
+      const plan = planBounds(
+        { ...currentHouse, site: [] },
+        levels.value || undefined,
+        true,
+      );
+      if (plan) {
+        framed.min.set(plan.left, framed.min.y, plan.top);
+        framed.max.set(
+          plan.left + plan.width,
+          framed.max.y,
+          plan.top + plan.height,
+        );
+      }
+    }
     const center = framed.getCenter(new Vector3());
     setControl('orbit');
     const viewingDirection = viewDirection(
       preset,
       isolated ? isolatedAngle : undefined,
+      camera.aspect,
     );
     const distance = viewDistance(
       framed,
@@ -964,13 +985,14 @@ export function mountRoomPreview(
         ? selectionLevel(currentHouse, selection)
         : undefined;
       editor.textContent =
-        selection?.kind === 'site'
+        editorLabel ??
+        (selection?.kind === 'site'
           ? 'Sửa đường và nền'
           : selection?.kind === 'furniture'
             ? 'Sửa đồ vật'
             : selection?.kind === 'stairs'
               ? 'Sửa cầu thang'
-              : 'Về chỉnh sửa';
+              : 'Về chỉnh sửa');
       if (level) {
         isolated = undefined;
         const shouldFit = walking || levels.value !== level;

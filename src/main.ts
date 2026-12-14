@@ -1,6 +1,11 @@
 import { mountEditor } from './editor2d/editor';
-import { HouseStore } from './editor2d/house-store';
-import { linkedSample, loadSample } from './editor2d/samples';
+import { AUTOSAVE_KEY, HouseStore } from './editor2d/house-store';
+import {
+  featuredHouse,
+  linkedSample,
+  loadSample,
+  samplePreview,
+} from './editor2d/samples';
 import { selectionLevel } from './schema/house-selection';
 import type { HouseSelection } from './schema/house-selection';
 import { setupTabs } from './ui/tabs';
@@ -20,10 +25,27 @@ const walk = getElement('walk-preview');
 // A shared sample opens its own working copy, separate from the main autosave.
 const sample = linkedSample(location.search);
 const prefix = sample ? `sample.${sample.id}.` : '';
-const store = new HouseStore({
-  getItem: (key) => window.localStorage.getItem(prefix + key),
-  setItem: (key, value) => window.localStorage.setItem(prefix + key, value),
-});
+const home = !sample && !new URLSearchParams(location.search).has('du-an');
+const published = sample ? undefined : featuredHouse();
+// Don't parse a potentially large or damaged private draft on the public tour.
+function hasDraft() {
+  try {
+    return window.localStorage.getItem(AUTOSAVE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+const resume = home && hasDraft();
+const store = new HouseStore(
+  resume
+    ? undefined
+    : {
+        getItem: (key) => window.localStorage.getItem(prefix + key),
+        setItem: (key, value) =>
+          window.localStorage.setItem(prefix + key, value),
+      },
+  published,
+);
 if (sample && store.canLoadSample) {
   try {
     store.initializeSample(await loadSample(sample.id));
@@ -107,7 +129,21 @@ function refreshPanel() {
     void loadPanel(activeTab);
 }
 
+if (resume) {
+  const label = getElement('editor-label');
+  label.textContent = 'Bản đang sửa';
+  getElement('editor-tab').title = 'Tiếp tục dự án đã lưu trên máy này';
+}
 setupTabs(getElement('view-tabs'), (tab) => {
+  if (home && tab.id === 'editor-tab') {
+    if (resume) {
+      location.assign('?du-an=1');
+      return;
+    }
+    // Switching to the editor keeps selected objects and the live 3D view.
+    // Refreshing the editing URL will reopen this visitor's private draft.
+    history.replaceState(null, '', '?du-an=1');
+  }
   activeTab = tab.id;
   refreshPreviews();
 });
@@ -226,6 +262,10 @@ async function showWalkPreview(): Promise<void> {
         walkPreview?.setSelection(selection);
       },
       () => openTab('blueprint-tab'),
+      {
+        editorLabel: resume ? 'Bản đang sửa' : undefined,
+        initialView: home && store.house === published ? 'overview' : undefined,
+      },
     );
     pendingModel = pendingReset = false;
     syncPreview();
@@ -234,10 +274,15 @@ async function showWalkPreview(): Promise<void> {
     console.error('Failed to render the room preview', error);
     walk.textContent =
       'Không thể hiển thị mô hình 3D. Hãy kiểm tra hỗ trợ WebGL 2.';
+    if (home && store.house === published) {
+      walk.append(samplePreview(store.house));
+    }
   } finally {
     loadingWalk = false;
   }
 }
+
+if (home) getElement('walk-tab').click();
 
 const focusButton = getElement('focus-mode');
 focusButton.addEventListener('click', () => {

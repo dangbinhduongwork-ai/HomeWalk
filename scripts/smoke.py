@@ -36,6 +36,57 @@ def open_sample(context, base):
     return page
 
 
+def homepage(browser, base):
+    context = browser.new_context()
+    page = context.new_page()
+    page.on("pageerror", lambda e: ERR.append(str(e)))
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if ".json" in r.url else None)
+    page.route("**/*.json*", lambda route: route.abort())
+    page.goto(base)
+    expect(page.locator("#house-name")).to_contain_text("6 × 20")
+    expect(page.locator("#walk-tab")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
+    assert not requests, requests
+    draft = "localStorage.getItem('homewalk.house.v1')"
+    assert page.evaluate(draft) is None
+    page.click("#editor-tab")
+    expect(page.locator("#editor-undo")).to_be_disabled()
+    page.click("#editor-projects")
+    page.click("[data-new]")
+    expect(page.locator("#house-name")).to_have_text("Nhà mới")
+    saved = page.evaluate(draft)
+    assert saved and not json.loads(saved)["rooms"]
+    page.goto(base)
+    expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
+    expect(page.locator("#house-name")).to_contain_text("6 × 20")
+    expect(page.locator("#editor-tab")).to_contain_text("Bản đang sửa")
+    assert page.evaluate(draft) == saved
+    page.click("#editor-tab")
+    expect(page.locator("#house-name")).to_have_text("Nhà mới")
+    assert page.evaluate(draft) == saved
+    context.close()
+
+    phone = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
+                                has_touch=True)
+    phone.add_init_script("""Object.defineProperty(window, 'localStorage', {
+        get() {throw new DOMException('blocked', 'SecurityError')} });""")
+    page = phone.new_page()
+    page.on("pageerror", lambda e: ERR.append(str(e)))
+    page.goto(base + "HomeWalk/")
+    expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
+    expect(page.locator("#house-name")).to_contain_text("6 × 20")
+    page.add_init_script("""const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
+            return kind === 'webgl2' ? null : original.call(this, kind, ...args);
+        };""")
+    page.reload()
+    expect(page.locator("#walk .sample-floors figure svg")).to_have_count(2, timeout=15000)
+    expect(page.locator("#walk .sample-floors svg").first).to_be_visible()
+    phone.close()
+    print("Homepage OK")
+
+
 def desktop(browser, base):
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     a = open_sample(context, base)
@@ -208,6 +259,7 @@ if __name__ == "__main__":
         browser = driver.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"),
                                          args=["--enable-unsafe-swiftshader"])
         try:
+            homepage(browser, base)
             desktop(browser, base)
             mobile(browser, base)
             assert not ERR, ERR

@@ -1,12 +1,14 @@
+import featuredSource from '../../public/samples/nha-6x20-loi-vao-tang-2.json?raw';
 import { parseHouseFile, type HouseFile } from '../schema/house-file';
 import { drawPlan, levelPlan, svgElement } from './floor-plan';
 import { planBounds } from './geometry';
 import { frontageSettings, setFrontage } from './site-layout';
 
+export const featuredId = 'nha-6x20-loi-vao-tang-2';
 const roadSample = 'nha-6x20-duong-cao';
 const samples = [
   {
-    id: 'nha-6x20-loi-vao-tang-2',
+    id: featuredId,
     title: 'Nhà 6 × 20 m · Lối vào tầng 2',
     detail:
       'Lan can kính hiện đại ở hai cầu thang, sân và ban công 27,44 m². Cửa lùa ra khu giặt phơi có mái tre. Phòng tắm và WC ở sân sau bếp.',
@@ -35,7 +37,14 @@ export function linkedSample(search: string) {
   return samples.find((sample) => sample.id === id);
 }
 
+// Ship the published house with the app. A visitor never needs a file, a
+// second request to /samples, or access to somebody else's saved work.
+export function featuredHouse(): HouseFile {
+  return parseHouseFile(JSON.parse(featuredSource));
+}
+
 export async function loadSample(id: string) {
+  if (id === featuredId) return featuredHouse();
   const source = id === roadSample ? 'nha-6x20-tang-am' : id;
   const response = await fetch(
     `${import.meta.env.BASE_URL}samples/${source}.json`,
@@ -50,7 +59,7 @@ export async function loadSample(id: string) {
   );
 }
 
-function preview(house: HouseFile) {
+export function samplePreview(house: HouseFile) {
   const row = document.createElement('div');
   row.className = 'sample-floors';
   for (const level of house.levels) {
@@ -103,7 +112,7 @@ export function mountSamples(
       list.append(card);
       void loadSample(sample.id)
         .then((house) => {
-          card.prepend(preview(house));
+          card.prepend(samplePreview(house));
           card.disabled = false;
           action.textContent = 'Mở mẫu →';
           card.onclick = () => {

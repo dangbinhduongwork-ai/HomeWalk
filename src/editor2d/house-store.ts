@@ -90,9 +90,10 @@ export class HouseStore {
     return this.#invalidSource ? this.#lastRaw : null;
   }
 
-  constructor(storage?: Storage) {
+  constructor(storage?: Storage, initialHouse?: HouseFile) {
     this.#storage = storage;
-    this.#house = emptyHouse();
+    this.#house = initialHouse ?? emptyHouse();
+    this.#initialized = !!initialHouse;
     try {
       const saved = storage?.getItem(AUTOSAVE_KEY);
       if (saved !== null && saved !== undefined) {

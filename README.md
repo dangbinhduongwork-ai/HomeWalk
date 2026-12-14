@@ -17,7 +17,11 @@ npm install
 npm run dev
 ```
 
-Mở địa chỉ Vite hiển thị, thường là `http://localhost:5173`. Lần đầu mở, nhà mới có hai tầng trống. Chọn **Tải nhà mẫu** để xem [nhà có tầng âm 6 × 20 m](public/samples/nha-6x20-tang-am.json) hoặc [nhà ống hai tầng 5 × 20 m](public/samples/nha-ong-5x20.json).
+Mở [HomeWalk](https://bduongismehome.vercel.app/) hoặc địa chỉ Vite hiển thị, thường là `http://localhost:5173`. Trang chủ mở thẳng mô hình 3D nhà 6 × 20 m có lối vào tầng 2. Chọn **Đi bộ** để vào nhà. Thiết bị thiếu WebGL 2 vẫn xem được mặt bằng hai tầng. Khách xem không cần tài khoản hay tệp JSON.
+
+Trang chủ luôn hiển thị bản [nhà 6 × 20 m](public/samples/nha-6x20-loi-vao-tang-2.json) được đóng gói khi build. Để cập nhật bản công khai, thay tệp mẫu này rồi build và triển khai lại. Các chỉnh sửa trong trình duyệt chỉ lưu trên máy đang dùng.
+
+Chọn **Chỉnh sửa** để bắt đầu từ căn nhà này, **Bản đang sửa** hoặc `/?du-an=1` để tiếp tục dự án đã tự lưu. Trong trình chỉnh sửa, chọn **Dự án → + Nhà mới** để tạo nhà trống, hoặc **Tải nhà mẫu** để mở [nhà có tầng âm 6 × 20 m](public/samples/nha-6x20-tang-am.json) hay [nhà ống hai tầng 5 × 20 m](public/samples/nha-ong-5x20.json).
 
 Mở `/?mau=nha-6x20-tang-am` để chỉnh một bản riêng, có vùng tự lưu tách khỏi dự án chính. Tầng 1 có phòng khách, hai phòng ngủ mở ra hành lang bên phải, sảnh thang kèm WC và ban công phía sau. Tầng âm ở cao độ −3 m có ba phòng linh hoạt và bếp chữ L cạnh bàn ăn. Trong **Tham quan**, chọn **Hiển thị → Đến Tầng âm** để xem phần dưới mặt đất. Đây là mẫu bố trí không gian, chưa có thiết kế kỹ thuật thông gió, thoát hiểm, chống thấm hay kết cấu.
 

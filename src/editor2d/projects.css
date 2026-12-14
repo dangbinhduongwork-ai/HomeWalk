@@ -140,6 +140,13 @@
   width: 4.5rem;
   height: clamp(9rem, 30dvh, 15rem);
 }
+#walk-preview > .sample-floors {
+  margin-top: 1rem;
+}
+#walk-preview > .sample-floors svg {
+  width: min(36vw, 19rem);
+  height: 55dvh;
+}
 .sample-floors text {
   display: none;
 }
