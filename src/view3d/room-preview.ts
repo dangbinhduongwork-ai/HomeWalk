@@ -1,3 +1,4 @@
+import { WalkResolution } from './walk/visibility';
 import { createWalkBatches } from './walk/static-batches';
 import {
   ACESFilmicToneMapping,
@@ -111,8 +112,8 @@ export function mountRoomPreview(
   );
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.radius = 1.2;
-  sun.shadow.normalBias = 0.035;
-  sun.shadow.bias = -0.0002;
+  sun.shadow.normalBias = mobileGraphics ? 0.043 : 0.024;
+  sun.shadow.bias = -0.000095;
   const groundTextures = model.groundTextures;
   const ground = new Mesh(
     new BufferGeometry(),
@@ -218,6 +219,7 @@ export function mountRoomPreview(
 
   let bounds = new Box3();
   let active = false;
+  const resolution = new WalkResolution();
   let walking = false;
   let controlMode: CameraMode = 'orbit';
   let flightDistance = 1;
@@ -446,14 +448,15 @@ export function mountRoomPreview(
         interiorLamp.target.position.set(x, level.elevation, z);
       }
     }
-    interiorLamp.visible = !!room;
-    interiorLamp.intensity = walking
-      ? nightEnabled
-        ? 11
-        : 3.6
-      : nightEnabled
-        ? 19
-        : 10;
+    interiorLamp.intensity = !room
+      ? 0
+      : walking
+        ? nightEnabled
+          ? 11
+          : 5.25
+        : nightEnabled
+          ? 19
+          : 10;
     const view = walking ? walkCamera : camera;
     // A millimetre-scale near plane makes distant floors indistinguishable
     // from the yard on lower-precision depth buffers. Adapt to orbit zoom.
@@ -472,9 +475,17 @@ export function mountRoomPreview(
     haze.far = haze.near + 95;
     landscape.sky.position.copy(view.position);
     landscape.sky.scale.setScalar(view.far * 0.5);
+    // Shadow maps include off-screen casters. Cull only on subsequent frames.
+    landscape.filter(
+      walking && !renderer.shadowMap.needsUpdate ? view : undefined,
+    );
     if (walking && mobileGraphics) {
-      batches ??= createWalkBatches(model.model);
-      batches.draw(scene, () => renderer.render(scene, view));
+      batches ??= createWalkBatches(model.model, currentHouse);
+      batches.draw(
+        scene,
+        () => renderer.render(scene, view),
+        renderer.shadowMap.needsUpdate ? undefined : view,
+      );
     } else renderer.render(scene, view);
   }
 
@@ -482,6 +493,8 @@ export function mountRoomPreview(
     frame = 0;
     if (!active || bounds.isEmpty()) return;
     const moving = walking ? walk.tick(time) : flight.tick(time);
+    if (mobileGraphics && resolution.sample(time, walking && moving))
+      syncBuffer();
     drawFrame();
     if (moving) requestRender();
   }
@@ -669,18 +682,22 @@ export function mountRoomPreview(
     if (walking) walk.resize();
     camera.updateProjectionMatrix();
     walkCamera.updateProjectionMatrix();
-    const ratio = previewPixelRatio(
-      width,
-      height,
-      window.devicePixelRatio,
-      mobileGraphics,
-    );
+    const resized = syncBuffer();
+    if (needsFit || (resized && framedPreset)) fit(framedPreset);
+    requestRender();
+  }
+
+  function syncBuffer() {
+    const { clientWidth: width, clientHeight: height } = viewport;
+    if (!width || !height) return false;
+    const ratio =
+      (walking ? resolution.scale : 1) *
+      previewPixelRatio(width, height, window.devicePixelRatio, mobileGraphics);
     const resized =
       canvas.width !== Math.floor(width * ratio) ||
       canvas.height !== Math.floor(height * ratio);
     if (resized) renderer.setDrawingBufferSize(width, height, ratio);
-    if (needsFit || (resized && framedPreset)) fit(framedPreset);
-    requestRender();
+    return resized;
   }
 
   function applyGroundColor(): void {
@@ -701,13 +718,14 @@ export function mountRoomPreview(
 
   function setNight(enabled: boolean): void {
     nightEnabled = enabled;
+    model.setNight(enabled);
     night.setAttribute('aria-pressed', String(enabled));
     landscape.light(currentHouse.meta, enabled);
     haze.color.setHex(enabled ? 0x172338 : 0xe7eddb);
     scene.background = new Color(enabled ? 0x172338 : 0xd8e8f0);
     applyGroundColor();
     ambient.color.setHex(enabled ? 0xadc4fc : 0xe6edff);
-    scene.environmentIntensity = enabled ? 0.075 : 0.29;
+    scene.environmentIntensity = enabled ? 0.075 : 0.235;
     ambient.intensity = environment
       ? enabled
         ? 0.23
@@ -718,7 +736,7 @@ export function mountRoomPreview(
 
     hemi.color.setHex(enabled ? 0x5671a8 : 0xe0eeff);
     hemi.groundColor.setHex(enabled ? 0x2a2433 : 0xa59684);
-    hemi.intensity = enabled ? 0.29 : 0.54;
+    hemi.intensity = enabled ? 0.29 : 0.49;
     sun.color.setHex(enabled ? 0x97b6ff : 0xffecd1);
     sun.intensity = enabled ? 0.72 : 3.7;
     requestRender();

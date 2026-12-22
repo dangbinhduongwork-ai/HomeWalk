@@ -86,17 +86,21 @@ function timber(u: number, v: number, grain: number, boards: boolean): Sample {
       0.5 * Math.cos(tau * (t * (boards ? 65 : 36) + noise(x, t, 4, 12) * 0.7)),
     4,
   );
-  const fibre = noise(x, t, 16, 235) * 10 + noise(x, t, 4, 79) * 13 + grain * 4;
+  const fibre =
+    noise(x, t, 16, 235) * 14 +
+    noise(x, t, 4, 79) * 12 +
+    grain * 6 +
+    noise(x, t, 3, 11) * 12;
   const figure = noise(x, t, 5, 20) * 13 + fibre - rings * 20 - knot * 52;
   const seam = boards
     ? 1 -
       smooth(clamp(Math.min(edge(shifted) * 1.2, edge(v * 8) * 0.18) / 0.003))
     : 0;
   return [
-    222 + tone * 17 + figure - seam * 74,
+    225 + tone * 12 + figure - seam * 74,
     6 + tone * 5,
-    figure * 0.000006 - seam * 0.0013,
-    0.42 + seam * 0.41 - figure * 0.002,
+    figure * 0.0000035 - seam * 0.0013,
+    0.49 + seam * 0.41 - figure * 0.002,
   ];
 }
 
@@ -126,7 +130,7 @@ function mineral(
     flow * 14 +
     warped * 12 +
     grain * (grip ? 15 : 2) -
-    dark * (stone ? 114 : grip ? 6 : 35);
+    dark * (stone ? 88 + 38 * noise(x, v, 11) : grip ? 6 : 23);
   const relief =
     grain * (grip ? 0.00047 : 0.000026) + flow * 0.00028 - joint * 0.0016;
   return [

@@ -1,6 +1,7 @@
 import {
   DoubleSide,
   MeshBasicMaterial,
+  MeshLambertMaterial,
   MeshStandardMaterial,
   MeshPhysicalMaterial,
 } from 'three';
@@ -36,15 +37,21 @@ export function createMaterials(
     brick: new MeshStandardMaterial(
       finish(colors.brick, textures?.brick, 0.88),
     ),
+    decor: new MeshLambertMaterial({ vertexColors: true, side: DoubleSide }),
+    shelfWood: new MeshStandardMaterial({
+      ...finish('#ffffff', textures?.wood, 0.56),
+      vertexColors: true,
+    }),
+    downlight: new MeshBasicMaterial({ color: 0xfff1cf, toneMapped: false }),
     wood: new MeshStandardMaterial(finish('#ae774b', textures?.wood, 0.43)),
     oak: new MeshPhysicalMaterial({
       ...finish(colors.wood, textures?.oak, 0.43),
-      clearcoat: 0.17,
+      clearcoat: compact ? 0 : 0.12,
       clearcoatRoughness: 0.36,
     }),
     tile: new MeshPhysicalMaterial({
       ...finish(colors.tile, textures?.tile, 0.32),
-      clearcoat: 0.19,
+      clearcoat: compact ? 0 : 0.08,
       clearcoatRoughness: 0.75,
       clearcoatRoughnessMap: textures?.tile.roughnessMap ?? null,
       clearcoatNormalMap: textures?.tile.normalMap ?? null,
@@ -52,7 +59,7 @@ export function createMaterials(
     grip: new MeshStandardMaterial(finish(colors.grip, textures?.grip, 0.82)),
     stone: new MeshPhysicalMaterial({
       ...finish(colors.stone, textures?.stone, 0.23),
-      clearcoat: 0.24,
+      clearcoat: compact ? 0 : 0.15,
       clearcoatRoughness: 0.18,
     }),
     concrete: new MeshStandardMaterial(concrete),
@@ -75,7 +82,7 @@ export function createMaterials(
       transparent: true,
       opacity: 0.31,
       depthWrite: false,
-      clearcoat: 1,
+      clearcoat: compact ? 0 : 1,
       clearcoatRoughness: 0.07,
     }),
     glassEdge: new MeshStandardMaterial({
@@ -127,9 +134,9 @@ export function createMaterials(
       metalness: 0.05,
     }),
     screen: new MeshStandardMaterial({
-      color: 0x161c22,
-      roughness: 0.14,
-      metalness: 0.2,
+      color: 0x3c3832,
+      roughness: 0.26,
+      metalness: 0.36,
     }),
     skin: new MeshStandardMaterial({
       color: 0xe2b494,
@@ -145,6 +152,7 @@ export function createMaterials(
       roughness: 0.55,
     }),
     aoCrease: new MeshBasicMaterial({
+      name: 'wall-crease',
       color: 0xffffff,
       ...(textures ? { map: textures.aoCrease } : {}),
       transparent: true,

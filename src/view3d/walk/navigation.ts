@@ -586,6 +586,63 @@ export function landingView(world: WalkWorld, flight: WalkStair) {
   };
 }
 
+// Stand inside the doorway opposite a furnished seating area. A moved
+// entrance, shelf or blocked landing is resolved from the current plan.
+export function livingEntrance(world: WalkWorld, room: Room) {
+  const inside = world.house.furniture.filter(
+    (f) =>
+      f.levelId === room.levelId && containsPoint(room.polygon, f.position),
+  );
+  const sofa = inside.find((f) => f.kind === 'sofa');
+  const shelf = inside.find((f) => f.kind === 'shelf');
+  if (!sofa || !shelf) return;
+  const level = world.levels.get(room.levelId);
+  if (!level) return;
+  let best = 0;
+  let result:
+    | { position: WalkPosition; yaw: number; pitch: number }
+    | undefined;
+  for (const opening of world.house.openings) {
+    if (opening.type !== 'door') continue;
+    const wall = world.house.walls.find(
+      (w) => w.id === opening.wallId && w.levelId === room.levelId,
+    );
+    if (!wall) continue;
+    const length = wallLength(wall);
+    if (length < 0.01) continue;
+    const [x, z] = pointOnWall(wall, opening.offset);
+    const nx = (wall.start[1] - wall.end[1]) / length,
+      nz = (wall.end[0] - wall.start[0]) / length;
+    for (const side of [-1, 1]) {
+      const at = (d: number): Point2D => [x + side * nx * d, z + side * nz * d];
+      const point = at(0.5 + wall.thickness / 2);
+      if (
+        !containsPoint(room.polygon, point) ||
+        !containsPoint(room.polygon, at(wall.thickness / 2 + 0.04))
+      )
+        continue;
+      const position = { levelId: level.id, point, feet: level.elevation };
+      if (!isSafePosition(world, position)) continue;
+      const [sx, sz] = shelf.position;
+      const span = (sx - x) * nx * side + (sz - z) * nz * side;
+      if (span < 1.65 || span <= best) continue;
+      best = span;
+      // Aim across the seating area, slightly towards the shelf. Blend
+      // depth and width in the doorway basis so rotating the plan works.
+      const dx = sofa.position[0] - sx,
+        dz = sofa.position[1] - sz;
+      const depth = 0.14 * (nx * dx + nz * dz),
+        across = 0.44 * (nz * dx - nx * dz);
+      const yaw = Math.atan2(
+        point[0] - sx - nx * depth - nz * across,
+        point[1] - sz - nz * depth + nx * across,
+      );
+      result = { position, yaw, pitch: -0.068 };
+    }
+  }
+  return result;
+}
+
 export function kitchenEntrance(world: WalkWorld, room: Room) {
   if (
     !world.house.furniture.some(

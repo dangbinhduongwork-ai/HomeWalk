@@ -320,8 +320,46 @@ function buildTvStand(
 ): Group {
   const group = new Group();
   const consoleH = Math.min(0.45, h * 0.42);
-  const stand = box(w, consoleH, d, 0, consoleH / 2, 0);
-  group.add(mesh(stand, custom ?? materials.wood));
+  const parts = [
+    box(w, consoleH * 0.94, d * 0.93, 0, consoleH * 0.53, -d * 0.035),
+  ];
+  for (let i = 0; i < 3; i++) {
+    parts.push(
+      box(
+        w * 0.33,
+        consoleH * 0.91,
+        d * 0.07,
+        (w * (i - 1)) / 3,
+        consoleH * 0.53,
+        d * 0.465,
+      ),
+    );
+  }
+  group.add(mesh(joinBoxes(parts), custom ?? materials.wood));
+  group.add(
+    mesh(
+      joinBoxes([
+        box(w * 0.9, consoleH * 0.067, d * 0.86, 0, consoleH * 0.0335, 0),
+        box(
+          w * 0.995,
+          consoleH * 0.93,
+          d * 0.008,
+          0,
+          consoleH * 0.53,
+          d * 0.431,
+        ),
+        box(
+          w * 0.27,
+          consoleH * 0.03,
+          d * 0.45,
+          0,
+          consoleH * 1.015,
+          -d * 0.12,
+        ),
+      ]),
+      materials.windowFrame,
+    ),
+  );
 
   const tvH = Math.max(0.35, h - consoleH - 0.08);
   const tvW = Math.min(w * 0.86, tvH * 1.78);
@@ -378,6 +416,7 @@ export function furnitureMesh(
         materials.ceramic,
         9,
         compact,
+        materials.decor,
       );
       group.scale.set(size[0], size[2], size[1]);
       return group;

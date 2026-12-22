@@ -1,4 +1,8 @@
 import {
+  Color,
+  Float32BufferAttribute,
+  PlaneGeometry,
+  MeshStandardMaterial,
   CylinderGeometry,
   Group,
   TorusGeometry,
@@ -7,6 +11,7 @@ import {
 } from 'three';
 import type { FurnitureItem } from '../schema/house-file';
 import type { createMaterials } from './materials';
+import { shelfObjects } from './living-details';
 import { box, joinBoxes, mesh } from './meshes';
 
 type Materials = ReturnType<typeof createMaterials>;
@@ -84,6 +89,43 @@ export function cabinetry(item: FurnitureItem, m: Materials, finish: Material) {
           panel / 2,
         );
       const board = Math.min(panel, (bh / (count + 1)) * 0.5);
+      if (kind === 'shelf') {
+        const decor = shelfObjects(w, d, bh, count, panel, board, m.decor);
+        if (decor) group.add(decor);
+        // Darken the back of each compartment just under the next board.
+        const lining = [],
+          step = (bh - board) / count;
+        const tint =
+          finish instanceof MeshStandardMaterial
+            ? finish.color
+            : new Color(0x96633f);
+        for (let i = 0; i < count; i++) {
+          const g = new PlaneGeometry(w - 2 * panel, step - board, 8, 5);
+          const uv = g.getAttribute('uv');
+          const c = new Float32BufferAttribute(
+            new Float32Array(uv.count * 3),
+            3,
+          );
+          for (let j = 0; j < uv.count; j++) {
+            const u = uv.getX(j),
+              v = uv.getY(j);
+            const ao =
+              (0.36 + 0.34 * Math.sin(Math.PI * Math.pow(v, 0.7))) *
+              (1 - 0.5 * Math.pow(Math.abs(2 * u - 1), 8));
+            c.setXYZ(j, tint.r * ao, tint.g * ao, tint.b * ao);
+            uv.setXY(j, u * w, v * (step - board) + i * step);
+          }
+          g.setAttribute('color', c);
+          lining.push(
+            g.translate(
+              0,
+              board / 2 + step * (i + 0.5),
+              -front + panel + 0.001,
+            ),
+          );
+        }
+        group.add(mesh(joinBoxes(lining), m.shelfWood));
+      }
       for (let i = 0; i <= count; i++)
         part(
           finish,

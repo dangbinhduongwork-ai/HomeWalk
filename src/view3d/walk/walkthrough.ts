@@ -33,6 +33,7 @@ import {
   stairApproach,
   landingView,
   kitchenEntrance,
+  livingEntrance,
   utilityView,
 } from './navigation';
 import type { WalkPosition, WalkWorld } from './navigation';
@@ -74,11 +75,11 @@ export function mountWalkthrough(
   const backButton =
     toolbar.querySelector<HTMLButtonElement>('[data-previous]')!;
   let lastView:
-    | { position: WalkPosition; yaw: number; pitch: number }
+    | { position: WalkPosition; yaw: number; pitch: number; third: boolean }
     | undefined;
   function remember() {
     if (position) {
-      lastView = { position, yaw, pitch };
+      lastView = { position, yaw, pitch, third };
       backButton.disabled = false;
     }
   }
@@ -86,6 +87,8 @@ export function mountWalkthrough(
     if (!lastView) return;
     const view = lastView;
     remember();
+    third = view.third;
+    updateVisibility();
     enter(view.position, view.yaw, view.pitch);
     canvas.focus({ preventScroll: true });
   });
@@ -319,6 +322,21 @@ export function mountWalkthrough(
           room.id,
         ),
       );
+      const living = livingEntrance(world, room);
+      if (living) {
+        const key = 'living:' + room.id;
+        destinations.set(key, living.position);
+        views.set(key, living);
+        rooms.add(
+          new Option(
+            'Nhìn từ cửa · ' +
+              room.name +
+              ' · ' +
+              world.levels.get(room.levelId)?.name,
+            key,
+          ),
+        );
+      }
       const kitchen = kitchenEntrance(world, room);
       if (kitchen) {
         const key = 'entrance:' + room.id;
@@ -441,6 +459,10 @@ export function mountWalkthrough(
     const destination = destinations.get(rooms.value);
     if (destination) {
       remember();
+      if (rooms.value.startsWith('living:')) {
+        third = false;
+        updateVisibility();
+      }
       const room = world.house.rooms.find((r) => r.id === rooms.value);
       const kitchen =
         room && !views.has(room.id)

@@ -244,6 +244,11 @@ def mobile(browser, base):
     expect(page.locator(".walk-meter")).to_be_hidden()
     page.tap(".walk-fullscreen")
     destinations = page.locator(".walk-actions select").first
+    destinations.select_option("living:t2-khach")
+    expect(page.locator(".walk-location")).to_contain_text("Phòng khách")
+    expect(page.locator('#walk canvas')).to_have_attribute("aria-label", "Góc nhìn thứ nhất")
+    page.locator("[data-previous]").evaluate("button => button.click()")
+    expect(page.locator('#walk canvas')).to_have_attribute("aria-label", "Góc nhìn thứ ba")
     destinations.select_option("stair:thang-chu-u:mid")
     expect(page.locator(".walk-location")).to_contain_text("Cầu thang")
     destinations.select_option("entrance:t1-bep")

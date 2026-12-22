@@ -19,6 +19,7 @@ import { stairCutouts } from '../schema/surfaces';
 import { siteOutline } from '../schema/site';
 import { sunlight } from '../schema/landscape';
 import { horizontalGeometry } from './meshes';
+import { visibleInstances } from './walk/visibility';
 import { seededRandom } from './seeded-random';
 import { addGrove, barkMaterial, canopyMaterial } from './garden-trees';
 import { gardenSite, gardenTrees, gardenDetails } from './garden-layout';
@@ -135,7 +136,8 @@ function skyDome() {
     }),
   );
   sphere.frustumCulled = false;
-  sphere.renderOrder = -10;
+  // Fill only uncovered pixels after opaque geometry.
+  sphere.renderOrder = 10;
   return sphere;
 }
 
@@ -147,15 +149,16 @@ export class LandscapeScene {
   private readonly foliage: ReturnType<typeof canopyMaterial>;
   private readonly blades = bladeMaterial();
   private readonly flagstone = new MeshStandardMaterial({
-    color: 0xbeafa0,
+    color: 0xb7a993,
     roughness: 0.89,
   });
   private readonly granite = new MeshStandardMaterial({
-    color: 0x8a8376,
+    color: 0x827b70,
     roughness: 0.98,
   });
   private readonly wood: ReturnType<typeof barkMaterial>;
   readonly meadow: ReturnType<typeof meadowMaterial>;
+  filter: ReturnType<typeof visibleInstances> = () => {};
   private key = '';
   private readonly compact: boolean;
 
@@ -180,6 +183,7 @@ export class LandscapeScene {
     if (key === this.key) return;
     this.key = key;
     this.clear();
+    this.filter = () => {};
     if (!site) return;
     const { layout } = site;
     const trees = gardenTrees(layout);
@@ -249,6 +253,7 @@ export class LandscapeScene {
       cluster.receiveShadow = cluster.castShadow = true;
       this.bed.add(cluster);
     }
+    this.filter = visibleInstances(this.bed);
   }
   private clear() {
     for (const node of this.bed.children) {

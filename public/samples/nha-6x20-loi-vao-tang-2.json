@@ -9,8 +9,8 @@
       "groveTrees": 120,
       "gardenPath": true,
       "extendRoad": true,
-      "sunAzimuth": 52,
-      "sunElevation": 37
+      "sunAzimuth": 225,
+      "sunElevation": 46
     }
   },
   "levels": [
@@ -64,7 +64,7 @@
       "end": [5.9, 4.92],
       "thickness": 0.12,
       "material": "son",
-      "color": "#b2c5b7"
+      "color": "#b8c2ab"
     },
     {
       "id": "t2-ngu-1-2",
@@ -557,7 +557,7 @@
         [0.2, 0.2]
       ],
       "floorMaterial": "da",
-      "floorColor": "#e6ddce"
+      "floorColor": "#f2ede1"
     },
     {
       "id": "t2-ngu-1",

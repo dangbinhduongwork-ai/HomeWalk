@@ -1,13 +1,35 @@
-import { Group, Mesh, Vector3 } from 'three';
+import type { HouseFile } from '../../schema/house-file';
+import { behindWall, solidPanels } from './occlusion';
+import {
+  Box3,
+  Frustum,
+  Group,
+  Matrix4,
+  Mesh,
+  Vector3,
+  type Camera,
+} from 'three';
 import type { Object3D, Scene } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Only small opaque parts in the same area are batched. Keep glass in the
+// Batch small opaque parts and matching contact strips. Keep glass in the
 // transparent sort, and animated doors and large meshes individually culled.
-export function createWalkBatches(model: Object3D) {
+export function createWalkBatches(model: Object3D, house?: HouseFile) {
   const bins = new Map<string, Mesh[]>();
   const combined = new Group();
   const originals: Mesh[] = [];
+  const boxes = new Map<Mesh, Box3>();
+  const panels = house ? solidPanels(house) : [];
+  const frustum = new Frustum(),
+    matrix = new Matrix4();
+  const hidden: Mesh[] = [];
+  function track(node: Mesh) {
+    if (!node.geometry.boundingBox) node.geometry.computeBoundingBox();
+    boxes.set(
+      node,
+      node.geometry.boundingBox!.clone().applyMatrix4(node.matrixWorld),
+    );
+  }
   const center = new Vector3();
   model.updateWorldMatrix(true, true);
   model.traverseVisible((node) => {
@@ -16,13 +38,17 @@ export function createWalkBatches(model: Object3D) {
       'isInstancedMesh' in node ||
       'isSkinnedMesh' in node ||
       node.children.length ||
-      Array.isArray(node.material) ||
-      node.material.transparent ||
       node.matrixWorld.determinant() <= 0
     )
       return;
     for (let parent: Object3D | null = node; parent; parent = parent.parent)
       if (parent.name === 'sliding-panel') return;
+    track(node);
+    if (
+      Array.isArray(node.material) ||
+      (node.material.transparent && node.material.name !== 'wall-crease')
+    )
+      return;
     const geometry = node.geometry;
     if (
       !geometry.attributes.position ||
@@ -64,10 +90,31 @@ export function createWalkBatches(model: Object3D) {
     batch.renderOrder = source.renderOrder;
     batch.layers.mask = source.layers.mask;
     combined.add(batch);
+    track(batch);
+    for (const node of meshes) boxes.delete(node);
     originals.push(...meshes);
   }
   return {
-    draw(scene: Scene, render: () => void) {
+    draw(scene: Scene, render: () => void, camera?: Camera) {
+      if (camera) {
+        camera.updateMatrixWorld();
+        frustum.setFromProjectionMatrix(
+          matrix.multiplyMatrices(
+            camera.projectionMatrix,
+            camera.matrixWorldInverse,
+          ),
+        );
+        for (const [mesh, bounds] of boxes) {
+          if (
+            mesh.visible &&
+            (!frustum.intersectsBox(bounds) ||
+              behindWall(bounds, camera.position, panels))
+          ) {
+            mesh.visible = false;
+            hidden.push(mesh);
+          }
+        }
+      }
       // Keep the editable scene intact for the camera, measuring and picking.
       for (const node of originals) node.visible = false;
       scene.add(combined);
@@ -75,6 +122,8 @@ export function createWalkBatches(model: Object3D) {
         render();
       } finally {
         scene.remove(combined);
+        for (const node of hidden) node.visible = true;
+        hidden.length = 0;
         for (const node of originals) node.visible = true;
       }
     },
@@ -82,6 +131,7 @@ export function createWalkBatches(model: Object3D) {
       for (const node of combined.children)
         if (node instanceof Mesh) node.geometry.dispose();
       combined.clear();
+      boxes.clear();
       originals.length = 0;
     },
   };

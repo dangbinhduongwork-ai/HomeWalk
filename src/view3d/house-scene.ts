@@ -1,12 +1,15 @@
 import { snapToEdge } from './walk/edge-snap';
 import {
   Box3,
+  DoubleSide,
+  CircleGeometry,
   Group,
   MathUtils,
   Mesh,
   MeshStandardMaterial,
   Scene,
 } from 'three';
+import { InteriorLight, lightWall, wallLightUV } from './interior-light';
 import { FloorOcclusion } from './floor-occlusion';
 import { siteMaterials } from '../schema/site';
 import { buildRoof, roofBounds } from './roof';
@@ -71,6 +74,13 @@ export class HouseScene {
   #customMaterials = new Map<string, MeshStandardMaterial>();
   #usedMaterials = new Set<string>();
   #floorShade = new FloorOcclusion();
+  #bounce = new InteriorLight();
+  #night = false;
+  setNight(enabled: boolean) {
+    this.#night = enabled;
+    for (const material of this.#customMaterials.values())
+      if (material.lightMap) material.lightMapIntensity = enabled ? 0.13 : 1;
+  }
   #highlight = new MeshStandardMaterial({
     color: 0x43b8ca,
     emissive: 0x146c7c,
@@ -116,6 +126,7 @@ export class HouseScene {
     this.#changed = false;
     this.#sliders = [];
     this.#floorShade.update(house);
+    this.#bounce.update(house);
     this.#usedMaterials.clear();
     const previous = this.#parts;
     this.#parts = new Map();
@@ -193,7 +204,7 @@ export class HouseScene {
       list.push(wall);
       wallsByLevel.set(wall.levelId, list);
     }
-    for (const wall of house.walls) {
+    for (const [slot, wall] of house.walls.entries()) {
       const level = levels.get(wall.levelId);
       const parent = this.#levels.get(wall.levelId)?.group;
       if (!level || !parent) continue;
@@ -227,13 +238,26 @@ export class HouseScene {
       const material = this.#materialFor(
         glazed ? 'windowFrame' : finishFor(wall.material, 'paint'),
         wall.color,
+        false,
+        undefined,
+        !glazed ? this.#bounce.texture : undefined,
       );
       const target: HouseSelection = { kind: 'walls', id: wall.id };
       const phaseX = wall.start[0] * cos + wall.start[1] * sin;
       const body = this.#sync(
         previous,
         `wall:${wall.id}`,
-        [length, height, wall.thickness, cuts, phaseX, glazed],
+        [
+          length,
+          height,
+          wall.thickness,
+          cuts,
+          phaseX,
+          glazed,
+          slot,
+          this.#bounce.rows,
+          !!this.#bounce.texture,
+        ],
         (group) => {
           const panels = wallPanels(length, height, cuts);
           if (glazed) {
@@ -262,7 +286,12 @@ export class HouseScene {
               phaseX,
             ),
           );
-          if (boxes.length) group.add(mesh(joinBoxes(boxes), material));
+          if (boxes.length) {
+            const geometry = joinBoxes(boxes);
+            if (this.#bounce.texture)
+              wallLightUV(geometry, slot, length, height, this.#bounce.rows);
+            group.add(mesh(geometry, material));
+          }
         },
       );
       this.#targets.set(body, target);
@@ -863,6 +892,7 @@ export class HouseScene {
   dispose(): void {
     disposeGeometry(this.model);
     this.#floorShade.dispose();
+    this.#bounce.dispose();
     disposeMaterials(this.#materials);
     for (const material of this.#customMaterials.values()) material.dispose();
     this.#customMaterials.clear();
@@ -886,15 +916,38 @@ export class HouseScene {
     color?: string,
     ceiling = false,
     shade?: DataTexture,
+    bounce?: DataTexture,
   ): MeshStandardMaterial {
     const base = this.#materials[finish];
-    if (!color && !ceiling && !shade) return base;
-    const key = `${finish}:${color?.toLowerCase() ?? 'default'}:${ceiling}:${shade?.uuid ?? ''}`;
+    if (!color && !ceiling && !shade && !bounce) return base;
+    const key = `${finish}:${color?.toLowerCase() ?? 'default'}:${ceiling}:${shade?.uuid ?? ''}:${bounce?.uuid ?? ''}`;
     this.#usedMaterials.add(key);
     let material = this.#customMaterials.get(key);
     if (!material) {
       material = color ? createFinishMaterial(base, color) : base.clone();
-      if (shade) material.aoMap = shade;
+      if (shade) {
+        material.aoMap = shade;
+        material.onBeforeCompile = (shader) => {
+          shader.fragmentShader = shader.fragmentShader.replace(
+            '#include <aomap_fragment>',
+            `
+            #include <aomap_fragment>
+            // Reduce the studio environment reflected through the roof.
+            // Retain sunlight and the room's warm direct illumination.
+            reflectedLight.indirectSpecular *= .42;
+            reflectedLight.indirectDiffuse *= .84;
+            #ifdef USE_CLEARCOAT
+              clearcoatSpecularIndirect *= .42;
+            #endif
+          `,
+          );
+        };
+      }
+      if (bounce) {
+        lightWall(material, bounce);
+        material.shadowSide = DoubleSide;
+        material.lightMapIntensity = this.#night ? 0.13 : 1;
+      }
       // A finished ceiling shares its plane with the underside of the next
       // slab. Prefer the finish in the depth buffer without moving geometry.
       if (ceiling) {
@@ -938,7 +991,49 @@ export class HouseScene {
           ceiling,
           origin,
         );
-        if (geometry) group.add(mesh(geometry, material, !ceiling));
+        if (geometry) {
+          // The underside faces the room. It must block direct sun even
+          // when the exterior roof skin is hidden for an orbit cutaway.
+          const surface = mesh(geometry, material);
+          surface.receiveShadow = !ceiling;
+          group.add(surface);
+          if (ceiling && !holes.length) {
+            const rectangle = roofBounds(polygon);
+            if (!rectangle || Math.min(rectangle.width, rectangle.depth) < 0.95)
+              return;
+            const { width, depth, x, z } = rectangle;
+            const cols = Math.min(4, Math.ceil(width / 3.2)),
+              rows = Math.min(5, Math.ceil(depth / 3.2));
+            const spots = [];
+            for (let i = 0; i < cols; i++)
+              for (let j = 0; j < rows; j++) {
+                spots.push(
+                  new CircleGeometry(0.061, 12)
+                    .rotateX(Math.PI / 2)
+                    .translate(
+                      x -
+                        origin[0] +
+                        (cols === 1
+                          ? 0
+                          : (i / (cols - 1) - 0.5) * (width - 1.65)),
+                      -0.006,
+                      z -
+                        origin[1] +
+                        (rows === 1
+                          ? 0
+                          : (j / (rows - 1) - 0.5) * (depth - 1.65)),
+                    ),
+                );
+              }
+            const lamps = mesh(
+              joinBoxes(spots),
+              this.#materials.downlight,
+              false,
+            );
+            lamps.raycast = () => {};
+            group.add(lamps);
+          }
+        }
       },
     );
     if (target) this.#targets.set(group, target);

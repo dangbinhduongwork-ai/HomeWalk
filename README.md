@@ -31,6 +31,14 @@ Phần đường nối thêm, cây tự động, đá, lối dạo và viền m�
 
 Bề mặt cỏ và vỏ cây sử dụng [Leafy Grass](https://polyhaven.com/a/leafy_grass) của Charlotte Baglioni và [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) của Rob Tuytel từ Poly Haven, [CC0](https://polyhaven.com/license). Các tệp WebP nằm trong `public/garden`, dùng trực tiếp từ máy chủ HomeWalk.
 
+### Phòng khách và chế độ đi bộ
+
+![Góc nhìn từ cửa phòng khách tầng 2](docs/homewalk-living.webp)
+
+Chọn **Đi bộ → Đến phòng → Nhìn từ cửa · Phòng khách · Tầng 2** để nhìn từ cửa vào kệ gỗ và dọc hành lang. Bấm **Vị trí trước** để trở về vị trí và góc nhìn đã dùng. Góc này được tính lại theo cửa, sofa và kệ khi bạn sửa nhà. Nếu lối vào bị chắn, ứng dụng sẽ ẩn lựa chọn này.
+
+Ánh sáng hắt và bóng tiếp xúc trên tường được tính sẵn theo thiết kế. Cây, sách, bình gốm và đèn trần nhỏ là chi tiết minh họa. Chúng không tạo thêm hạng mục trong dự toán. Khi đi bộ, HomeWalk chỉ vẽ cỏ 3D ở gần và lọc các cụm cây nằm ngoài khung hình. Trên điện thoại, ứng dụng bỏ qua vật thể bị tường che kín và tự giảm độ phân giải khi nhiều khung hình liên tiếp bị chậm. Khi dừng, hình ảnh trở lại độ phân giải xem ban đầu.
+
 ### Bản công khai và bản cá nhân
 
 Trang chủ luôn hiển thị bản [nhà 6 × 20 m](public/samples/nha-6x20-loi-vao-tang-2.json) được đóng gói khi build. Để cập nhật bản công khai, thay tệp mẫu này rồi build và triển khai lại. Các chỉnh sửa trong trình duyệt chỉ lưu trên máy đang dùng.

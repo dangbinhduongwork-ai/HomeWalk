@@ -63,9 +63,9 @@ export function sprayTexture() {
         ctx.save();
         ctx.translate(x + dx * t, y + dy * t);
         ctx.rotate(angle + (k % 2 ? 1 : -1) * (0.23 + random() * 1.5));
-        const l = 11 + random() * 20,
+        const l = 9 + random() * 20,
           b = l * (0.13 + random() * 0.21);
-        const v = Math.floor(104 + random() * 122);
+        const v = Math.floor(85 + random() * 161);
         ctx.fillStyle =
           'rgb(' + v + ',' + (v + 9) + ',' + Math.floor(v * 0.75) + ')';
         ctx.beginPath();
@@ -73,7 +73,7 @@ export function sprayTexture() {
         ctx.quadraticCurveTo(b * 1.9, -l * 0.35, 0, -l);
         ctx.quadraticCurveTo(-b * 1.6, -l * 0.48, 0, 0);
         ctx.fill();
-        ctx.fillStyle = 'rgba(255,255,222,.23)';
+        ctx.fillStyle = 'rgba(255,251,214,.28)';
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.quadraticCurveTo(b * 1.9, -l * 0.35, 0, -l);
@@ -93,7 +93,7 @@ export function canopyMaterial(map: Texture) {
   const material = new MeshLambertMaterial({
     map,
     side: DoubleSide,
-    alphaTest: 0.37,
+    alphaTest: 0.41,
     vertexColors: true,
   });
   // Smooth outward crown normals are shared by both sides of a leaf.
@@ -106,7 +106,7 @@ export function canopyMaterial(map: Texture) {
       .replace(
         '#include <map_fragment>',
         `
-      vec4 leaf = texture2D(map,vMapUv,-.85);
+      vec4 leaf = texture2D(map,vMapUv,-.56);
       diffuseColor *= vec4(leaf.rgb / max(.48,leaf.a),leaf.a);
     `,
       )
@@ -115,7 +115,9 @@ export function canopyMaterial(map: Texture) {
         `
       #if NUM_DIR_LIGHTS > 0
         float rim=pow(max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction)),3.);
-        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.019+.096*rim)*vec3(1.,.95,.58);
+        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.014+.127*rim)*vec3(1.,.95,.62);
+        float gloss = max(0.,dot(normal,normalize(directionalLights[0].direction + normalize(vViewPosition))));
+        outgoingLight+=directionalLights[0].color * pow(gloss,12.) * .038 * leaf.r;
       #endif
       #include <opaque_fragment>
     `,
@@ -151,10 +153,10 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
     uv: number[] = [],
     indices: number[] = [];
   const up = new Vector3(0, 1, 0);
-  const root = shrub ? 0.04 : 0.31 + rand() * 0.07;
+  const root = shrub ? 0.04 : 0.248 + rand() * 0.124;
   const top = new Vector3((rand() - 0.5) * 0.08, 0.78, (rand() - 0.5) * 0.08);
   const fork = top.clone().multiplyScalar(root / 0.78);
-  const trunk = shrub ? 0.035 : 0.028;
+  const trunk = shrub ? 0.035 : 0.022;
   function limb(a: Vector3, b: Vector3, r: number, tip: number, main = false) {
     const delta = b.clone().sub(a),
       len = delta.length();
@@ -189,7 +191,7 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
       .normalize()
       .applyAxisAngle(axis.clone().normalize(), rotation);
     const i = positions.length / 3;
-    const shade = 0.56 + rand() * 0.88;
+    const shade = 0.59 + rand() * 0.85;
     for (const [u, v] of [
       [0, 0],
       [1, 0],
@@ -201,25 +203,42 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
         .addScaledVector(axis, v)
         .addScaledVector(transverse, (u - 0.5) * width);
       const n = p.clone().sub(new Vector3(0, (root + 1) * 0.5, 0));
-      n.y += 0.23;
+      n.y += 0.14;
       n.normalize();
       const l = (0.63 + v * 0.66) * shade * (0.66 + p.y * 0.51);
       positions.push(p.x, p.y, p.z);
       normals.push(n.x, n.y, n.z);
-      colors.push(l, l, l);
+      colors.push(l * (0.83 + v * 0.21), l, l * (0.94 - v * 0.05));
       uv.push(u, v);
     }
     indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
   }
-  limb(new Vector3(0, 0, 0), fork, trunk * 1.27, trunk * 0.77, true);
+  if (!shrub) {
+    const foot = fork.clone().multiplyScalar(0.22);
+    limb(new Vector3(), foot, trunk * 1.63, trunk * 1.07, true);
+    limb(foot, fork, trunk * 1.07, trunk * 0.76, true);
+    if (!compact)
+      for (let i = 0; i < 5; i++) {
+        const angle = i * 2.4;
+        limb(
+          foot,
+          new Vector3(0.068 * Math.sin(angle), 0.004, 0.068 * Math.cos(angle)),
+          0.013,
+          0.003,
+        );
+      }
+  } else limb(new Vector3(), fork, trunk, trunk * 0.77);
   limb(fork, top, trunk * 0.8, 0.006, true);
-  const n = shrub ? 8 : compact ? 10 : 14;
-  const twigCount = compact ? 3 : 4;
+  const n = shrub ? 7 : compact ? 10 : 15;
+  const twigCount = shrub ? 2 : compact ? 3 : 4;
   const fans = compact ? 3 : 5;
   for (let j = 0; j < n; j++) {
     const t = j / n;
     const a = j * 2.39996 + rand() * 0.32;
-    const r = (0.25 + rand() * 0.13) * Math.sqrt(1 - t * 0.77);
+    // Distinct crown profiles, with off-axis leaders instead of cones.
+    const round = 1 - Math.pow((t - 0.37) * 1.34, 2);
+    const r =
+      (0.265 + rand() * 0.136) * Math.sqrt(round) * (seed % 3 === 0 ? 0.85 : 1);
     const joint = fork.clone().lerp(top, t * 0.9);
     const center = new Vector3(
       Math.cos(a) * r,
@@ -227,9 +246,13 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
       Math.sin(a) * r,
     );
     const elbow = joint.clone().lerp(center, 0.53);
-    elbow.y -= 0.05 * rand();
-    limb(joint, elbow, 0.014, 0.009);
-    limb(elbow, center, 0.009, 0.004);
+    elbow.y -= 0.072 * rand();
+    elbow.x += Math.sin(a) * 0.038;
+    elbow.z -= Math.cos(a) * 0.038;
+    if (!shrub || !compact) {
+      limb(joint, elbow, 0.012, 0.007);
+      limb(elbow, center, 0.007, 0.003);
+    }
     for (let k = 0; k < twigCount; k++) {
       const angle = a + k * 2.4 + rand() * 0.5;
       const tip = center
@@ -241,14 +264,16 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
             Math.sin(angle) * 0.092,
           ),
         );
-      limb(center, tip, 0.004, 0.001);
+      if (!compact) limb(center, tip, 0.004, 0.001);
       for (let f = 0; f < fans; f++) {
         const theta = angle + f * 2.4;
         const dir = new Vector3(
           Math.sin(theta),
           rand() * 2.15 - 0.56,
           Math.cos(theta),
-        ).setLength((compact ? 0.235 : 0.19) * (0.72 + rand() * 0.57));
+        ).setLength(
+          (shrub ? 0.305 : compact ? 0.265 : 0.2) * (0.72 + rand() * 0.57),
+        );
         spray(
           tip,
           dir,
@@ -299,9 +324,9 @@ export function addGrove(
       stems.setMatrixAt(i, shape.matrix);
       crown.setMatrixAt(i, shape.matrix);
       const tint = new Color().setHSL(
-        0.194 + rand() * 0.067,
-        0.34 + rand() * 0.18,
-        0.14 + rand() * 0.089,
+        0.196 + rand() * 0.071,
+        0.27 + rand() * 0.16,
+        0.125 + rand() * 0.093,
       );
       crown.setColorAt(i, tint);
     });
