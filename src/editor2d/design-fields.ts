@@ -291,7 +291,7 @@ export function gardenForm(
   const form = createPropertyForm({
     title: 'Sân vườn & ánh sáng',
     detail:
-      'Cây tự động nằm ngoài nhà. Đặt thêm từng cây trên mặt bằng để chỉnh đúng vị trí.',
+      'Cây lớn và cây nhỏ được bố trí trong bán kính 50 m tính từ tâm nhà. Đặt số cây về 0 để ẩn từng nhóm.',
     fields: [
       choice('lawn', 'Nền sân', settings.lawn ? 'yes' : 'no', {
         yes: 'Thảm cỏ',
@@ -299,12 +299,38 @@ export function gardenForm(
       }),
       {
         name: 'trees',
-        label: 'Cây tự động (0–36)',
+        label: 'Cây nhỏ gần nhà (0–36)',
         integer: true,
         rule: 'nonNegative',
         max: 36,
         value: String(settings.trees),
       },
+      {
+        name: 'groveTrees',
+        label: 'Cây lớn quanh nhà (0–160)',
+        integer: true,
+        rule: 'nonNegative',
+        max: 160,
+        value: String(settings.groveTrees ?? 0),
+      },
+      choice(
+        'gardenPath',
+        'Lối dạo & bồn cây',
+        settings.gardenPath ? 'yes' : 'no',
+        {
+          yes: 'Hiện trên thảm cỏ',
+          no: 'Ẩn',
+        },
+      ),
+      choice(
+        'extendRoad',
+        'Đường trước nhà',
+        settings.extendRoad ? 'yes' : 'no',
+        {
+          yes: 'Nối đến rìa vườn trong 3D',
+          no: 'Theo chiều dài đã vẽ',
+        },
+      ),
       {
         name: 'sunAzimuth',
         label: 'Góc từ hướng Bắc',
@@ -334,6 +360,9 @@ export function gardenForm(
           landscape: {
             lawn: v.lawn === 'yes',
             trees: Number(v.trees),
+            groveTrees: Number(v.groveTrees),
+            gardenPath: v.gardenPath === 'yes',
+            extendRoad: v.extendRoad === 'yes',
             sunAzimuth: Number(v.sunAzimuth),
             sunElevation: Number(v.sunElevation),
           },

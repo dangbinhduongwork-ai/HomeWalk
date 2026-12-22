@@ -156,6 +156,9 @@ const houseFileShape = z.strictObject({
       .strictObject({
         lawn: z.boolean(),
         trees: number.int().min(0).max(36),
+        groveTrees: number.int().min(0).max(160).optional(),
+        gardenPath: z.boolean().optional(),
+        extendRoad: z.boolean().optional(),
         sunAzimuth: number.min(0).max(360),
         sunElevation: number.min(1).max(90),
       })

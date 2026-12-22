@@ -4,6 +4,7 @@ import {
   MeshStandardMaterial,
   MeshPhysicalMaterial,
 } from 'three';
+import { sprayTexture } from './garden-trees';
 import { createTextureLibrary, type PbrTextures } from './textures';
 
 import { DEFAULT_FINISH_COLORS } from '../schema/finishes';
@@ -108,7 +109,10 @@ export function createMaterials(
       sheenRoughness: 0.86,
     }),
     leaves: new MeshStandardMaterial({
-      color: 0x54853e,
+      color: 0x789944,
+      map: typeof document === 'undefined' ? null : sprayTexture(),
+      alphaTest: 0.34,
+      side: DoubleSide,
       vertexColors: true,
       roughness: 0.92,
     }),
@@ -170,4 +174,5 @@ export function disposeMaterials(
   const { textures, ...entries } = materials;
   for (const material of Object.values(entries)) material.dispose();
   textures?.dispose();
+  materials.leaves.map?.dispose();
 }

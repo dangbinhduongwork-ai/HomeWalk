@@ -6,8 +6,11 @@
     "landscape": {
       "lawn": true,
       "trees": 12,
+      "groveTrees": 120,
+      "gardenPath": true,
+      "extendRoad": true,
       "sunAzimuth": 52,
-      "sunElevation": 32
+      "sunElevation": 37
     }
   },
   "levels": [

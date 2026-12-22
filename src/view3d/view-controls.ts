@@ -7,6 +7,7 @@ import { siteOutline } from '../schema/site';
 export const viewpoints = {
   perspective: 'Phối cảnh',
   overview: 'Toàn cảnh nhà',
+  garden: 'Nhìn từ vườn',
   top: 'Từ trên xuống',
   front: 'Mặt trước',
   back: 'Mặt sau',
@@ -28,6 +29,7 @@ export function viewDirection(
       isolatedAngle === undefined ? [1.05, 0.99, -1.15] : [0.48, 0.43, 1],
     // Look along the house in portrait, across it in landscape.
     overview: [Math.min(1.9, Math.max(0.16, aspect - 0.4)), 0.95, -1],
+    garden: [0.36, 0.39, -1],
     top: [0, 1, 0.00001],
     front: [0, 0, -1],
     back: [0, 0, 1],
@@ -98,6 +100,7 @@ export function entryView(
   upper: Level,
   camera: PerspectiveCamera,
   verticalSpace: number,
+  aerial = false,
 ) {
   const { left, top, width, height } = building;
   const street = ground + entry.road.startHeight;
@@ -127,10 +130,26 @@ export function entryView(
       corner.clone().setY(upper.elevation + upper.height),
     );
   }
-  const angle = yaw + 0.39;
+  if (aerial) {
+    target.addScaledVector(
+      side,
+      Math.min(1, halfWidth * 0.32) *
+        Math.min(1, Math.max(0, camera.aspect - 1)),
+    );
+    for (const x of [-halfWidth, halfWidth]) {
+      points.push(
+        faceCenter
+          .clone()
+          .addScaledVector(front, -halfDepth * 2)
+          .addScaledVector(side, x)
+          .setY(upper.elevation + upper.height),
+      );
+    }
+  }
+  const angle = yaw + (aerial ? -0.36 : 0.39);
   const direction = new Vector3(
     Math.sin(angle),
-    0.07,
+    aerial ? 0.39 : 0.07,
     Math.cos(angle),
   ).normalize();
   const distance = fitPoints(points, target, direction, camera, verticalSpace);

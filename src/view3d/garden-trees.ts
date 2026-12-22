@@ -1,0 +1,314 @@
+import {
+  BufferGeometry,
+  CanvasTexture,
+  Color,
+  CylinderGeometry,
+  DoubleSide,
+  Float32BufferAttribute,
+  Group,
+  InstancedMesh,
+  MeshLambertMaterial,
+  Object3D,
+  Quaternion,
+  RepeatWrapping,
+  SRGBColorSpace,
+  TextureLoader,
+  Vector3,
+  type Material,
+  type Texture,
+} from 'three';
+import { joinBoxes } from './meshes';
+import { seededRandom } from './seeded-random';
+import type { Tree } from './garden-layout';
+
+// One cutout shared by all the sprays. Each leaf has a brighter folded
+// edge and a darker underside. The alpha channel also shapes the shadow.
+export function sprayTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const random = seededRandom(317);
+  ctx.lineCap = 'round';
+  function twig(
+    x: number,
+    y: number,
+    angle: number,
+    len: number,
+    depth: number,
+  ) {
+    const dx = Math.sin(angle) * len,
+      dy = -Math.cos(angle) * len;
+    const bx = x + dx,
+      by = y + dy;
+    ctx.lineWidth = depth * 1.2 + 0.7;
+    ctx.strokeStyle = '#756944';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(bx, by);
+    ctx.stroke();
+    if (depth) {
+      for (let k = -1; k <= 1; k++) {
+        const t = k === 0 ? 1 : 0.38 + random() * 0.6;
+        twig(
+          x + dx * t,
+          y + dy * t,
+          angle + k * (0.53 + random() * 0.73) + random() * 0.39 - 0.195,
+          len * (0.59 + random() * 0.19),
+          depth - 1,
+        );
+      }
+    } else {
+      for (let k = 0; k < 10; k++) {
+        const t = k * 0.114;
+        ctx.save();
+        ctx.translate(x + dx * t, y + dy * t);
+        ctx.rotate(angle + (k % 2 ? 1 : -1) * (0.23 + random() * 1.5));
+        const l = 11 + random() * 20,
+          b = l * (0.13 + random() * 0.21);
+        const v = Math.floor(104 + random() * 122);
+        ctx.fillStyle =
+          'rgb(' + v + ',' + (v + 9) + ',' + Math.floor(v * 0.75) + ')';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(b * 1.9, -l * 0.35, 0, -l);
+        ctx.quadraticCurveTo(-b * 1.6, -l * 0.48, 0, 0);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,222,.23)';
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(b * 1.9, -l * 0.35, 0, -l);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+  }
+  for (const a of [-0.8, 0.82, -0.25, 0.32, 0])
+    twig(256, 482, a, 119 + random() * 22, 3);
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  return map;
+}
+
+export function canopyMaterial(map: Texture) {
+  const material = new MeshLambertMaterial({
+    map,
+    side: DoubleSide,
+    alphaTest: 0.37,
+    vertexColors: true,
+  });
+  // Smooth outward crown normals are shared by both sides of a leaf.
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <normal_fragment_begin>',
+        '#include <normal_fragment_begin>\nnormal *= faceDirection;',
+      )
+      .replace(
+        '#include <map_fragment>',
+        `
+      vec4 leaf = texture2D(map,vMapUv,-.85);
+      diffuseColor *= vec4(leaf.rgb / max(.48,leaf.a),leaf.a);
+    `,
+      )
+      .replace(
+        '#include <opaque_fragment>',
+        `
+      #if NUM_DIR_LIGHTS > 0
+        float rim=pow(max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction)),3.);
+        outgoingLight+=diffuseColor.rgb*directionalLights[0].color*(.019+.096*rim)*vec3(1.,.95,.58);
+      #endif
+      #include <opaque_fragment>
+    `,
+      );
+  };
+  return material;
+}
+
+export function barkMaterial(redraw: () => void) {
+  const material = new MeshLambertMaterial({ color: 0x655139 });
+  const bark = new TextureLoader().load(
+    import.meta.env.BASE_URL + 'garden/bark.webp',
+    () => {
+      material.map = bark;
+      material.color.setHex(0xdacfb9);
+      material.needsUpdate = true;
+      redraw();
+    },
+  );
+  bark.colorSpace = SRGBColorSpace;
+  bark.wrapS = bark.wrapT = RepeatWrapping;
+  return { material, bark };
+}
+
+// Each species is grown once in a unit box. Instancing keeps the number
+// of draw calls independent of the number of trees.
+export function broadleaf(seed: number, compact: boolean, shrub = false) {
+  const rand = seededRandom(seed);
+  const branches: BufferGeometry[] = [];
+  const positions: number[] = [],
+    normals: number[] = [],
+    colors: number[] = [],
+    uv: number[] = [],
+    indices: number[] = [];
+  const up = new Vector3(0, 1, 0);
+  const root = shrub ? 0.04 : 0.31 + rand() * 0.07;
+  const top = new Vector3((rand() - 0.5) * 0.08, 0.78, (rand() - 0.5) * 0.08);
+  const fork = top.clone().multiplyScalar(root / 0.78);
+  const trunk = shrub ? 0.035 : 0.028;
+  function limb(a: Vector3, b: Vector3, r: number, tip: number, main = false) {
+    const delta = b.clone().sub(a),
+      len = delta.length();
+    const geo = new CylinderGeometry(
+      tip,
+      r,
+      len,
+      main ? 9 : compact ? 4 : 5,
+      1,
+      true,
+    );
+    const uvs = geo.getAttribute('uv');
+    for (let j = 0; j < uvs.count; j++)
+      uvs.setXY(j, uvs.getX(j), uvs.getY(j) * Math.min(3, len / (r * 6)));
+    const c = a.clone().lerp(b, 0.5);
+    branches.push(
+      geo
+        .applyQuaternion(
+          new Quaternion().setFromUnitVectors(up, delta.normalize()),
+        )
+        .translate(c.x, c.y, c.z),
+    );
+  }
+  function spray(
+    base: Vector3,
+    axis: Vector3,
+    width: number,
+    rotation: number,
+  ) {
+    const transverse = new Vector3()
+      .crossVectors(axis, up)
+      .normalize()
+      .applyAxisAngle(axis.clone().normalize(), rotation);
+    const i = positions.length / 3;
+    const shade = 0.56 + rand() * 0.88;
+    for (const [u, v] of [
+      [0, 0],
+      [1, 0],
+      [1, 1],
+      [0, 1],
+    ] as const) {
+      const p = base
+        .clone()
+        .addScaledVector(axis, v)
+        .addScaledVector(transverse, (u - 0.5) * width);
+      const n = p.clone().sub(new Vector3(0, (root + 1) * 0.5, 0));
+      n.y += 0.23;
+      n.normalize();
+      const l = (0.63 + v * 0.66) * shade * (0.66 + p.y * 0.51);
+      positions.push(p.x, p.y, p.z);
+      normals.push(n.x, n.y, n.z);
+      colors.push(l, l, l);
+      uv.push(u, v);
+    }
+    indices.push(i, i + 1, i + 2, i, i + 2, i + 3);
+  }
+  limb(new Vector3(0, 0, 0), fork, trunk * 1.27, trunk * 0.77, true);
+  limb(fork, top, trunk * 0.8, 0.006, true);
+  const n = shrub ? 8 : compact ? 10 : 14;
+  const twigCount = compact ? 3 : 4;
+  const fans = compact ? 3 : 5;
+  for (let j = 0; j < n; j++) {
+    const t = j / n;
+    const a = j * 2.39996 + rand() * 0.32;
+    const r = (0.25 + rand() * 0.13) * Math.sqrt(1 - t * 0.77);
+    const joint = fork.clone().lerp(top, t * 0.9);
+    const center = new Vector3(
+      Math.cos(a) * r,
+      root + (1 - root) * (0.21 + t * 0.65 + rand() * 0.09),
+      Math.sin(a) * r,
+    );
+    const elbow = joint.clone().lerp(center, 0.53);
+    elbow.y -= 0.05 * rand();
+    limb(joint, elbow, 0.014, 0.009);
+    limb(elbow, center, 0.009, 0.004);
+    for (let k = 0; k < twigCount; k++) {
+      const angle = a + k * 2.4 + rand() * 0.5;
+      const tip = center
+        .clone()
+        .add(
+          new Vector3(
+            Math.cos(angle) * 0.092,
+            (rand() - 0.4) * 0.15,
+            Math.sin(angle) * 0.092,
+          ),
+        );
+      limb(center, tip, 0.004, 0.001);
+      for (let f = 0; f < fans; f++) {
+        const theta = angle + f * 2.4;
+        const dir = new Vector3(
+          Math.sin(theta),
+          rand() * 2.15 - 0.56,
+          Math.cos(theta),
+        ).setLength((compact ? 0.235 : 0.19) * (0.72 + rand() * 0.57));
+        spray(
+          tip,
+          dir,
+          dir.length() * (0.96 + rand() * 0.46),
+          rand() * Math.PI,
+        );
+      }
+    }
+  }
+  const canopy = new BufferGeometry();
+  canopy.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  canopy.setAttribute('color', new Float32BufferAttribute(colors, 3));
+  canopy.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+  canopy.setAttribute('uv', new Float32BufferAttribute(uv, 2));
+  canopy.setIndex(indices);
+  const wood = joinBoxes(branches);
+  canopy.computeBoundingBox();
+  const bounds = canopy.boundingBox!;
+  const span =
+    Math.max(-bounds.min.x, bounds.max.x, -bounds.min.z, bounds.max.z) * 2;
+  const height = bounds.max.y;
+  for (const part of [canopy, wood]) part.scale(1 / span, 1 / height, 1 / span);
+  return { canopy, wood };
+}
+
+export function addGrove(
+  group: Group,
+  trees: Tree[],
+  leaves: Material,
+  bark: Material,
+  compact: boolean,
+  shrub = false,
+) {
+  const rand = seededRandom(141);
+  const shape = new Object3D();
+  const varieties = shrub ? 1 : 3;
+  for (let j = 0; j < varieties; j++) {
+    const batch = trees.filter((_, i) => i % varieties === j);
+    if (!batch.length) continue;
+    const { canopy, wood } = broadleaf(616 + j * 73, compact || shrub, shrub);
+    const crown = new InstancedMesh(canopy, leaves, batch.length);
+    const stems = new InstancedMesh(wood, bark, batch.length);
+    batch.forEach(({ x, z, size, height }, i) => {
+      shape.position.set(x, 0, z);
+      shape.scale.set(size, height, size);
+      shape.rotation.y = rand() * Math.PI * 2;
+      shape.updateMatrix();
+      stems.setMatrixAt(i, shape.matrix);
+      crown.setMatrixAt(i, shape.matrix);
+      const tint = new Color().setHSL(
+        0.194 + rand() * 0.067,
+        0.34 + rand() * 0.18,
+        0.14 + rand() * 0.089,
+      );
+      crown.setColorAt(i, tint);
+    });
+    for (const m of [crown, stems]) {
+      m.castShadow = m.receiveShadow = true;
+      m.renderOrder = m === crown ? 2 : 1;
+      group.add(m);
+    }
+  }
+}

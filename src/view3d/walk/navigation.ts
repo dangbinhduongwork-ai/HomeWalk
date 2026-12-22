@@ -17,6 +17,7 @@ import type {
   Room,
   Stair,
 } from '../../schema/house-file';
+import { gardenSite, gardenTrees } from '../garden-layout';
 import { stairTravel } from '../stair-layout';
 import { siteAt } from '../../schema/site';
 import { streetEntry } from '../../schema/street-entry';
@@ -82,6 +83,24 @@ export function createWalkWorld(house: HouseFile) {
     ]);
   }
   const barriers = [...wallBarriers(house), ...furnitureBarriers(house)];
+  const garden = gardenSite(house);
+  if (garden) {
+    for (const strip of garden.extensions)
+      strips.get(strip.levelId)?.push(strip);
+    const grade = house.levels.some((l) => l.elevation === 0)
+      ? 0
+      : Math.min(...house.levels.map((l) => l.elevation));
+    for (const tree of gardenTrees(garden.layout)) {
+      const trunk: Point2D = [garden.x + tree.x, garden.z + tree.z];
+      barriers.push({
+        start: trunk,
+        end: trunk,
+        halfThickness: tree.size * 0.031,
+        bottom: grade,
+        top: grade + tree.height,
+      });
+    }
+  }
   const lookup = barrierIndex(barriers);
   return {
     house,

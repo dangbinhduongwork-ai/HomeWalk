@@ -27,14 +27,19 @@ Các mảng có thể để rỗng. Trường có dấu `?` có thể bỏ qua, 
 
 ### `Landscape` · Sân vườn
 
-Khi có `meta.landscape`, cần đủ bốn giá trị sau.
+Khi có `meta.landscape`, cần đủ bốn giá trị `lawn`, `trees`, `sunAzimuth` và `sunElevation`. Ba trường có dấu hỏi là tùy chọn.
 
-| Trường         | Kiểu           | Ý nghĩa                                         |
-| -------------- | -------------- | ----------------------------------------------- |
-| `lawn`         | Boolean        | Bật thảm cỏ. Khi tắt, dùng màu nền sân.         |
-| `trees`        | Số nguyên 0–36 | Số cây tự động bên ngoài nhà.                   |
-| `sunAzimuth`   | Số 0–360       | Góc từ hướng Bắc theo chiều dương của mặt bằng. |
-| `sunElevation` | Số 1–90        | Góc cao của mặt trời so với đường chân trời.    |
+| Trường         | Kiểu            | Ý nghĩa                                                |
+| -------------- | --------------- | ------------------------------------------------------ |
+| `lawn`         | Boolean         | Bật thảm cỏ. Khi tắt, dùng màu nền sân.                |
+| `trees`        | Số nguyên 0–36  | Số cây nhỏ tự động gần nhà.                            |
+| `sunAzimuth`   | Số 0–360        | Góc từ hướng Bắc theo chiều dương của mặt bằng.        |
+| `sunElevation` | Số 1–90         | Góc cao của mặt trời so với đường chân trời.           |
+| `groveTrees?`  | Số nguyên 0–160 | Số cây lớn trong vườn, mặc định 0.                     |
+| `gardenPath?`  | Boolean         | Hiện lối dạo, bụi cây và đá khi bật cỏ, mặc định tắt.  |
+| `extendRoad?`  | Boolean         | Nối đường vào nhà tới rìa vườn trong 3D, mặc định tắt. |
+
+Cảnh 3D giới hạn các cây tự động trong bán kính 50 m tính từ tâm mặt bằng tầng đón khách, hoặc tâm nhà nếu không có cầu thang từ đường. Phần đường nối giữ cao độ và bề rộng của đường gốc. Cây và phần đường nối được dựng lại từ mặt bằng, không ghi vào khối lượng xây dựng. Đặt cả hai số lượng cây về 0 để bỏ cây tự động.
 
 Các tệp cũ mặc định có 12 cây, góc phương vị 145° và góc cao 36°. Thảm cỏ bật mặc định, trừ khi tệp đã có `meta.groundColor`. Cây và đá đặt thủ công được lưu trong `furniture`.
 

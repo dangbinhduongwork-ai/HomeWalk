@@ -264,7 +264,7 @@ async function showWalkPreview(): Promise<void> {
       () => openTab('blueprint-tab'),
       {
         editorLabel: resume ? 'Bản đang sửa' : undefined,
-        initialView: home && store.house === published ? 'overview' : undefined,
+        initialView: home && store.house === published ? 'garden' : undefined,
       },
     );
     pendingModel = pendingReset = false;

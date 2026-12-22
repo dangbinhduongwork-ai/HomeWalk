@@ -41,12 +41,16 @@ def homepage(browser, base):
     page = context.new_page()
     page.on("pageerror", lambda e: ERR.append(str(e)))
     requests = []
+    page.on("console", lambda m: ERR.append(m.text) if "Shader Error" in m.text else None)
     page.on("request", lambda r: requests.append(r.url) if ".json" in r.url else None)
     page.route("**/*.json*", lambda route: route.abort())
     page.goto(base)
     expect(page.locator("#house-name")).to_contain_text("6 × 20")
     expect(page.locator("#walk-tab")).to_have_attribute("aria-selected", "true")
     expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
+    expect(page.get_by_label("Góc nhìn 3D", exact=True).locator("option[value=garden]")).to_have_count(1)
+    page.wait_for_function("""() => performance.getEntriesByType('resource')
+        .some(r => r.name.endsWith('/garden/meadow.webp') && r.decodedBodySize > 0)""")
     assert not requests, requests
     draft = "localStorage.getItem('homewalk.house.v1')"
     assert page.evaluate(draft) is None
@@ -256,8 +260,12 @@ if __name__ == "__main__":
     with ThreadingHTTPServer(("127.0.0.1", 0), StaticApp) as server, sync_playwright() as driver:
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}/"
-        browser = driver.chromium.launch(channel=os.getenv("CHROME_CHANNEL", "chrome"),
-                                         args=["--enable-unsafe-swiftshader"])
+        executable = os.getenv("CHROME_EXECUTABLE")
+        browser = driver.chromium.launch(
+            executable_path=executable,
+            channel=None if executable else os.getenv("CHROME_CHANNEL", "chrome"),
+            args=["--enable-unsafe-swiftshader"],
+        )
         try:
             homepage(browser, base)
             desktop(browser, base)

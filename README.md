@@ -19,6 +19,20 @@ npm run dev
 
 Mở [HomeWalk](https://bduongismehome.vercel.app/) hoặc địa chỉ Vite hiển thị, thường là `http://localhost:5173`. Trang chủ mở thẳng mô hình 3D nhà 6 × 20 m có lối vào tầng 2. Chọn **Đi bộ** để vào nhà. Thiết bị thiếu WebGL 2 vẫn xem được mặt bằng hai tầng. Khách xem không cần tài khoản hay tệp JSON.
 
+### Sân vườn quanh nhà
+
+![Nhà 6 × 20 m nhìn từ vườn trong HomeWalk](docs/homewalk-garden.webp)
+
+Trang chủ mở góc **Nhìn từ vườn**. Trong **Tham quan → Đổi góc nhìn**, chọn **Toàn cảnh nhà** để nhìn qua trần tầng trên, hoặc **Nhìn từ vườn** để xem lại mặt tiền có mái. Chọn **Đi bộ** để bắt đầu từ mặt đường. Chế độ **Ban đêm** đổi ánh sáng bầu trời, cây và phòng khách.
+
+Trong **Chỉnh sửa → Sân vườn** (phím **G**), điều chỉnh cây gần nhà, cây lớn, lối dạo, phần đường nối dài và góc mặt trời. Chọn **Áp dụng cho 3D**. Mẫu 6 × 20 m bố trí 12 cây nhỏ và 120 cây lớn trong bán kính 50 m, lấy tâm ở (3 m, 10 m). Vị trí cây bám theo nhà, tránh công trình và lối vào. Khu đất chật có thể chứa ít cây hơn số yêu cầu.
+
+Phần đường nối thêm, cây tự động, đá, lối dạo và viền mái ở góc nhìn ngoại thất là chi tiết minh họa 3D. Chúng không làm thay đổi diện tích, bản vẽ hay dự toán của thiết kế. Dữ liệu cây và đường đặt thủ công vẫn được lưu như cũ. Bản điện thoại giữ vị trí cây, giảm số cụm lá, bụi cỏ và độ phân giải bóng. Ứng dụng sử dụng Three.js và WebGL 2.
+
+Bề mặt cỏ và vỏ cây sử dụng [Leafy Grass](https://polyhaven.com/a/leafy_grass) của Charlotte Baglioni và [Bark Brown 02](https://polyhaven.com/a/bark_brown_02) của Rob Tuytel từ Poly Haven, [CC0](https://polyhaven.com/license). Các tệp WebP nằm trong `public/garden`, dùng trực tiếp từ máy chủ HomeWalk.
+
+### Bản công khai và bản cá nhân
+
 Trang chủ luôn hiển thị bản [nhà 6 × 20 m](public/samples/nha-6x20-loi-vao-tang-2.json) được đóng gói khi build. Để cập nhật bản công khai, thay tệp mẫu này rồi build và triển khai lại. Các chỉnh sửa trong trình duyệt chỉ lưu trên máy đang dùng.
 
 Chọn **Chỉnh sửa** để bắt đầu từ căn nhà này, **Bản đang sửa** hoặc `/?du-an=1` để tiếp tục dự án đã tự lưu. Trong trình chỉnh sửa, chọn **Dự án → + Nhà mới** để tạo nhà trống, hoặc **Tải nhà mẫu** để mở [nhà có tầng âm 6 × 20 m](public/samples/nha-6x20-tang-am.json) hay [nhà ống hai tầng 5 × 20 m](public/samples/nha-ong-5x20.json).

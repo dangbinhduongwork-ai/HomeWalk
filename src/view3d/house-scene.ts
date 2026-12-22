@@ -10,6 +10,7 @@ import {
 import { FloorOcclusion } from './floor-occlusion';
 import { siteMaterials } from '../schema/site';
 import { buildRoof, roofBounds } from './roof';
+import { gardenSite } from './garden-layout';
 import { buildSite } from './site-mesh';
 import type { DataTexture, Material, Object3D, Raycaster } from 'three';
 import { detectRooms, doorSwingSign } from '../editor2d/geometry';
@@ -61,6 +62,9 @@ export class HouseScene {
   readonly scene = new Scene();
   readonly model = new Group();
   #materials: ReturnType<typeof createMaterials>;
+  get foliageMap() {
+    return this.#materials.leaves.map;
+  }
   get groundTextures() {
     return this.#materials.textures?.ground;
   }
@@ -86,6 +90,7 @@ export class HouseScene {
   >();
   #changed = false;
   #highestLevel = '';
+  #exterior = false;
   #isolated?: ReadonlySet<string>;
   #cutaway = false;
   #sliders: {
@@ -134,16 +139,22 @@ export class HouseScene {
       house.walls,
     );
     this.#syncFurniture(previous, house.furniture, levels);
-    for (const strip of house.site ?? []) {
-      const parent = this.#levels.get(strip.levelId)?.group;
-      if (!parent) continue;
+    const extensions = gardenSite(house)?.extensions ?? [];
+    for (const strip of [...(house.site ?? []), ...extensions]) {
+      const extra = extensions.indexOf(strip);
+      const level = this.#levels.get(strip.levelId);
+      if (!level) continue;
+      const parent = extra >= 0 ? this.model : level.group;
       const { color, surface } = siteMaterials[strip.finish];
       const top = this.#materialFor(surface, color);
       const side = this.#materialFor('concrete', '#848077');
       const white = this.#materialFor('paint', '#f5f4ea');
       const yellow = this.#materialFor('paint', '#ffcc48');
-      const group = this.#sync(previous, 'site:' + strip.id, [strip], (g) =>
-        buildSite(g, strip, top, side, white, yellow),
+      const group = this.#sync(
+        previous,
+        extra >= 0 ? 'road-extension:' + extra : 'site:' + strip.id,
+        [strip],
+        (g) => buildSite(g, strip, top, side, white, yellow),
       );
       this.#targets.set(group, { kind: 'site', id: strip.id });
       const slab = group.children[0];
@@ -161,7 +172,14 @@ export class HouseScene {
         strip.end[1] - strip.start[1],
         strip.end[0] - strip.start[0],
       );
-      this.#place(group, parent, strip.start[0], 0, strip.start[1], -angle);
+      this.#place(
+        group,
+        parent,
+        strip.start[0],
+        extra >= 0 ? level.elevation : 0,
+        strip.start[1],
+        -angle,
+      );
     }
     const openingsByWall = new Map<string, Opening[]>();
     for (const opening of house.openings) {
@@ -360,6 +378,58 @@ export class HouseScene {
       }
     }
 
+    // In the exterior view show the upper face of existing flat ceilings.
+    // Their room outlines, openings and actual height stay unchanged.
+    const highest = Math.max(...house.levels.map((l) => l.elevation));
+    for (const wall of house.walls) {
+      const level = levels.get(wall.levelId);
+      if (
+        !level ||
+        level.elevation !== highest ||
+        (wall.height ?? level.height) < level.height ||
+        wall.material === 'glass-railing'
+      )
+        continue;
+      const length = wallLength(wall);
+      const group = this.#sync(
+        previous,
+        'coping:' + wall.id,
+        [length, wall.thickness],
+        (g) => {
+          g.add(
+            mesh(
+              box(length, 0.13, wall.thickness, length / 2, 0.065),
+              this.#materials.concrete,
+            ),
+          );
+          g.add(
+            mesh(
+              box(
+                length + 0.008,
+                0.035,
+                wall.thickness + 0.018,
+                length / 2,
+                0.146,
+              ),
+              this.#materials.windowFrame,
+            ),
+          );
+        },
+      );
+      const angle = Math.atan2(
+        wall.end[1] - wall.start[1],
+        wall.end[0] - wall.start[0],
+      );
+      this.#place(
+        group,
+        this.model,
+        wall.start[0],
+        level.elevation + level.height,
+        wall.start[1],
+        -angle,
+      );
+      this.#targets.set(group, { kind: 'walls', id: wall.id });
+    }
     const roomLevels = new Set<string>();
     for (const room of house.rooms) {
       const level = levels.get(room.levelId);
@@ -418,6 +488,21 @@ export class HouseScene {
           roof.z,
         );
         continue;
+      }
+      if (level.elevation === highest) {
+        const y = level.elevation + level.height;
+        const holes = holesAt(room.polygon, y, cutouts);
+        const top = this.#sync(
+          previous,
+          'exterior:' + room.id,
+          [room.polygon, holes],
+          (g) => {
+            const surface = horizontalGeometry(room.polygon, holes, 0, false);
+            if (surface) g.add(mesh(surface, this.#materials.concrete));
+          },
+        );
+        this.#place(top, this.model, 0, y, 0);
+        this.#targets.set(top, target);
       }
       this.#surface(
         previous,
@@ -728,6 +813,13 @@ export class HouseScene {
     }
   }
 
+  setExterior(enabled: boolean) {
+    if (this.#exterior === enabled) return false;
+    this.#exterior = enabled;
+    this.showThrough(this.#highestLevel, this.#cutaway, this.#isolated);
+    return true;
+  }
+
   showThrough(
     id: string,
     cutaway = false,
@@ -744,7 +836,11 @@ export class HouseScene {
     for (const [key, { group }] of this.#parts) {
       group.visible = isolated
         ? isolated.has(key)
-        : !key.startsWith('ceiling:') || group.parent !== ceilingLevel;
+        : key.startsWith('exterior:') || key.startsWith('coping:')
+          ? this.#exterior && !id
+          : key.startsWith('road-extension:')
+            ? group.position.y <= highest
+            : !key.startsWith('ceiling:') || group.parent !== ceilingLevel;
     }
   }
 

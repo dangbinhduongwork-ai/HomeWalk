@@ -7,6 +7,7 @@ import {
   Color,
   DirectionalLight,
   HemisphereLight,
+  Fog,
   Mesh,
   MeshStandardMaterial,
   MOUSE,
@@ -104,10 +105,13 @@ export function mountRoomPreview(
   const hemi = new HemisphereLight(0xdce8f8, 0xa89b8a, 0.45);
   const sun = new DirectionalLight();
   sun.castShadow = true;
-  const shadowSize = mobileGraphics ? 1024 : 2048;
+  const shadowSize = Math.min(
+    renderer.capabilities.maxTextureSize,
+    mobileGraphics ? 1024 : 2048,
+  );
   sun.shadow.mapSize.set(shadowSize, shadowSize);
-  sun.shadow.radius = 2;
-  sun.shadow.normalBias = 0.015;
+  sun.shadow.radius = 1.2;
+  sun.shadow.normalBias = 0.035;
   sun.shadow.bias = -0.0002;
   const groundTextures = model.groundTextures;
   const ground = new Mesh(
@@ -127,7 +131,14 @@ export function mountRoomPreview(
     }),
   );
   ground.receiveShadow = true;
-  const landscape = new LandscapeScene(mobileGraphics);
+  const plainGround = ground.material;
+  const landscape = new LandscapeScene(
+    mobileGraphics,
+    requestRender,
+    model.foliageMap!,
+  );
+  const haze = new Fog(0xe6eddf, 38, 132);
+  scene.fog = haze;
   scene.add(ambient, hemi, sun, sun.target, ground, landscape.root);
 
   const camera = new PerspectiveCamera(38, 1, 0.01, 1000);
@@ -419,8 +430,13 @@ export function mountRoomPreview(
   }
 
   let litRoom: HouseFile['rooms'][number] | undefined;
+  let entryRoom: HouseFile['rooms'][number] | undefined;
   function drawFrame() {
-    const room = walking ? walk.occupiedRoom : undefined;
+    const room = walking
+      ? walk.occupiedRoom
+      : !levels.value && !isolated
+        ? entryRoom
+        : undefined;
     if (room !== litRoom) {
       litRoom = room;
       if (room) {
@@ -431,6 +447,13 @@ export function mountRoomPreview(
       }
     }
     interiorLamp.visible = !!room;
+    interiorLamp.intensity = walking
+      ? nightEnabled
+        ? 11
+        : 3.6
+      : nightEnabled
+        ? 19
+        : 10;
     const view = walking ? walkCamera : camera;
     // A millimetre-scale near plane makes distant floors indistinguishable
     // from the yard on lower-precision depth buffers. Adapt to orbit zoom.
@@ -444,6 +467,9 @@ export function mountRoomPreview(
         camera.updateProjectionMatrix();
       }
     }
+    const distance = walking ? 0 : orbit.getDistance();
+    haze.near = Math.max(22, distance + 4);
+    haze.far = haze.near + 95;
     landscape.sky.position.copy(view.position);
     landscape.sky.scale.setScalar(view.far * 0.5);
     if (walking && mobileGraphics) {
@@ -486,7 +512,10 @@ export function mountRoomPreview(
 
     const center = bounds.getCenter(new Vector3());
     const radius = Math.max(bounds.getSize(new Vector3()).length() / 2, 0.2);
-    const shadowRadius = radius + 7;
+    const shadowRadius = Math.max(
+      radius + 7,
+      landscapeOptions(currentHouse.meta).groveTrees ? 54 : 0,
+    );
     const shadowCamera = sun.shadow.camera;
     shadowCamera.left = shadowCamera.bottom = -shadowRadius;
     shadowCamera.right = shadowCamera.top = shadowRadius;
@@ -517,7 +546,8 @@ export function mountRoomPreview(
     ground.geometry.dispose();
     ground.geometry = lawnGeometry(holes, center, groundSize);
     ground.position.set(center.x, groundY, center.z);
-    landscape.update(currentHouse, bounds, groundY);
+    landscape.meadow.resize(groundSize);
+    landscape.update(currentHouse, groundY);
     landscape.light(currentHouse.meta, nightEnabled);
     walkCamera.near = 0.055;
     camera.far = Math.max(150, radius * 80);
@@ -549,6 +579,10 @@ export function mountRoomPreview(
       return;
     needsFit = false;
     lastPreset = framedPreset = preset;
+    if (model.setExterior(preset === 'garden' && !isolated && !levels.value)) {
+      invalidateBatches();
+      renderer.shadowMap.needsUpdate = true;
+    }
     const framed = visibleBounds();
     if (preset === 'overview' && !isolated) {
       // Include the entrance stairs, but keep a wide road from shrinking the house.
@@ -568,6 +602,33 @@ export function mountRoomPreview(
     }
     const center = framed.getCenter(new Vector3());
     setControl('orbit');
+    if (preset === 'garden' && !isolated && !levels.value) {
+      const entry = streetEntry(currentHouse);
+      const building =
+        entry && planBounds(currentHouse, entry.stair.toLevelId, false, false);
+      const lower = currentHouse.levels.find(
+        (l) => l.id === entry?.stair.levelId,
+      );
+      const upper = currentHouse.levels.find(
+        (l) => l.id === entry?.stair.toLevelId,
+      );
+      if (entry && building && lower && upper) {
+        const framing = entryView(
+          entry,
+          building,
+          lower.elevation,
+          upper,
+          camera,
+          unobstructedHeight(),
+          true,
+        );
+        orbit.target.copy(framing.target);
+        camera.position.copy(framing.position);
+        orbit.update();
+        requestRender();
+        return;
+      }
+    }
     const viewingDirection = viewDirection(
       preset,
       isolated ? isolatedAngle : undefined,
@@ -624,7 +685,12 @@ export function mountRoomPreview(
 
   function applyGroundColor(): void {
     const { lawn } = landscapeOptions(currentHouse.meta);
-    const custom = lawn ? '#83a957' : currentHouse.meta.groundColor;
+    ground.material = lawn ? landscape.meadow.material : plainGround;
+    if (lawn) {
+      ground.material.color.setScalar(nightEnabled ? 0.52 : 1);
+      return;
+    }
+    const custom = currentHouse.meta.groundColor;
     if (custom) {
       ground.material.color.set(custom);
       if (nightEnabled) ground.material.color.multiplyScalar(0.38);
@@ -637,6 +703,7 @@ export function mountRoomPreview(
     nightEnabled = enabled;
     night.setAttribute('aria-pressed', String(enabled));
     landscape.light(currentHouse.meta, enabled);
+    haze.color.setHex(enabled ? 0x172338 : 0xe7eddb);
     scene.background = new Color(enabled ? 0x172338 : 0xd8e8f0);
     applyGroundColor();
     ambient.color.setHex(enabled ? 0xadc4fc : 0xe6edff);
@@ -644,16 +711,16 @@ export function mountRoomPreview(
     ambient.intensity = environment
       ? enabled
         ? 0.23
-        : 0.49
+        : 0.37
       : enabled
         ? 0.5
         : 1.15;
-    interiorLamp.intensity = enabled ? 11 : 3.6;
+
     hemi.color.setHex(enabled ? 0x5671a8 : 0xe0eeff);
     hemi.groundColor.setHex(enabled ? 0x2a2433 : 0xa59684);
     hemi.intensity = enabled ? 0.29 : 0.54;
     sun.color.setHex(enabled ? 0x97b6ff : 0xffecd1);
-    sun.intensity = enabled ? 0.72 : 2.85;
+    sun.intensity = enabled ? 0.72 : 3.7;
     requestRender();
   }
 
@@ -666,6 +733,18 @@ export function mountRoomPreview(
     const siteChanged =
       JSON.stringify(next.site) !== JSON.stringify(currentHouse.site);
     currentHouse = next;
+    const entrance = streetEntry(next);
+    entryRoom = entrance
+      ? next.rooms.find(
+          (r) =>
+            r.levelId === entrance.stair.toLevelId &&
+            r.polygon.some(
+              ([x, z]) =>
+                Math.hypot(x - entrance.top[0], z - entrance.top[1]) <
+                entrance.stair.width + 1,
+            ),
+        )
+      : undefined;
     street.hidden = !next.site?.some((s) => s.kind === 'road');
     applyGroundColor();
     const signature = JSON.stringify(
@@ -1033,7 +1112,7 @@ export function mountRoomPreview(
       invalidateBatches();
       model.dispose();
       ground.geometry.dispose();
-      ground.material.dispose();
+      plainGround.dispose();
 
       scene.environment = null;
       environment?.dispose();
