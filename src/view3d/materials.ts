@@ -1,4 +1,5 @@
 import {
+  type WebGLRenderer,
   DoubleSide,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -26,8 +27,9 @@ function finish(
 export function createMaterials(
   changed: () => void = () => {},
   compact = false,
+  renderer?: WebGLRenderer,
 ) {
-  const textures = createTextureLibrary(changed, compact);
+  const textures = createTextureLibrary(changed, compact, renderer);
   const colors = DEFAULT_FINISH_COLORS;
   const concrete = finish(colors.concrete, textures?.concrete, 0.85);
   return {
@@ -93,6 +95,7 @@ export function createMaterials(
       depthWrite: false,
     }),
     glass: new MeshPhysicalMaterial({
+      forceSinglePass: compact,
       color: 0xc3e0ea,
       roughness: 0.09,
       ior: 1.52,
@@ -153,6 +156,7 @@ export function createMaterials(
     }),
     aoCrease: new MeshBasicMaterial({
       name: 'wall-crease',
+      forceSinglePass: true,
       color: 0xffffff,
       ...(textures ? { map: textures.aoCrease } : {}),
       transparent: true,

@@ -59,6 +59,9 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
       return;
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     center.copy(geometry.boundingSphere.center).applyMatrix4(node.matrixWorld);
+    // Keep thin trims on either side of the same facade together.
+    // Split larger furnishings more finely for occlusion inside rooms.
+    const cell = geometry.attributes.position.count < 240 ? 10 : 6;
     const key = [
       node.material.uuid,
       node.castShadow,
@@ -68,8 +71,8 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
       Boolean(geometry.index),
       Object.keys(geometry.attributes).sort().join('/'),
       Math.floor(center.y / 3),
-      Math.floor(center.z / 6),
-      Math.floor(center.x / 6),
+      Math.floor((center.z + 0.35) / cell),
+      Math.floor((center.x + 0.35) / cell),
     ].join(':');
     const group = bins.get(key) ?? [];
     group.push(node);
@@ -95,6 +98,7 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
     originals.push(...meshes);
   }
   return {
+    panels,
     draw(scene: Scene, render: () => void, camera?: Camera) {
       if (camera) {
         camera.updateMatrixWorld();

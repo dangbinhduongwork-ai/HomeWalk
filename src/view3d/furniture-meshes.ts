@@ -98,6 +98,7 @@ function buildPerson(
 // Rounded upholstery catches broad highlights along its edges. Preserve
 // metre UVs on each face, even when the user changes the furniture size.
 function cushion(
+  compact: boolean,
   w: number,
   h: number,
   d: number,
@@ -113,13 +114,14 @@ function cushion(
     width,
     height,
     depth,
-    3,
+    compact ? 2 : 3,
     Math.min(radius, width * 0.46, height * 0.46, depth * 0.46),
   );
   return scaleBoxUVs(geom, width, height, depth, x, y, z).translate(x, y, z);
 }
 
 function buildSofa(
+  compact: boolean,
   seats: number | undefined,
   [w, d, h]: [number, number, number],
   materials: Materials,
@@ -131,20 +133,45 @@ function buildSofa(
   const backD = Math.min(0.21, d * 0.26);
   const inside = w - 2 * armW;
   const parts = [
-    cushion(w, h * 0.26, d, 0, h * 0.21, 0, 0.035),
-    cushion(w, h * 0.64, backD * 0.48, 0, h * 0.62, -d / 2 + backD * 0.24),
+    cushion(compact, w, h * 0.26, d, 0, h * 0.21, 0, 0.035),
+    cushion(
+      compact,
+      w,
+      h * 0.64,
+      backD * 0.48,
+      0,
+      h * 0.62,
+      -d / 2 + backD * 0.24,
+    ),
   ];
   for (const side of [-1, 1])
     parts.push(
-      cushion(armW, h * 0.59, d, (side * (w - armW)) / 2, h * 0.375, 0),
+      cushion(
+        compact,
+        armW,
+        h * 0.59,
+        d,
+        (side * (w - armW)) / 2,
+        h * 0.375,
+        0,
+      ),
     );
   const count = sofaSeats(w, seats);
   const step = inside / count;
   for (let i = 0; i < count; i++) {
     const x = (i + 0.5 - count / 2) * step;
     parts.push(
-      cushion(step * 0.987, h * 0.19, d - backD, x, h * 0.435, backD / 2),
       cushion(
+        compact,
+        step * 0.987,
+        h * 0.19,
+        d - backD,
+        x,
+        h * 0.435,
+        backD / 2,
+      ),
+      cushion(
+        compact,
         step * 0.988,
         h * 0.53,
         backD * 0.78,
@@ -163,6 +190,7 @@ function buildSofa(
 }
 
 function buildBed(
+  compact: boolean,
   [w, d, h]: [number, number, number],
   materials: Materials,
   custom?: Material,
@@ -177,6 +205,7 @@ function buildBed(
 
   const mattressH = Math.min(0.24, h * 0.28);
   const mattress = cushion(
+    compact,
     w - 0.08,
     mattressH,
     d - 0.14,
@@ -187,6 +216,7 @@ function buildBed(
   group.add(mesh(mattress, materials.linen));
 
   const blanket = cushion(
+    compact,
     w - 0.06,
     mattressH * 0.35,
     d * 0.56,
@@ -199,6 +229,7 @@ function buildBed(
   const pillowW = Math.min(0.62, (w - 0.24) / 2);
   const pillows = joinBoxes([
     cushion(
+      compact,
       pillowW,
       0.1,
       0.38,
@@ -207,6 +238,7 @@ function buildBed(
       -d / 2 + 0.32,
     ),
     cushion(
+      compact,
       pillowW,
       0.1,
       0.38,
@@ -396,9 +428,9 @@ export function furnitureMesh(
     case 'person':
       return buildPerson(size, materials, customMaterial);
     case 'sofa':
-      return buildSofa(item.sections, size, materials, customMaterial);
+      return buildSofa(compact, item.sections, size, materials, customMaterial);
     case 'bed':
-      return buildBed(size, materials, customMaterial);
+      return buildBed(compact, size, materials, customMaterial);
     case 'dining-table':
       return buildDiningTable(
         item.sections ?? 2,
@@ -428,7 +460,7 @@ export function furnitureMesh(
         mesh(
           item.kind === 'cylinder'
             ? cylinder(size)
-            : cushion(size[0], size[2], size[1], 0, size[2] / 2, 0),
+            : cushion(compact, size[0], size[2], size[1], 0, size[2] / 2, 0),
           customMaterial ?? materials.wood,
         ),
       );

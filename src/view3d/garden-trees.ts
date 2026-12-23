@@ -1,3 +1,4 @@
+import { treeLevels, canopyRange, spatialCells } from './walk/visibility';
 import {
   BufferGeometry,
   CanvasTexture,
@@ -98,6 +99,16 @@ export function canopyMaterial(map: Texture) {
   });
   // Smooth outward crown normals are shared by both sides of a leaf.
   material.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'attribute vec3 leafOffset;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+      #include <begin_vertex>
+      vec2 treeBase=(modelMatrix * instanceMatrix[3]).xz;
+      transformed-=leafOffset*smoothstep(19.,${canopyRange}.0,distance(cameraPosition.xz,treeBase));
+    `,
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <normal_fragment_begin>',
@@ -229,6 +240,11 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
       }
   } else limb(new Vector3(), fork, trunk, trunk * 0.77);
   limb(fork, top, trunk * 0.8, 0.006, true);
+  // At garden distances fine branch tips are subpixel. Keep the full
+  // trunk silhouette and fork in the far cell, drop the small lateral twigs.
+  const distantWood = shrub
+    ? undefined
+    : joinBoxes(branches.map((branch) => branch.clone()));
   const n = shrub ? 7 : compact ? 10 : 15;
   const twigCount = shrub ? 2 : compact ? 3 : 4;
   const fans = compact ? 3 : 5;
@@ -296,7 +312,37 @@ export function broadleaf(seed: number, compact: boolean, shrub = false) {
     Math.max(-bounds.min.x, bounds.max.x, -bounds.min.z, bounds.max.z) * 2;
   const height = bounds.max.y;
   for (const part of [canopy, wood]) part.scale(1 / span, 1 / height, 1 / span);
-  return { canopy, wood };
+  distantWood?.scale(1 / span, 1 / height, 1 / span);
+  // Retain sprays along each twig. The other quads fold into their bases
+  // before we switch index buffers, even when a cell straddles the LOD boundary.
+  const vertex = canopy.getAttribute('position');
+  const offset = new Float32BufferAttribute(
+    new Float32Array(vertex.count * 3),
+    3,
+  );
+  const sparse: number[] = [];
+  const a = new Vector3(),
+    base = new Vector3();
+  for (let q = 0; q < vertex.count / 4; q++) {
+    if (q % fans < 2) {
+      for (let k = 0; k < 6; k++) sparse.push(indices[6 * q + k]!);
+      continue;
+    }
+    const i = q * 4;
+    base
+      .fromBufferAttribute(vertex, i)
+      .lerp(a.fromBufferAttribute(vertex, i + 1), 0.5);
+    for (let k = i; k < i + 4; k++) {
+      a.fromBufferAttribute(vertex, k).sub(base);
+      offset.setXYZ(k, a.x, a.y, a.z);
+    }
+  }
+  canopy.setAttribute('leafOffset', offset);
+  const far = new BufferGeometry();
+  for (const [name, attr] of Object.entries(canopy.attributes))
+    far.setAttribute(name, attr);
+  far.setIndex(sparse);
+  return { canopy, wood, far, distantWood };
 }
 
 export function addGrove(
@@ -306,16 +352,37 @@ export function addGrove(
   bark: Material,
   compact: boolean,
   shrub = false,
+  low = false,
 ) {
   const rand = seededRandom(141);
   const shape = new Object3D();
   const varieties = shrub ? 1 : 3;
-  for (let j = 0; j < varieties; j++) {
-    const batch = trees.filter((_, i) => i % varieties === j);
-    if (!batch.length) continue;
-    const { canopy, wood } = broadleaf(616 + j * 73, compact || shrub, shrub);
+  const shapes: ReturnType<typeof broadleaf>[] = [];
+  const cells = shrub
+    ? spatialCells(
+        trees,
+        16,
+        (t) => t.x + 8,
+        (t) => t.z,
+      )
+    : spatialCells(
+        trees,
+        compact ? 24 : 12,
+        (t) => t.x,
+        (t) => t.z,
+      );
+  for (const [index, batch] of cells.entries()) {
+    const j = index % varieties;
+    const { canopy, wood, far, distantWood } = (shapes[j] ??= broadleaf(
+      616 + j * 73,
+      compact || shrub,
+      shrub,
+    ));
     const crown = new InstancedMesh(canopy, leaves, batch.length);
     const stems = new InstancedMesh(wood, bark, batch.length);
+    if (distantWood) treeLevels.set(stems, { near: wood, far: distantWood });
+    treeLevels.set(crown, { near: low ? far : canopy, far });
+    if (low) crown.geometry = far;
     batch.forEach(({ x, z, size, height }, i) => {
       shape.position.set(x, 0, z);
       shape.scale.set(size, height, size);
@@ -331,7 +398,8 @@ export function addGrove(
       crown.setColorAt(i, tint);
     });
     for (const m of [crown, stems]) {
-      m.castShadow = m.receiveShadow = true;
+      m.receiveShadow = true;
+      m.castShadow = !shrub || !compact;
       m.renderOrder = m === crown ? 2 : 1;
       group.add(m);
     }

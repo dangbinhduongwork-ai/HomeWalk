@@ -1,4 +1,7 @@
+import { bakeGpuSurfaces } from './gpu-surfaces';
 import {
+  type Texture,
+  type WebGLRenderer,
   DataTexture,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -15,9 +18,9 @@ import {
 } from './surface-patterns';
 
 export type PbrTextures = {
-  map: DataTexture;
-  normalMap: DataTexture;
-  roughnessMap: DataTexture;
+  map: Texture;
+  normalMap: Texture;
+  roughnessMap: Texture;
 };
 
 export type TextureLibrary = Record<Pattern, PbrTextures> & {
@@ -28,7 +31,7 @@ export type TextureLibrary = Record<Pattern, PbrTextures> & {
 export function surfaceTextures(
   kind: Pattern,
   size: number = swatches[kind].size,
-): PbrTextures {
+) {
   const { width, height } = swatches[kind];
   // Keep storage and format stable while the worker builds the final pixels.
   const layer = (initial: number[], srgb = false) => {
@@ -59,7 +62,10 @@ export function surfaceTextures(
   };
 }
 
-export function applySurface(maps: PbrTextures, pixels: Pixels) {
+export function applySurface(
+  maps: ReturnType<typeof surfaceTextures>,
+  pixels: Pixels,
+) {
   const copy = (map: DataTexture, data: Uint8Array) => {
     const target = map.image.data;
     if (!(target instanceof Uint8Array) || target.length !== data.length)
@@ -89,6 +95,7 @@ function creaseTexture() {
 export function createTextureLibrary(
   changed: () => void,
   compact = false,
+  renderer?: WebGLRenderer,
 ): TextureLibrary | undefined {
   if (typeof document === 'undefined') return undefined;
   const kinds: Pattern[] = [
@@ -105,16 +112,25 @@ export function createTextureLibrary(
   ];
   const size = (kind: Pattern) =>
     compact ? Math.min(256, swatches[kind].size) : swatches[kind].size;
-  const pending = new Set(kinds);
-  const layers = Object.fromEntries(
-    kinds.map((kind) => [kind, surfaceTextures(kind, size(kind))]),
-  ) as Record<Pattern, PbrTextures>;
+  const gpu = renderer && bakeGpuSurfaces(renderer, size);
+  const cpu = new Map<Pattern, ReturnType<typeof surfaceTextures>>();
+  const layers = {} as Record<Pattern, PbrTextures>;
+  for (const kind of kinds) {
+    const maps = gpu?.maps.get(kind);
+    if (maps) layers[kind] = maps;
+    else {
+      const data = surfaceTextures(kind, size(kind));
+      cpu.set(kind, data);
+      layers[kind] = data;
+    }
+  }
+  const pending = new Set(cpu.keys());
   const aoCrease = creaseTexture();
   let worker: Worker | undefined;
   let timer: number | undefined;
   function receive(data: Pixels) {
     if (!pending.delete(data.kind)) return;
-    applySurface(layers[data.kind], data);
+    applySurface(cpu.get(data.kind)!, data);
     if (!pending.size) worker?.terminate();
     changed();
   }
@@ -135,7 +151,7 @@ export function createTextureLibrary(
     });
     worker.onmessage = (event: MessageEvent<Pixels>) => receive(event.data);
     worker.onerror = fallback;
-    for (const kind of kinds) worker.postMessage({ kind, compact });
+    for (const kind of pending) worker.postMessage({ kind, compact });
   } catch {
     fallback();
   }
@@ -147,7 +163,8 @@ export function createTextureLibrary(
       window.clearTimeout(timer);
       worker?.terminate();
       aoCrease.dispose();
-      for (const maps of Object.values(layers))
+      gpu?.dispose();
+      for (const maps of cpu.values())
         for (const layer of Object.values(maps)) layer.dispose();
     },
   };

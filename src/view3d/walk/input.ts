@@ -1,3 +1,4 @@
+import { lockMouse } from './look';
 import type { Point2D } from '../../schema/house-file';
 import { localPointer, walkAxes } from './coordinates';
 import type { PlayerAction } from './player';
@@ -21,7 +22,7 @@ export function bindWalkInput(
   joystick: HTMLElement,
   stick: HTMLElement,
   callbacks: {
-    look: (dx: number, dy: number) => void;
+    look: (dx: number, dy: number, mouse: boolean) => void;
     wake: () => void;
     stop: () => void;
     toggleBlueprint: () => void;
@@ -64,8 +65,11 @@ export function bindWalkInput(
     return document.pointerLockElement === canvas;
   }
 
-  function look(dx: number, dy: number) {
-    callbacks.look(...walkAxes(dx, dy, !!canvas.closest('[data-turned]')));
+  function look(dx: number, dy: number, mouse = true) {
+    callbacks.look(
+      ...walkAxes(dx, dy, !!canvas.closest('[data-turned]')),
+      mouse,
+    );
   }
 
   function lockFailed() {
@@ -179,12 +183,7 @@ export function bindWalkInput(
         lockFailed();
         return;
       }
-      try {
-        // Older browsers return void and report denial as a document event.
-        void canvas.requestPointerLock()?.catch(lockFailed);
-      } catch {
-        lockFailed();
-      }
+      void lockMouse(canvas).catch(lockFailed);
     },
     { signal },
   );
@@ -224,7 +223,7 @@ export function bindWalkInput(
       const dx = x - previous[0];
       const dy = y - previous[1];
       dragged ||= dx !== 0 || dy !== 0;
-      look(dx, dy);
+      look(dx, dy, event.pointerType === 'mouse');
     },
     { signal },
   );

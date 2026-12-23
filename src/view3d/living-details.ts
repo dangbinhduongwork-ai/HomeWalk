@@ -16,6 +16,7 @@ import { seededRandom } from './seeded-random';
 // A single indexed mesh for the small objects. Vertex tints keep individual
 // books, ceramics, stems and leaves from each needing a material and draw.
 class Details {
+  constructor(private readonly rows = 4) {}
   parts: BufferGeometry[] = [];
   add(g: BufferGeometry, tint: number | Color, light = 1) {
     const n = g.getAttribute('position').count;
@@ -58,8 +59,8 @@ class Details {
       faces: number[] = [];
     const cos = Math.cos(yaw),
       sin = Math.sin(yaw);
-    for (let i = 0; i <= 4; i++) {
-      const t = i / 4,
+    for (let i = 0; i <= this.rows; i++) {
+      const t = i / this.rows,
         arc = Math.sin(Math.PI * t);
       const reach = t * span,
         w = width * (0.018 + Math.pow(arc, 0.72));
@@ -98,7 +99,7 @@ class Details {
 
 // Plant proportions are normalised before the editor's object transform.
 export function indoorPlant(tint: Color, material: Material, compact: boolean) {
-  const model = new Details(),
+  const model = new Details(compact ? 2 : 4),
     rand = seededRandom(117);
   model.add(
     new CylinderGeometry(0.333, 0.333, 0.02, 20).translate(0, 0.332, 0),

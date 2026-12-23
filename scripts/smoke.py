@@ -36,9 +36,18 @@ def open_sample(context, base):
     return page
 
 
+PATTERNS = '''window.patterns=[];
+      const post=Worker.prototype.postMessage;
+      Worker.prototype.postMessage=function(message,...args){
+          if(message.kind)patterns.push(message.kind);
+          return post.call(this,message,...args)
+      }'''
+
+
 def homepage(browser, base):
     context = browser.new_context()
     page = context.new_page()
+    page.add_init_script(PATTERNS)
     page.on("pageerror", lambda e: ERR.append(str(e)))
     requests = []
     page.on("console", lambda m: ERR.append(m.text) if "Shader Error" in m.text else None)
@@ -51,6 +60,7 @@ def homepage(browser, base):
     expect(page.get_by_label("Góc nhìn 3D", exact=True).locator("option[value=garden]")).to_have_count(1)
     page.wait_for_function("""() => performance.getEntriesByType('resource')
         .some(r => r.name.endsWith('/garden/meadow.webp') && r.decodedBodySize > 0)""")
+    assert sorted(page.evaluate("patterns")) == ['brick','concrete','fabric','ground','paint']
     assert not requests, requests
     draft = "localStorage.getItem('homewalk.house.v1')"
     assert page.evaluate(draft) is None
@@ -75,11 +85,18 @@ def homepage(browser, base):
                                 has_touch=True)
     phone.add_init_script("""Object.defineProperty(window, 'localStorage', {
         get() {throw new DOMException('blocked', 'SecurityError')} });""")
+    # Simulate an incomplete MRT implementation and ensure all maps reach the worker.
+    phone.add_init_script(PATTERNS)
+    phone.add_init_script('''const param=WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter=function(key){
+          return key===this.MAX_DRAW_BUFFERS?1:param.call(this,key)
+      };''')
     page = phone.new_page()
     page.on("pageerror", lambda e: ERR.append(str(e)))
     page.goto(base + "HomeWalk/")
     expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
     expect(page.locator("#house-name")).to_contain_text("6 × 20")
+    assert len(set(page.evaluate('patterns'))) == 10
     page.add_init_script("""const original = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
             return kind === 'webgl2' ? null : original.call(this, kind, ...args);
@@ -200,6 +217,7 @@ def mobile(browser, base):
                                   has_touch=True, device_scale_factor=2)
     context.add_init_script("""Object.defineProperty(window, 'localStorage', {
         get() {throw new DOMException('blocked','SecurityError')} });""")
+    context.add_init_script("Object.defineProperty(navigator,'deviceMemory',{value:8})")
     page = open_sample(context, base + "HomeWalk/")
     with page.expect_download() as download:
         page.tap("#editor-unsaved button")
@@ -213,6 +231,9 @@ def mobile(browser, base):
     page.keyboard.press("Escape")
     page.tap("#walk-tab")
     page.tap(".walk-mode")
+    quality = page.get_by_label('Chất lượng đồ họa', exact=True)
+    expect(quality).to_have_value('medium')
+    previous = page.locator('.walk-location').text_content()
     page.tap(".walk-fullscreen")
     page.set_viewport_size({"width": 844, "height": 390})
     expect(page.locator(".walk-fullscreen")).to_contain_text("Thoát")
@@ -220,17 +241,26 @@ def mobile(browser, base):
         const gl=document.querySelector('#walk canvas').getContext('webgl2');
         window.loss=gl.getExtension('WEBGL_lose_context');
         if(!loss)throw Error('WEBGL_lose_context required');
-        window.frames=0;
-        for (const k of ['drawElements','drawArrays']){
-            const draw=gl[k].bind(gl);
-            gl[k]=(...args)=>{frames++;return draw(...args)}
+        window.drawCount=0;
+        window.oldCanvas=gl.canvas;
+        const proto=WebGL2RenderingContext.prototype;
+        for(const k of ['drawElements','drawArrays']){
+            const draw=proto[k];
+            proto[k]=function(...args){
+                if(drawCount <= 100 && this.canvas!==oldCanvas && this.canvas.isConnected
+                   && !this.getParameter(this.FRAMEBUFFER_BINDING)) drawCount++;
+                return draw.apply(this,args)
+            }
         }
         loss.loseContext()
     }""")
     expect(page.locator(".walk-context-notice")).to_be_visible()
-    page.evaluate("frames=0;loss.restoreContext()")
+    page.evaluate("drawCount=0;loss.restoreContext()")
     expect(page.locator(".walk-context-notice")).to_be_hidden(timeout=15000)
-    page.wait_for_function("frames>100")
+    page.wait_for_function("drawCount>100")
+    expect(quality).to_have_value('low')
+    assert page.locator('.walk-location').text_content() == previous
+    assert not page.evaluate("document.querySelector('#walk canvas').getContext('webgl2').getContextAttributes().antialias")
     expect(page.locator(".walk-fullscreen")).to_contain_text("Thoát")
     page.tap(".meter-toggle")
     page.tap(".meter-snap")

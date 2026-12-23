@@ -19,7 +19,7 @@ import { stairCutouts } from '../schema/surfaces';
 import { siteOutline } from '../schema/site';
 import { sunlight } from '../schema/landscape';
 import { horizontalGeometry } from './meshes';
-import { visibleInstances } from './walk/visibility';
+import { visibleInstances, treeLevels } from './walk/visibility';
 import { seededRandom } from './seeded-random';
 import { addGrove, barkMaterial, canopyMaterial } from './garden-trees';
 import { gardenSite, gardenTrees, gardenDetails } from './garden-layout';
@@ -132,6 +132,8 @@ function skyDome() {
         gl_FragColor=vec4(color,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
+        float ign=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        gl_FragColor.rgb+=(ign-.5)/255.;
       }`,
     }),
   );
@@ -147,7 +149,8 @@ export class LandscapeScene {
   readonly sky = skyDome();
   private readonly bed = new Group();
   private readonly foliage: ReturnType<typeof canopyMaterial>;
-  private readonly blades = bladeMaterial();
+  readonly grassDistance = { value: 18 };
+  private readonly blades = bladeMaterial(this.grassDistance);
   private readonly flagstone = new MeshStandardMaterial({
     color: 0xb7a993,
     roughness: 0.89,
@@ -162,7 +165,12 @@ export class LandscapeScene {
   private key = '';
   private readonly compact: boolean;
 
-  constructor(compact: boolean, redraw: () => void, map: Texture) {
+  constructor(
+    compact: boolean,
+    redraw: () => void,
+    map: Texture,
+    private readonly low = false,
+  ) {
     this.foliage = canopyMaterial(map);
     this.compact = compact;
     this.wood = barkMaterial(redraw);
@@ -189,7 +197,15 @@ export class LandscapeScene {
     const trees = gardenTrees(layout);
     const { slabs, shrubs, rocks } = gardenDetails(layout);
     this.meadow.shade(layout, [...trees, ...shrubs, ...rocks]);
-    addGrove(this.bed, trees, this.foliage, this.wood.material, this.compact);
+    addGrove(
+      this.bed,
+      trees,
+      this.foliage,
+      this.wood.material,
+      this.compact,
+      false,
+      this.low,
+    );
     addGrove(
       this.bed,
       shrubs,
@@ -197,8 +213,10 @@ export class LandscapeScene {
       this.wood.material,
       this.compact,
       true,
+      this.low,
     );
-    if (layout.lawn) this.bed.add(blades(layout, this.compact, this.blades));
+    if (layout.lawn)
+      this.bed.add(...blades(layout, this.compact, this.blades, this.low));
     const rand = seededRandom(81);
     const transform = new Object3D();
     if (slabs.length) {
@@ -250,16 +268,26 @@ export class LandscapeScene {
         cluster.setMatrixAt(i, transform.matrix);
         cluster.setColorAt(i, new Color().setScalar(0.63 + rand() * 0.6));
       });
-      cluster.receiveShadow = cluster.castShadow = true;
+      cluster.receiveShadow = true;
+      cluster.castShadow = !this.compact;
       this.bed.add(cluster);
     }
     this.filter = visibleInstances(this.bed);
   }
   private clear() {
+    const shared = new Set<BufferGeometry>();
     for (const node of this.bed.children) {
-      if (node instanceof InstancedMesh) node.dispose();
-      if (node instanceof Mesh) node.geometry.dispose();
+      if (node instanceof InstancedMesh) {
+        const levels = treeLevels.get(node);
+        if (levels) {
+          shared.add(levels.near);
+          shared.add(levels.far);
+        }
+        node.dispose();
+      }
+      if (node instanceof Mesh) shared.add(node.geometry);
     }
+    for (const geometry of shared) geometry.dispose();
     this.bed.clear();
   }
   dispose() {

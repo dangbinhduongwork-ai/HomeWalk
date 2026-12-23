@@ -73,7 +73,7 @@ let selectedFromBlueprint = false;
 let revealBlueprint = false;
 let resetBlueprint = false;
 let walkPreview:
-  | ReturnType<typeof import('./view3d/room-preview').mountRoomPreview>
+  | Awaited<ReturnType<typeof import('./view3d/room-preview').mountRoomPreview>>
   | undefined;
 
 function openTab(id: string) {
@@ -241,7 +241,7 @@ async function showWalkPreview(): Promise<void> {
   try {
     walk.textContent = 'Đang dựng mô hình 3D…';
     const { mountRoomPreview } = await import('./view3d/room-preview');
-    walkPreview = mountRoomPreview(
+    walkPreview = await mountRoomPreview(
       walk,
       store.house,
       () => openTab('editor-tab'),

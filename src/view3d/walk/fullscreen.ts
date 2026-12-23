@@ -114,9 +114,15 @@ export function mountWalkFullscreen(viewport: HTMLElement, hud: HTMLElement) {
   render();
   return {
     exit,
-    dispose() {
+    state: () => ({ immersive, locked }),
+    restore(state: { immersive: boolean; locked: boolean }) {
+      immersive = state.immersive;
+      locked = state.locked;
+      render();
+    },
+    dispose(transfer = false) {
       events.abort();
-      exit();
+      if (!transfer) exit();
       button.remove();
     },
   };

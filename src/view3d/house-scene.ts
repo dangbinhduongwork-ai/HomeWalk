@@ -15,7 +15,13 @@ import { siteMaterials } from '../schema/site';
 import { buildRoof, roofBounds } from './roof';
 import { gardenSite } from './garden-layout';
 import { buildSite } from './site-mesh';
-import type { DataTexture, Material, Object3D, Raycaster } from 'three';
+import type {
+  WebGLRenderer,
+  DataTexture,
+  Material,
+  Object3D,
+  Raycaster,
+} from 'three';
 import { detectRooms, doorSwingSign } from '../editor2d/geometry';
 import {
   GEOMETRY_TOLERANCE,
@@ -115,9 +121,14 @@ export class HouseScene {
   }[] = [];
 
   readonly #compact: boolean;
-  constructor(house: HouseFile, onTextureReady?: () => void, compact = false) {
+  constructor(
+    house: HouseFile,
+    onTextureReady?: () => void,
+    compact = false,
+    renderer?: WebGLRenderer,
+  ) {
     this.#compact = compact;
-    this.#materials = createMaterials(onTextureReady, compact);
+    this.#materials = createMaterials(onTextureReady, compact, renderer);
     this.scene.add(this.model);
     this.update(house);
   }

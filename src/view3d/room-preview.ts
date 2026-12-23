@@ -1,3 +1,10 @@
+import {
+  graphicsSession,
+  lower,
+  qualityNames,
+  isQuality,
+  type Quality,
+} from './quality';
 import { WalkResolution } from './walk/visibility';
 import { createWalkBatches } from './walk/static-batches';
 import {
@@ -60,7 +67,7 @@ function buildEnvironment(renderer: WebGLRenderer) {
   }
 }
 
-export function mountRoomPreview(
+export async function mountRoomPreview(
   container: HTMLElement,
   house: HouseFile,
   goToEditor: () => void,
@@ -71,9 +78,70 @@ export function mountRoomPreview(
     initialView,
   }: { editorLabel?: string; initialView?: Viewpoint } = {},
 ) {
+  const guard = await graphicsSession();
+  let preview: ReturnType<typeof buildPreview>;
+  let selected: HouseSelection | undefined;
+  function build(current: HouseFile, level: Quality) {
+    guard.start(level);
+    return buildPreview(
+      container,
+      current,
+      goToEditor,
+      onSelect,
+      goToBlueprint,
+      level,
+      guard,
+      replace,
+      { editorLabel, initialView },
+    );
+  }
+  function replace(next: Quality) {
+    const state = preview.state();
+    guard.save(next);
+    preview.dispose(true);
+    preview = build(state.currentHouse, next);
+    preview.setSelection(selected);
+    preview.restore(state);
+  }
+  try {
+    preview = build(house, guard.quality);
+  } catch (error) {
+    guard.dispose();
+    throw error;
+  }
+  return {
+    update: (next: HouseFile, refit = false) => preview.update(next, refit),
+    inspect: (keys: string[], rotation: number) =>
+      preview.inspect(keys, rotation),
+    setSelection(selection?: HouseSelection, reveal = false) {
+      selected = selection;
+      preview.setSelection(selection, reveal);
+    },
+    focusLevel: (id: string) => preview.focusLevel(id),
+    setActive: (visible: boolean) => preview.setActive(visible),
+    dispose() {
+      guard.dispose();
+      preview.dispose();
+    },
+  };
+}
+function buildPreview(
+  container: HTMLElement,
+  house: HouseFile,
+  goToEditor: () => void,
+  onSelect: (selection?: HouseSelection) => void,
+  goToBlueprint: () => void,
+  quality: Quality,
+  guard: Awaited<ReturnType<typeof graphicsSession>>,
+  replace: (next: Quality) => void,
+  {
+    editorLabel,
+    initialView,
+  }: { editorLabel?: string; initialView?: Viewpoint } = {},
+) {
   const layout = mobileLayout();
-  const mobileGraphics =
-    layout.matches || matchMedia('(pointer: coarse)').matches;
+  const mobileGraphics = quality !== 'high';
+  const low = quality === 'low';
   const viewport = document.createElement('div');
   viewport.className = 'preview walk-viewport';
   const canvas = document.createElement('canvas');
@@ -81,7 +149,7 @@ export function mountRoomPreview(
   canvas.tabIndex = 0;
   const context = canvas.getContext('webgl2', {
     alpha: false,
-    antialias: true,
+    antialias: !mobileGraphics,
   });
   if (!context) throw new Error('WebGL 2 unavailable');
   const renderer = new WebGLRenderer({ canvas, context });
@@ -91,12 +159,12 @@ export function mountRoomPreview(
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.96;
 
-  const model = new HouseScene(house, requestRender, mobileGraphics);
+  const model = new HouseScene(house, requestRender, mobileGraphics, renderer);
   const scene = model.scene;
   scene.background = new Color();
   // A prefiltered interior provides soft highlights on varnish, glaze and metal.
   // It is independent of the colour shown outside the model.
-  let environment = context.getExtension('EXT_color_buffer_float')
+  const environment = context.getExtension('EXT_color_buffer_float')
     ? buildEnvironment(renderer)
     : undefined;
   scene.environment = environment?.texture ?? null;
@@ -108,7 +176,7 @@ export function mountRoomPreview(
   sun.castShadow = true;
   const shadowSize = Math.min(
     renderer.capabilities.maxTextureSize,
-    mobileGraphics ? 1024 : 2048,
+    low ? 512 : mobileGraphics ? 1024 : 2048,
   );
   sun.shadow.mapSize.set(shadowSize, shadowSize);
   sun.shadow.radius = 1.2;
@@ -137,6 +205,7 @@ export function mountRoomPreview(
     mobileGraphics,
     requestRender,
     model.foliageMap!,
+    low,
   );
   const haze = new Fog(0xe6eddf, 38, 132);
   scene.fog = haze;
@@ -173,6 +242,19 @@ export function mountRoomPreview(
   const night = document.createElement('button');
   night.type = 'button';
   night.textContent = 'Ban đêm';
+  const graphics = document.createElement('label');
+  const picker = document.createElement('select');
+  picker.setAttribute('aria-label', 'Chất lượng đồ họa');
+  for (const [value, label] of Object.entries(qualityNames))
+    picker.add(new Option(label, value));
+  picker.value = quality;
+  graphics.append('Đồ họa', picker);
+  picker.addEventListener('change', () => {
+    if (isQuality(picker.value) && picker.value !== quality) {
+      menu.close();
+      replace(picker.value);
+    }
+  });
   const snapshot = document.createElement('button');
   snapshot.type = 'button';
   snapshot.textContent = 'Chụp ảnh 3D';
@@ -229,40 +311,50 @@ export function mountRoomPreview(
   let framedPreset: Viewpoint | undefined = initialView;
   let frame = 0;
   let contextLost = false;
+  let disposed = false;
+  let bench: ReturnType<typeof import('./benchmark').diagnostics> | undefined;
   const contextNotice = document.createElement('div');
   contextNotice.className = 'walk-context-notice';
   contextNotice.setAttribute('role', 'status');
   contextNotice.textContent = 'Đang khôi phục hiển thị 3D…';
   contextNotice.hidden = true;
   viewport.append(contextNotice);
+  let recovery: number | undefined;
   function loseContext(event: Event) {
     event.preventDefault();
+    if (contextLost || disposed) return;
+    bench?.stop();
     contextLost = true;
+    picker.disabled = true;
+    const auto = guard.lost(quality, performance.now());
+    function offerRetry() {
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Thử mở lại 3D ở mức Thấp';
+      retry.addEventListener('click', restoreContext, { once: true });
+      contextNotice.replaceChildren(retry);
+    }
+    if (!auto) {
+      canvas.removeEventListener('webglcontextrestored', restoreContext);
+      offerRetry();
+    } else {
+      // Some drivers never dispatch a restore event.
+      recovery = window.setTimeout(low ? offerRetry : restoreContext, 6000);
+    }
     cancelAnimationFrame(frame);
     frame = 0;
     contextNotice.hidden = false;
     walk.setSuspended(true);
     flight.setActive(false);
+    releaseGraphics();
     snapshot.disabled = true;
   }
   function restoreContext() {
-    contextLost = false;
-    // GPU render targets, unlike data textures, lose their content on reset.
-    if (environment) {
-      environment.dispose();
-      environment = buildEnvironment(renderer);
-      scene.environment = environment.texture;
-    }
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = PCFShadowMap;
-    renderer.shadowMap.autoUpdate = false;
-    renderer.shadowMap.needsUpdate = true;
-    contextNotice.hidden = true;
-    snapshot.disabled = bounds.isEmpty();
-    flight.setActive(active && !walking && controlMode === 'fly');
-    walk.setSuspended(false);
-    resize();
-    requestRender();
+    // Recreate the context to apply immutable MSAA settings and regenerate
+    // render targets. Leave the native fullscreen parent mounted.
+    queueMicrotask(() => {
+      if (!disposed && contextLost) replace(lower(quality));
+    });
   }
   canvas.addEventListener('webglcontextlost', loseContext);
   canvas.addEventListener('webglcontextrestored', restoreContext);
@@ -377,6 +469,7 @@ export function mountRoomPreview(
     allParts,
     garden,
     night,
+    graphics,
     snapshot,
     blueprint,
   );
@@ -406,6 +499,7 @@ export function mountRoomPreview(
       reset,
       ...walkingActions,
       night,
+      graphics,
       snapshot,
       editor,
       blueprint,
@@ -420,6 +514,7 @@ export function mountRoomPreview(
     batches = undefined;
   }
   function showLevels() {
+    bench?.stop();
     invalidateBatches();
     allParts.hidden = !isolated;
     levelLabel.hidden = !!isolated;
@@ -433,12 +528,15 @@ export function mountRoomPreview(
 
   let litRoom: HouseFile['rooms'][number] | undefined;
   let entryRoom: HouseFile['rooms'][number] | undefined;
-  function drawFrame() {
-    const room = walking
-      ? walk.occupiedRoom
-      : !levels.value && !isolated
-        ? entryRoom
-        : undefined;
+  function drawFrame(shot?: PerspectiveCamera) {
+    const walkingNow = !!shot || walking;
+    const room = shot
+      ? entryRoom
+      : walkingNow
+        ? walk.occupiedRoom
+        : !levels.value && !isolated
+          ? entryRoom
+          : undefined;
     if (room !== litRoom) {
       litRoom = room;
       if (room) {
@@ -450,17 +548,17 @@ export function mountRoomPreview(
     }
     interiorLamp.intensity = !room
       ? 0
-      : walking
+      : walkingNow
         ? nightEnabled
           ? 11
           : 5.25
         : nightEnabled
           ? 19
           : 10;
-    const view = walking ? walkCamera : camera;
+    const view = shot ?? (walkingNow ? walkCamera : camera);
     // A millimetre-scale near plane makes distant floors indistinguishable
     // from the yard on lower-precision depth buffers. Adapt to orbit zoom.
-    if (!walking) {
+    if (!walkingNow) {
       const near =
         controlMode === 'fly'
           ? 0.025
@@ -470,17 +568,28 @@ export function mountRoomPreview(
         camera.updateProjectionMatrix();
       }
     }
-    const distance = walking ? 0 : orbit.getDistance();
+    const distance = walkingNow ? 0 : orbit.getDistance();
     haze.near = Math.max(22, distance + 4);
     haze.far = haze.near + 95;
     landscape.sky.position.copy(view.position);
     landscape.sky.scale.setScalar(view.far * 0.5);
-    // Shadow maps include off-screen casters. Cull only on subsequent frames.
-    landscape.filter(
-      walking && !renderer.shadowMap.needsUpdate ? view : undefined,
-    );
-    if (walking && mobileGraphics) {
+    const range = shot
+      ? 18
+      : walkingNow
+        ? resolution.range
+        : controlMode === 'fly'
+          ? 18
+          : Math.max(18, distance + 12);
+    landscape.grassDistance.value = range;
+    if (walkingNow && mobileGraphics)
       batches ??= createWalkBatches(model.model, currentHouse);
+    landscape.filter(
+      view,
+      range,
+      renderer.shadowMap.needsUpdate,
+      walkingNow ? batches?.panels : undefined,
+    );
+    if (walkingNow && mobileGraphics && batches) {
       batches.draw(
         scene,
         () => renderer.render(scene, view),
@@ -492,10 +601,23 @@ export function mountRoomPreview(
   function render(time: number): void {
     frame = 0;
     if (!active || bounds.isEmpty()) return;
+    const shot = bench?.begin(time, camera.aspect);
+    if (shot && bench) {
+      const was = walk.avatar.visible;
+      walk.avatar.visible = false;
+      try {
+        drawFrame(shot);
+      } finally {
+        walk.avatar.visible = was;
+        bench.end();
+      }
+      requestRender();
+      return;
+    }
     const moving = walking ? walk.tick(time) : flight.tick(time);
-    if (mobileGraphics && resolution.sample(time, walking && moving))
-      syncBuffer();
+    if (resolution.sample(time, walking && moving)) syncBuffer();
     drawFrame();
+    guard.rendered();
     if (moving) requestRender();
   }
 
@@ -677,12 +799,13 @@ export function mountRoomPreview(
 
   function resize(): void {
     const { clientWidth: width, clientHeight: height } = viewport;
-    if (!active || !width || !height) return;
+    if (contextLost || !active || !width || !height) return;
     walkCamera.aspect = camera.aspect = width / height;
     if (walking) walk.resize();
     camera.updateProjectionMatrix();
     walkCamera.updateProjectionMatrix();
     const resized = syncBuffer();
+    if (resized) bench?.stop();
     if (needsFit || (resized && framedPreset)) fit(framedPreset);
     requestRender();
   }
@@ -692,7 +815,13 @@ export function mountRoomPreview(
     if (!width || !height) return false;
     const ratio =
       (walking ? resolution.scale : 1) *
-      previewPixelRatio(width, height, window.devicePixelRatio, mobileGraphics);
+      previewPixelRatio(
+        width,
+        height,
+        window.devicePixelRatio,
+        mobileGraphics,
+        low,
+      );
     const resized =
       canvas.width !== Math.floor(width * ratio) ||
       canvas.height !== Math.floor(height * ratio);
@@ -1055,11 +1184,88 @@ export function mountRoomPreview(
     if (!wasClick) return;
     onSelect(model.pick(pointerRay(event)));
   });
+  if (import.meta.env.DEV || import.meta.env.MODE === 'benchmark') {
+    void import('./benchmark').then(({ diagnostics }) => {
+      if (!disposed && !contextLost)
+        bench = diagnostics(
+          viewport,
+          renderer,
+          () => currentHouse,
+          () =>
+            active &&
+            !contextLost &&
+            !isolated &&
+            !levels.value &&
+            !bounds.isEmpty(),
+          requestRender,
+        );
+    });
+  }
   setNight(false);
   update(house);
   setMode(false);
 
+  let released = false;
+  // Dispose while the old context is still lost. Old VAOs and targets cannot
+  // be deleted through the restored context even on the same canvas.
+  function releaseGraphics() {
+    if (released) return;
+    released = true;
+    walk.releaseAvatar();
+    landscape.dispose();
+    invalidateBatches();
+    model.dispose();
+    ground.geometry.dispose();
+    plainGround.dispose();
+
+    scene.environment = null;
+    environment?.dispose();
+    sun.shadow.dispose();
+    renderer.dispose();
+  }
+  function state() {
+    return {
+      currentHouse,
+      level: levels.value,
+      active,
+      walking,
+      nightEnabled,
+      isolated,
+      isolatedAngle,
+      lastPreset,
+      framedPreset,
+      needsFit,
+      controlMode,
+      flightDistance,
+      walk: walk.state(),
+      eye: camera.position.clone(),
+      rotation: camera.quaternion.clone(),
+      target: orbit.target.clone(),
+    };
+  }
   return {
+    state,
+    restore(s: ReturnType<typeof state>) {
+      levels.value = s.level;
+      isolated = s.isolated;
+      isolatedAngle = s.isolatedAngle;
+      lastPreset = s.lastPreset;
+      framedPreset = s.framedPreset;
+      setNight(s.nightEnabled);
+      model.setExterior(lastPreset === 'garden' && !isolated && !levels.value);
+      setMode(s.walking);
+      active = s.active;
+      needsFit = s.needsFit;
+      walk.setActive(active, walking);
+      walk.restore(s.walk);
+      orbit.target.copy(s.target);
+      camera.position.copy(s.eye);
+      orbit.update();
+      setControl(s.controlMode);
+      flightDistance = s.flightDistance;
+      camera.quaternion.copy(s.rotation);
+      resize();
+    },
     update,
     inspect(keys: string[], rotation: number) {
       isolated = new Set(keys);
@@ -1105,6 +1311,7 @@ export function mountRoomPreview(
       setMode(false);
     },
     setActive(visible: boolean) {
+      if (!visible) bench?.stop();
       active = visible;
       walk.setActive(active, walking);
       flight.setActive(
@@ -1116,26 +1323,21 @@ export function mountRoomPreview(
         frame = 0;
       }
     },
-    dispose() {
+    dispose(transfer = false) {
+      window.clearTimeout(recovery);
+      disposed = true;
+      bench?.dispose();
       active = false;
       cancelAnimationFrame(frame);
       canvas.removeEventListener('webglcontextlost', loseContext);
       canvas.removeEventListener('webglcontextrestored', restoreContext);
       observer.disconnect();
       menu.dispose();
-      walk.dispose();
+      walk.dispose(transfer);
       flight.dispose();
       orbit.dispose();
-      landscape.dispose();
-      invalidateBatches();
-      model.dispose();
-      ground.geometry.dispose();
-      plainGround.dispose();
-
-      scene.environment = null;
-      environment?.dispose();
-      sun.shadow.dispose();
-      renderer.dispose();
+      releaseGraphics();
+      if (!context.isContextLost()) renderer.forceContextLoss();
       container.replaceChildren();
     },
   };

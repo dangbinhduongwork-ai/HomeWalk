@@ -44,7 +44,11 @@ export function createChaseCamera(
     zoom(delta: number) {
       distance = MathUtils.clamp(distance * Math.exp(delta * 0.001), 1.85, 4.8);
     },
-    reset() {
+    get distance() {
+      return distance;
+    },
+    reset(previousDistance = distance) {
+      distance = previousDistance;
       reach = Infinity;
       shoulder = 1;
       settling = false;

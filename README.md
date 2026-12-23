@@ -37,7 +37,13 @@ Bề mặt cỏ và vỏ cây sử dụng [Leafy Grass](https://polyhaven.com/a/
 
 Chọn **Đi bộ → Đến phòng → Nhìn từ cửa · Phòng khách · Tầng 2** để nhìn từ cửa vào kệ gỗ và dọc hành lang. Bấm **Vị trí trước** để trở về vị trí và góc nhìn đã dùng. Góc này được tính lại theo cửa, sofa và kệ khi bạn sửa nhà. Nếu lối vào bị chắn, ứng dụng sẽ ẩn lựa chọn này.
 
-Ánh sáng hắt và bóng tiếp xúc trên tường được tính sẵn theo thiết kế. Cây, sách, bình gốm và đèn trần nhỏ là chi tiết minh họa. Chúng không tạo thêm hạng mục trong dự toán. Khi đi bộ, HomeWalk chỉ vẽ cỏ 3D ở gần và lọc các cụm cây nằm ngoài khung hình. Trên điện thoại, ứng dụng bỏ qua vật thể bị tường che kín và tự giảm độ phân giải khi nhiều khung hình liên tiếp bị chậm. Khi dừng, hình ảnh trở lại độ phân giải xem ban đầu.
+Ánh sáng hắt và bóng tiếp xúc trên tường được tính sẵn theo thiết kế. Cây, sách, bình gốm và đèn trần nhỏ là chi tiết minh họa. Chúng không tạo thêm hạng mục trong dự toán. HomeWalk lọc cây cỏ theo từng ô khi xoay, bay và đi bộ. Khi di chuyển, ứng dụng có thể giảm độ phân giải và tầm nhìn của cỏ 3D. Khi dừng, hình ảnh trở lại độ phân giải xem ban đầu.
+
+### Chất lượng đồ họa
+
+Chọn **Tham quan → Đồ họa** trên máy tính. Trên điện thoại, mở **Tùy chọn 3D → Đồ họa**. Nếu đang đi bộ toàn màn hình, chạm **Thoát** để hiện lại thanh công cụ. Bạn có thể chọn **Cao**, **Vừa** hoặc **Thấp**. Lựa chọn được lưu trên trình duyệt nếu máy cho phép. Khi WebGL bị gián đoạn, HomeWalk thử dựng lại cảnh ở mức nhẹ hơn và giữ vị trí tham quan.
+
+[Xem cấu hình, cách đo FPS và chạy lại tuyến tham quan](docs/graphics.md)
 
 ### Bản công khai và bản cá nhân
 

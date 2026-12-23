@@ -1,116 +1,154 @@
+import { behindWall, type solidPanels } from './occlusion';
 import {
   Vector3,
   Box3,
   Frustum,
   InstancedMesh,
   Matrix4,
+  type BufferGeometry,
   type Camera,
   type Group,
 } from 'three';
 
-// Three tests the bounds of a whole InstancedMesh. A fifty-metre grove
-// intersects every indoor view, even when most trees are behind the camera.
+// Keep the sign for sites straddling the origin. Only occupied cells allocate buffers.
+export function spatialCells<T>(
+  items: readonly T[],
+  size: number,
+  x: (t: T) => number,
+  z: (t: T) => number,
+) {
+  const cells = new Map<string, T[]>();
+  for (const item of items) {
+    const key = Math.floor(x(item) / size) + ',' + Math.floor(z(item) / size);
+    const cell = cells.get(key);
+    if (cell) cell.push(item);
+    else cells.set(key, [item]);
+  }
+  return [...cells.values()];
+}
+export const treeLevels = new WeakMap<
+  InstancedMesh,
+  { near: BufferGeometry; far: BufferGeometry }
+>();
+export const canopyRange = 25;
+
+// A cell is immutable. Only the draw order, visibility and choice of index buffer change.
 export function visibleInstances(group: Group) {
-  const frustum = new Frustum();
-  const eye = new Vector3();
-  const transform = new Matrix4();
-  const batches = group.children.flatMap((mesh) => {
-    if (!(mesh instanceof InstancedMesh) || mesh.count < 4) return [];
-    const source = mesh.instanceMatrix.array.slice();
-    const tint = mesh.instanceColor?.array.slice();
-    mesh.computeBoundingSphere(); // keep the full extent through all compactions
-    mesh.geometry.computeBoundingBox();
-    const bounds = Array.from({ length: mesh.count }, (_, i) => {
-      mesh.getMatrixAt(i, transform);
-      return new Box3()
-        .copy(mesh.geometry.boundingBox!)
-        .applyMatrix4(transform);
-    });
-    const order = bounds.map((_, i) => i);
-    return [{ mesh, source, tint, bounds, order }];
+  const frustum = new Frustum(),
+    eye = new Vector3(),
+    transform = new Matrix4(),
+    worldBox = new Box3();
+  const cells = group.children.flatMap((mesh) => {
+    if (!(mesh instanceof InstancedMesh)) return [];
+    mesh.computeBoundingBox();
+    mesh.computeBoundingSphere();
+    mesh.updateMatrix();
+    const box = new Box3().copy(mesh.boundingBox!).applyMatrix4(mesh.matrix);
+    const levels = treeLevels.get(mesh);
+    const roots = new Box3();
+    if (levels || mesh.name === 'grass-clumps') {
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, transform);
+        roots.expandByPoint(
+          eye.setFromMatrixPosition(transform).applyMatrix4(mesh.matrix),
+        );
+      }
+    } else roots.copy(box);
+    return [{ mesh, box, roots, levels, order: mesh.renderOrder }];
   });
-  let compacted = false;
-  return (camera?: Camera) => {
-    if (!camera && !compacted) return;
-    compacted = !!camera;
-    if (camera) {
-      camera.updateMatrixWorld();
-      group.updateWorldMatrix(true, false);
-      eye
-        .copy(camera.position)
-        .applyMatrix4(transform.copy(group.matrixWorld).invert());
-      transform
-        .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
-        .multiply(group.matrixWorld);
-      frustum.setFromProjectionMatrix(transform);
-    }
-    for (const { mesh, source, tint, bounds, order } of batches) {
-      let visible = 0,
-        dirty = false;
-      for (let i = 0; i < bounds.length; i++) {
-        const b = bounds[i]!;
-        if (
-          camera &&
-          mesh.name === 'grass-clumps' &&
-          (eye.x - b.min.x) ** 2 + (eye.z - b.min.z) ** 2 > 18 ** 2
+  return (
+    camera: Camera,
+    grassFar = 18,
+    shadows = false,
+    panels?: ReturnType<typeof solidPanels>,
+  ) => {
+    camera.updateWorldMatrix(true, false);
+    group.updateWorldMatrix(true, false);
+    eye
+      .setFromMatrixPosition(camera.matrixWorld)
+      .applyMatrix4(transform.copy(group.matrixWorld).invert());
+    transform
+      .multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      .multiply(group.matrixWorld);
+    frustum.setFromProjectionMatrix(transform);
+    for (const { mesh, box, roots, levels, order } of cells) {
+      const dx = Math.max(0, roots.min.x - eye.x, eye.x - roots.max.x);
+      const dz = Math.max(0, roots.min.z - eye.z, eye.z - roots.max.z);
+      const d2 = dx * dx + dz * dz;
+      const casting = shadows && mesh.castShadow;
+      mesh.visible =
+        casting ||
+        (frustum.intersectsBox(box) &&
+          (mesh.name !== 'grass-clumps' || d2 < grassFar * grassFar));
+      if (
+        mesh.visible &&
+        !casting &&
+        panels &&
+        behindWall(
+          worldBox.copy(box).applyMatrix4(group.matrixWorld),
+          camera.position,
+          panels,
         )
-          continue;
-        if (camera && !frustum.intersectsBox(b)) continue;
-        if (order[visible] !== i) {
-          order[visible] = i;
-          dirty = true;
-          for (let j = 0; j < 16; j++)
-            mesh.instanceMatrix.array[16 * visible + j] = source[16 * i + j]!;
-          if (tint && mesh.instanceColor)
-            for (let j = 0; j < 3; j++)
-              mesh.instanceColor.array[3 * visible + j] = tint[3 * i + j]!;
-        }
-        visible++;
-      }
-      mesh.count = visible;
-      mesh.visible = visible > 0;
-      if (dirty) {
-        const matrix = mesh.instanceMatrix,
-          color = mesh.instanceColor;
-        matrix.clearUpdateRanges();
-        matrix.addUpdateRange(0, visible * 16);
-        matrix.needsUpdate = true;
-        if (color) {
-          color.clearUpdateRanges();
-          color.addUpdateRange(0, visible * 3);
-          color.needsUpdate = true;
-        }
-      }
+      )
+        mesh.visible = false;
+      if (!mesh.visible) continue;
+      mesh.renderOrder = order + d2 / (1 + d2);
+      if (levels)
+        mesh.geometry =
+          !casting && d2 >= canopyRange ** 2 ? levels.far : levels.near;
     }
   };
 }
 
-// React to sustained motion, not initial shader compilation or a paused tab.
-// Keep the last moving budget across short stops. Restore detail at rest.
+// Moving budgets: pixels, grass distance, then pixels again. A failed recovery
+// doubles the time spent at the lower tier before the next probe.
 export class WalkResolution {
   private last = 0;
   private frames = 0;
   private elapsed = 0;
   private tier = 0;
+  private slow = 0;
+  private fastMs = 0;
+  private wait = 2000;
+  private probing = false;
   scale = 1;
+  range = 18;
   sample(now: number, moving: boolean) {
-    const dt = now - this.last;
-    const previous = this.scale;
-    if (!moving || !this.last || dt <= 0 || dt > 350) {
-      this.frames = this.elapsed = 0;
+    const dt = now - this.last,
+      previous = this.scale;
+    if (!moving || !this.last || dt <= 0 || dt > 500) {
+      this.frames = this.elapsed = this.fastMs = this.slow = 0;
     } else {
       this.frames++;
       this.elapsed += dt;
-      if (this.frames >= 10 && this.elapsed >= 420) {
+      if (this.frames >= 6 && this.elapsed >= 420) {
         const ms = this.elapsed / this.frames;
-        if (ms > 34) this.tier = Math.min(2, this.tier + 1);
-        else if (ms < 21 && this.elapsed >= 1100)
-          this.tier = Math.max(0, this.tier - 1);
-        if (ms >= 21 || this.elapsed >= 1100) this.frames = this.elapsed = 0;
+        this.slow = ms > 34 ? this.slow + 1 : 0;
+        this.fastMs = ms < 22 ? this.fastMs + this.elapsed : 0;
+        if (this.slow >= 2) {
+          if (this.probing) this.wait = Math.min(32000, this.wait * 2);
+          this.probing = false;
+          this.tier = Math.min(3, this.tier + 1);
+          this.slow = 0;
+        } else if (this.fastMs >= this.wait) {
+          if (this.tier > 0) {
+            this.tier--;
+            this.probing = true;
+          } else {
+            this.wait = 2000;
+            this.probing = false;
+          }
+          this.fastMs = 0;
+        }
+        this.frames = this.elapsed = 0;
       }
     }
     this.last = moving ? now : 0;
-    this.scale = moving ? [1, 0.84, 0.7][this.tier]! : 1;
+    this.scale = !moving || this.tier === 0 ? 1 : this.tier === 3 ? 0.7 : 0.84;
+    const target = this.tier >= 2 ? 12 : 18;
+    this.range +=
+      (target - this.range) *
+      (1 - Math.exp(-Math.min(Math.max(dt, 0), 60) * 0.006));
     return this.scale !== previous;
   }
 }

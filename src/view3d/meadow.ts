@@ -1,3 +1,4 @@
+import { spatialCells } from './walk/visibility';
 import {
   BufferGeometry,
   CanvasTexture,
@@ -162,6 +163,7 @@ export function blades(
   layout: GardenLayout,
   compact: boolean,
   material: MeshLambertMaterial,
+  low = false,
 ) {
   const rand = seededRandom(932);
   const positions: number[] = [],
@@ -207,31 +209,53 @@ export function blades(
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
   geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
   geometry.setAttribute('color', new Float32BufferAttribute(colors, 3));
-  const mesh = new InstancedMesh(geometry, material, points.length);
-  mesh.name = 'grass-clumps';
-  const tuft = new Object3D(),
-    tint = new Color();
-  points.forEach(([x, z], i) => {
-    tuft.position.set(x, 0, z);
-    tuft.rotation.y = rand() * Math.PI * 2;
-    const s = 0.64 + rand() * 0.97;
-    tuft.scale.set(s, 0.42 + rand() * 0.96, s);
-    tuft.updateMatrix();
-    mesh.setMatrixAt(i, tuft.matrix);
-    const a = 0.64 + rand() * 0.66;
-    mesh.setColorAt(
-      i,
-      tint.setRGB(a * (rand() > 0.89 ? 1.42 : 1), a, 0.78 * a),
-    );
+  const cells = spatialCells(
+    low ? points.filter((_, i) => i % 2 === 0) : points,
+    10,
+    (p) => p[0],
+    (p) => p[1],
+  );
+  return cells.map((cell) => {
+    const mesh = new InstancedMesh(geometry, material, cell.length);
+    mesh.name = 'grass-clumps';
+    const tuft = new Object3D(),
+      tint = new Color();
+    cell.forEach(([x, z], i) => {
+      tuft.position.set(x, 0, z);
+      tuft.rotation.y = rand() * Math.PI * 2;
+      const s = 0.64 + rand() * 0.97;
+      tuft.scale.set(s, 0.42 + rand() * 0.96, s);
+      tuft.updateMatrix();
+      mesh.setMatrixAt(i, tuft.matrix);
+      const a = 0.64 + rand() * 0.66;
+      mesh.setColorAt(
+        i,
+        tint.setRGB(a * (rand() > 0.89 ? 1.42 : 1), a, 0.78 * a),
+      );
+    });
+    mesh.receiveShadow = true;
+    mesh.renderOrder = 1;
+    return mesh;
   });
-  mesh.receiveShadow = true;
-  mesh.renderOrder = 1;
-  return mesh;
 }
-export function bladeMaterial() {
-  return new MeshLambertMaterial({
+export function bladeMaterial(range: { value: number }) {
+  const material = new MeshLambertMaterial({
     color: 0x94a44c,
     side: DoubleSide,
     vertexColors: true,
   });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.bladeRange = range;
+    shader.vertexShader =
+      'uniform float bladeRange;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `
+    #include <begin_vertex>
+    vec2 root=(modelMatrix * instanceMatrix[3]).xz;
+    transformed *= 1. - smoothstep(bladeRange*(13./18.),bladeRange,distance(cameraPosition.xz,root));
+   `,
+      );
+  };
+  return material;
 }

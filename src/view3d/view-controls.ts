@@ -189,7 +189,14 @@ export function previewPixelRatio(
   height: number,
   density: number,
   mobile: boolean,
+  low = false,
 ) {
+  if (low)
+    return Math.min(
+      density,
+      1,
+      Math.sqrt(420000 / Math.max(1, width * height)),
+    );
   if (!mobile) return Math.min(density, 1.5);
   return Math.min(
     density,

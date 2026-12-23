@@ -16,6 +16,7 @@ import {
   stanceNames,
 } from './player';
 import { siteAt, siteNames, stripAxes, signedMeters } from '../../schema/site';
+import { MouseLook } from './look';
 import { bindWalkInput } from './input';
 import { mountWalkFullscreen } from './fullscreen';
 import type { HouseScene } from '../house-scene';
@@ -157,7 +158,14 @@ export function mountWalkthrough(
 
   const fullscreen = mountWalkFullscreen(viewport, hud);
 
+  const mouse = new MouseLook();
+  function turn(dx: number, dy: number) {
+    yaw = (yaw - dx * 0.003) % (2 * Math.PI);
+    pitch = Math.max(-1.52, Math.min(1.52, pitch - dy * 0.003));
+    aimDirty = true;
+  }
   function stop() {
+    mouse.reset();
     player.velocity = [0, 0];
     player.gait = 0;
     lastTime = 0;
@@ -272,10 +280,9 @@ export function mountWalkthrough(
       wake();
       return true;
     },
-    look(dx, dy) {
-      yaw = (yaw - dx * 0.003) % (2 * Math.PI);
-      pitch = Math.max(-1.52, Math.min(1.52, pitch - dy * 0.003));
-      aimDirty = true;
+    look(dx, dy, smooth) {
+      if (smooth) mouse.add(dx, dy);
+      else turn(dx, dy);
       wake();
     },
     wake,
@@ -511,7 +518,34 @@ export function mountWalkthrough(
     setBlueprint(false);
     blueprintButton.focus();
   });
+  function state() {
+    return {
+      position,
+      yaw,
+      pitch,
+      third,
+      player,
+      lastView,
+      distance: chase.distance,
+      fullscreen: fullscreen.state(),
+    };
+  }
   return {
+    state,
+    restore(s: ReturnType<typeof state>) {
+      position = s.position;
+      yaw = s.yaw;
+      pitch = s.pitch;
+      third = s.third;
+      player = s.player;
+      lastView = s.lastView;
+      backButton.disabled = !lastView;
+      stop();
+      chase.reset(s.distance);
+      updateVisibility();
+      updateView();
+      fullscreen.restore(s.fullscreen);
+    },
     toolbar,
     avatar: avatar.root,
     meter: avatar.meter,
@@ -547,6 +581,8 @@ export function mountWalkthrough(
         if (aimDirty) updateView();
         return false;
       }
+      const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.1) : WALK_STEP;
+      mouse.tick(dt, turn);
       const direction = input.direction();
       // Coalesce mouse and wheel events into one scene raycast per frame.
       if (aimDirty && player.stance === 2)
@@ -560,7 +596,7 @@ export function mountWalkthrough(
         stop();
         return false;
       }
-      const dt = lastTime ? Math.min((time - lastTime) / 1000, 0.1) : WALK_STEP;
+
       remainingTime += dt;
       lastTime = time;
       if (remainingTime >= WALK_STEP) {
@@ -579,12 +615,12 @@ export function mountWalkthrough(
       }
       return true;
     },
-    dispose() {
-      fullscreen.dispose();
+    releaseAvatar: () => avatar.dispose(),
+    dispose(transfer = false) {
+      fullscreen.dispose(transfer);
       measure.dispose();
       input.dispose();
       character.dispose();
-      avatar.dispose();
     },
   };
 }

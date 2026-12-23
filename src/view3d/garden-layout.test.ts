@@ -18,6 +18,7 @@ import {
   grassPatches,
   GARDEN_RADIUS,
 } from './garden-layout';
+import { treeLevels } from './walk/visibility';
 import { addGrove } from './garden-trees';
 import {
   createWalkWorld,
@@ -96,15 +97,30 @@ it('keeps generated trunks solid and both road extensions level with the actual 
     outdoorFloor(createWalkWorld(previous), 'tang-1', [-15, -10.5]).feet,
   ).toBe(0);
 });
-it('batches trunks and sprays into six meshes regardless of count', () => {
+it('batches all trunks and sprays into occupied cells sharing sparse canopy buffers', () => {
   const group = new Group();
   const mat = new MeshBasicMaterial();
   addGrove(group, trees, mat, mat, true);
-  expect(group.children).toHaveLength(6);
+  expect(group.children.length).toBeGreaterThan(6);
+  expect(group.children.length).toBeLessThan(2 * trees.length);
+  const shrubs = new Group();
+  addGrove(shrubs, trees.slice(0, 4), mat, mat, true, true);
+  expect(shrubs.children.every((m) => !m.castShadow && m.receiveShadow)).toBe(
+    true,
+  );
   let count = 0;
   for (const mesh of group.children) {
     expect(mesh).toBeInstanceOf(InstancedMesh);
     if (mesh instanceof InstancedMesh) {
+      const levels = treeLevels.get(mesh);
+      if (levels && levels.near.hasAttribute('leafOffset')) {
+        expect(levels.near.attributes.position).toBe(
+          levels.far.attributes.position,
+        );
+        expect(levels.near.index!.count).toBeGreaterThan(
+          levels.far.index!.count,
+        );
+      }
       count += mesh.count;
       mesh.geometry.computeBoundingBox();
       const box = mesh.geometry.boundingBox!;
