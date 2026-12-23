@@ -35,8 +35,7 @@ export function solidPanels(house: HouseFile) {
       (a, b) =>
         (b.right - b.left) * (b.high - b.low) -
         (a.right - a.left) * (a.high - a.low),
-    )
-    .slice(0, 48);
+    );
 }
 
 export function behindWall(

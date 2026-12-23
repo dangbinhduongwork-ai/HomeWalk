@@ -141,6 +141,20 @@ describe('walkthrough character', () => {
     expect(alignProne(player, world, lawn, Math.PI / 2)).toBe(true);
     expect(player.proneYaw).toBe(Math.PI / 2);
   });
+  it('draws the full character in 15 meshes without a triangle reduction', () => {
+    const avatar = createAvatar();
+    let draws = 0,
+      triangles = 0;
+    avatar.root.traverseVisible((node) => {
+      if (!(node instanceof Mesh)) return;
+      draws++;
+      triangles +=
+        (node.geometry.index?.count ??
+          node.geometry.getAttribute('position').count) / 3;
+    });
+    expect({ draws, triangles }).toEqual({ draws: 15, triangles: 18808 });
+    avatar.dispose();
+  });
   it('measures exactly 1.65 m from soles to crown at any floor elevation', () => {
     const avatar = createAvatar();
     const player = newPlayer();

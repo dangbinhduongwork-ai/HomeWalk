@@ -302,6 +302,7 @@ export function mountWalkthrough(
       position = followRoomMove(world, next, position);
     lastView = undefined;
     backButton.disabled = true;
+    chase.invalidate();
     world = createWalkWorld(next);
     spawn = entranceSpawn(world);
     mapLevel = blueprintLevel = undefined;
@@ -615,6 +616,7 @@ export function mountWalkthrough(
       }
       return true;
     },
+    invalidateCamera: chase.invalidate,
     releaseAvatar: () => avatar.dispose(),
     dispose(transfer = false) {
       fullscreen.dispose(transfer);

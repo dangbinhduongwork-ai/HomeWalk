@@ -1,4 +1,3 @@
-import { behindWall, type solidPanels } from './occlusion';
 import {
   Vector3,
   Box3,
@@ -60,7 +59,7 @@ export function visibleInstances(group: Group) {
     camera: Camera,
     grassFar = 18,
     shadows = false,
-    panels?: ReturnType<typeof solidPanels>,
+    visible?: (box: Box3, camera: Camera) => boolean,
   ) => {
     camera.updateWorldMatrix(true, false);
     group.updateWorldMatrix(true, false);
@@ -83,12 +82,8 @@ export function visibleInstances(group: Group) {
       if (
         mesh.visible &&
         !casting &&
-        panels &&
-        behindWall(
-          worldBox.copy(box).applyMatrix4(group.matrixWorld),
-          camera.position,
-          panels,
-        )
+        visible &&
+        !visible(worldBox.copy(box).applyMatrix4(group.matrixWorld), camera)
       )
         mesh.visible = false;
       if (!mesh.visible) continue;

@@ -1,4 +1,4 @@
-import { Matrix4, Vector3 } from 'three';
+import { Matrix4, Vector3, PerspectiveCamera } from 'three';
 import { snapToEdge } from './edge-snap';
 import { expect, it } from 'vitest';
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Scene } from 'three';
@@ -70,6 +70,59 @@ it('keeps movable glass and sliding panels independent and restores pickable geo
   expect(a.visible && b.visible).toBe(true);
   expect(scene.children).toEqual([root]);
   batch.dispose();
+});
+
+it('preserves the ordering of transparent contact shadows around glass on High', () => {
+  const root = new Group(),
+    scene = new Scene();
+  const geo = new BoxGeometry(),
+    contact = new MeshBasicMaterial({ name: 'wall-crease', transparent: true });
+  const a = new Mesh(geo, contact),
+    b = a.clone();
+  root.add(a, b);
+  scene.add(root);
+  for (const compact of [false, true]) {
+    const batches = createWalkBatches(root, undefined, compact);
+    batches.draw(scene, () =>
+      expect([a.visible, b.visible]).toEqual([!compact, !compact]),
+    );
+    expect(a.visible && b.visible).toBe(true);
+    batches.dispose();
+  }
+  geo.dispose();
+  contact.dispose();
+});
+
+it('restores hidden room geometry for the next shadow pass, even after an interrupted frame', () => {
+  const scene = new Scene(),
+    root = new Group();
+  const mesh = new Mesh(
+    new BoxGeometry(0.1, 0.1, 0.1),
+    new MeshBasicMaterial(),
+  );
+  mesh.position.set(2, 1.5, 6.7);
+  mesh.castShadow = true;
+  root.add(mesh);
+  scene.add(root);
+  const camera = new PerspectiveCamera(65, 2, 0.055, 100);
+  camera.position.set(2, 4.5, 6.7);
+  camera.lookAt(mesh.position);
+  const batches = createWalkBatches(root, parseHouseFile(sample));
+  expect(() =>
+    batches.draw(
+      scene,
+      () => {
+        expect(mesh.visible).toBe(false);
+        throw new Error('interrupted');
+      },
+      camera,
+    ),
+  ).toThrow('interrupted');
+  batches.draw(scene, () => expect(mesh.visible).toBe(true));
+  expect(mesh.visible).toBe(true);
+  batches.dispose();
+  mesh.geometry.dispose();
+  mesh.material.dispose();
 });
 
 it('finds usable inspection views on the turning landing and at the kitchen entrance', () => {

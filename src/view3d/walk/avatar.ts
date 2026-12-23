@@ -4,6 +4,7 @@ import {
   Box3,
   CircleGeometry,
   DataTexture,
+  Float32BufferAttribute,
   LinearFilter,
   LinearMipmapLinearFilter,
   RepeatWrapping,
@@ -17,6 +18,7 @@ import {
   Vector2,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { BODY_HEIGHT } from './collision';
 import { interpolatePose, newPlayer, type Player } from './player';
 import type { WalkPosition } from './navigation';
@@ -54,6 +56,55 @@ function tankTop(skin: number) {
   map.generateMipmaps = true;
   map.needsUpdate = true;
   return map;
+}
+
+// All untextured body pieces share a finish. Bake their local transforms
+// and linear colours once, without merging across articulated joints.
+function batchJoints(root: Group, shadow: Group, ink: MeshBasicMaterial) {
+  const colors = new MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.82,
+  });
+  function batch(group: Group) {
+    const parts: Mesh<
+      BufferGeometry,
+      MeshStandardMaterial | MeshBasicMaterial
+    >[] = [];
+    for (const child of group.children) {
+      if (child instanceof Group) batch(child);
+      else if (child instanceof Mesh && !child.material.map) parts.push(child);
+    }
+    if (parts.length < 2) return;
+    const geometries = parts.map((part) => {
+      part.updateMatrix();
+      const geometry = part.geometry.applyMatrix4(part.matrix);
+      const count = geometry.getAttribute('position').count;
+      if (!geometry.index)
+        geometry.setIndex(Array.from({ length: count }, (_, i) => i));
+      if (group !== shadow) {
+        const c = part.material.color;
+        const color = new Float32BufferAttribute(
+          new Float32Array(count * 3),
+          3,
+        );
+        for (let i = 0; i < count; i++) color.setXYZ(i, c.r, c.g, c.b);
+        geometry.setAttribute('color', color);
+      }
+      return geometry;
+    });
+    const joined = new Mesh(
+      mergeGeometries(geometries),
+      group === shadow ? ink : colors,
+    );
+    joined.receiveShadow = group !== shadow;
+    for (const part of parts) {
+      part.removeFromParent();
+      part.geometry.dispose();
+    }
+    group.add(joined);
+  }
+  batch(root);
+  return colors;
 }
 
 // Y is up. The figure looks along local -Z, like a Three.js camera.
@@ -428,6 +479,7 @@ export function createAvatar() {
   const sole = -bounds.min.y * scale;
   body.scale.setScalar(scale);
   body.position.y = sole;
+  const jointMaterial = batchJoints(root, shadow, ink);
   // A rubber-edged laser meter, mounted above the player's right palm.
   // Keep it separate from the body bounds and from the measurement ray.
   const meter = new Group();
@@ -495,6 +547,7 @@ export function createAvatar() {
       }
       for (const material of materials.values()) material.dispose();
       tank.material.map?.dispose();
+      jointMaterial.dispose();
       ink.dispose();
     },
   };

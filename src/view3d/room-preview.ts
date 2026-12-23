@@ -581,21 +581,30 @@ function buildPreview(
           ? 18
           : Math.max(18, distance + 12);
     landscape.grassDistance.value = range;
-    if (walkingNow && mobileGraphics)
-      batches ??= createWalkBatches(model.model, currentHouse);
-    landscape.filter(
-      view,
-      range,
-      renderer.shadowMap.needsUpdate,
-      walkingNow ? batches?.panels : undefined,
-    );
-    if (walkingNow && mobileGraphics && batches) {
-      batches.draw(
+    const shadows = renderer.shadowMap.needsUpdate;
+    if (walkingNow) {
+      const active = (batches ??= createWalkBatches(
+        model.model,
+        currentHouse,
+        mobileGraphics,
+      ));
+      active.draw(
         scene,
-        () => renderer.render(scene, view),
-        renderer.shadowMap.needsUpdate ? undefined : view,
+        () => {
+          landscape.filter(
+            view,
+            range,
+            shadows,
+            shadows ? undefined : active.visible,
+          );
+          renderer.render(scene, view);
+        },
+        shadows ? undefined : view,
       );
-    } else renderer.render(scene, view);
+    } else {
+      landscape.filter(view, range, shadows);
+      renderer.render(scene, view);
+    }
   }
 
   function render(time: number): void {
@@ -1281,6 +1290,7 @@ function buildPreview(
         selection.kind === 'furniture' ||
         selection.kind === 'site';
       if (model.setSelection(currentHouse, selection)) {
+        walk.invalidateCamera();
         invalidateBatches();
         requestRender();
       }

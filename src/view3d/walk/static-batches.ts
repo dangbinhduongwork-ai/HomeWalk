@@ -1,4 +1,5 @@
 import type { HouseFile } from '../../schema/house-file';
+import { createPortalView } from './portals';
 import { behindWall, solidPanels } from './occlusion';
 import {
   Box3,
@@ -12,14 +13,28 @@ import {
 import type { Object3D, Scene } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-// Batch small opaque parts and matching contact strips. Keep glass in the
-// transparent sort, and animated doors and large meshes individually culled.
-export function createWalkBatches(model: Object3D, house?: HouseFile) {
+// Batch small opaque parts. Keep glass and animated doors independent.
+// Only compact modes combine contact strips. On High their individual
+// depth order matters where glass railings overlap wall corners.
+export function createWalkBatches(
+  model: Object3D,
+  house?: HouseFile,
+  compact = false,
+) {
   const bins = new Map<string, Mesh[]>();
   const combined = new Group();
   const originals: Mesh[] = [];
   const boxes = new Map<Mesh, Box3>();
-  const panels = house ? solidPanels(house) : [];
+  const walls = house ? solidPanels(house) : [];
+  const portals = house && createPortalView(house, walls);
+  // Keep the supplemental per-box checks bounded, even in large designs.
+  const panels = walls.slice(0, 48);
+  function visible(box: Box3, camera: Camera) {
+    return (
+      (!portals || portals.visible(box)) &&
+      !behindWall(box, camera.position, panels)
+    );
+  }
   const frustum = new Frustum(),
     matrix = new Matrix4();
   const hidden: Mesh[] = [];
@@ -46,7 +61,8 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
     track(node);
     if (
       Array.isArray(node.material) ||
-      (node.material.transparent && node.material.name !== 'wall-crease')
+      (node.material.transparent &&
+        !(compact && node.material.name === 'wall-crease'))
     )
       return;
     const geometry = node.geometry;
@@ -98,10 +114,11 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
     originals.push(...meshes);
   }
   return {
-    panels,
+    visible,
     draw(scene: Scene, render: () => void, camera?: Camera) {
       if (camera) {
         camera.updateMatrixWorld();
+        portals?.update(camera);
         frustum.setFromProjectionMatrix(
           matrix.multiplyMatrices(
             camera.projectionMatrix,
@@ -111,8 +128,7 @@ export function createWalkBatches(model: Object3D, house?: HouseFile) {
         for (const [mesh, bounds] of boxes) {
           if (
             mesh.visible &&
-            (!frustum.intersectsBox(bounds) ||
-              behindWall(bounds, camera.position, panels))
+            (!frustum.intersectsBox(bounds) || !visible(bounds, camera))
           ) {
             mesh.visible = false;
             hidden.push(mesh);

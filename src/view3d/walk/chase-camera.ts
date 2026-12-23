@@ -5,6 +5,7 @@ import {
   type Object3D,
   type PerspectiveCamera,
 } from 'three';
+import { cameraIndex } from './camera-index';
 import type { WalkPosition } from './navigation';
 import { bodyHeight, eyes, interpolatePose, type Player } from './player';
 
@@ -16,6 +17,8 @@ export function createChaseCamera(
   building: Object3D,
 ) {
   const ray = new Raycaster();
+  let rootCount = 0;
+  let index: ReturnType<typeof cameraIndex> | undefined;
   const origin = new Vector3(),
     direction = new Vector3(),
     back = new Vector3(),
@@ -30,8 +33,8 @@ export function createChaseCamera(
     const length = delta.length();
     ray.set(origin, direction.copy(delta).normalize());
     ray.far = length + 0.12;
-    const hit = ray.intersectObject(building, true)[0];
-    return hit ? Math.max(0.015, hit.distance - 0.12) : length;
+    const hit = index!.nearest(ray);
+    return hit !== undefined ? Math.max(0.015, hit - 0.12) : length;
   }
 
   function applyFov(fov: number) {
@@ -41,6 +44,9 @@ export function createChaseCamera(
   }
 
   return {
+    invalidate() {
+      index = undefined;
+    },
     zoom(delta: number) {
       distance = MathUtils.clamp(distance * Math.exp(delta * 0.001), 1.85, 4.8);
     },
@@ -79,7 +85,11 @@ export function createChaseCamera(
         settling = false;
         return;
       }
-      building.updateMatrixWorld();
+      if (!index || building.children.length !== rootCount) {
+        index = cameraIndex(building);
+        rootCount = building.children.length;
+      }
+      index.updateDoors();
       const pivot =
         interpolatePose(player.pose, 1.16, 0.76, 0.32) + player.lift * 0.58;
       origin.set(cx, floor + pivot, cz);
