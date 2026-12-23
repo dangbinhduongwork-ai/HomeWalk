@@ -2187,7 +2187,7 @@ export function mountEditor(
     file.value = '';
     if (selected) void importDesign(selected);
   });
-  mountSamples(get('sample'), (house) => {
+  const browseSamples = mountSamples(get('sample'), (house) => {
     fileRequest++;
     notify(
       store.commit(house, 'replace')
@@ -2231,6 +2231,7 @@ export function mountEditor(
   readStore();
   return {
     fit,
+    browseSamples,
     selectObject,
   };
 }

@@ -2,6 +2,7 @@ import { mountEditor } from './editor2d/editor';
 import { AUTOSAVE_KEY, HouseStore } from './editor2d/house-store';
 import {
   featuredHouse,
+  featuredId,
   linkedSample,
   loadSample,
   samplePreview,
@@ -25,17 +26,23 @@ const walk = getElement('walk-preview');
 // A shared sample opens its own working copy, separate from the main autosave.
 const sample = linkedSample(location.search);
 const prefix = sample ? `sample.${sample.id}.` : '';
-const home = !sample && !new URLSearchParams(location.search).has('du-an');
-const published = sample ? undefined : featuredHouse();
+const query = new URLSearchParams(location.search);
+const tour = sample ? query.get('xem') === '3d' : !query.has('du-an');
+const editUrl = sample ? '?mau=' + sample.id : '?du-an=1';
+const published = !sample
+  ? featuredHouse()
+  : tour
+    ? await loadSample(sample.id).catch(() => undefined)
+    : undefined;
 // Don't parse a potentially large or damaged private draft on the public tour.
 function hasDraft() {
   try {
-    return window.localStorage.getItem(AUTOSAVE_KEY) !== null;
+    return window.localStorage.getItem(prefix + AUTOSAVE_KEY) !== null;
   } catch {
     return false;
   }
 }
-const resume = home && hasDraft();
+const resume = tour && hasDraft();
 const store = new HouseStore(
   resume
     ? undefined
@@ -47,11 +54,11 @@ const store = new HouseStore(
   published,
 );
 if (sample && store.canLoadSample) {
-  try {
-    store.initializeSample(await loadSample(sample.id));
-  } catch {
-    window.alert('Không tải được mẫu. Vui lòng thử lại trong mục Tải nhà mẫu.');
-  }
+  const initial = tour
+    ? undefined
+    : await loadSample(sample.id).catch(() => undefined);
+  if (initial) store.initializeSample(initial);
+  else window.alert('Không tải được mẫu. Vui lòng thử lại trong mục Mẫu nhà.');
 }
 let levelId = '';
 let activeTab = 'editor-tab';
@@ -135,14 +142,14 @@ if (resume) {
   getElement('editor-tab').title = 'Tiếp tục dự án đã lưu trên máy này';
 }
 setupTabs(getElement('view-tabs'), (tab) => {
-  if (home && tab.id === 'editor-tab') {
+  if (tour && tab.id === 'editor-tab') {
     if (resume) {
-      location.assign('?du-an=1');
+      location.assign(editUrl);
       return;
     }
     // Switching to the editor keeps selected objects and the live 3D view.
     // Refreshing the editing URL will reopen this visitor's private draft.
-    history.replaceState(null, '', '?du-an=1');
+    history.replaceState(null, '', editUrl);
   }
   activeTab = tab.id;
   refreshPreviews();
@@ -168,6 +175,16 @@ const editPanel = mountEditor(
     else syncPreview();
   },
 );
+
+getElement('browse-samples').addEventListener('click', () => {
+  editPanel.browseSamples({
+    current:
+      activeTab === 'walk-tab' && store.house === published
+        ? (sample?.id ?? featuredId)
+        : undefined,
+    newTab: store.saveStatus === 'failed' || store.saveStatus === 'conflict',
+  });
+});
 
 const splitButton = getElement('editor-split');
 const live = getElement('editor-live');
@@ -264,7 +281,7 @@ async function showWalkPreview(): Promise<void> {
       () => openTab('blueprint-tab'),
       {
         editorLabel: resume ? 'Bản đang sửa' : undefined,
-        initialView: home && store.house === published ? 'garden' : undefined,
+        initialView: tour && store.house === published ? 'garden' : undefined,
       },
     );
     pendingModel = pendingReset = false;
@@ -274,7 +291,7 @@ async function showWalkPreview(): Promise<void> {
     console.error('Failed to render the room preview', error);
     walk.textContent =
       'Không thể hiển thị mô hình 3D. Hãy kiểm tra hỗ trợ WebGL 2.';
-    if (home && store.house === published) {
+    if (tour && store.house === published) {
       walk.append(samplePreview(store.house));
     }
   } finally {
@@ -282,7 +299,7 @@ async function showWalkPreview(): Promise<void> {
   }
 }
 
-if (home) getElement('walk-tab').click();
+if (tour && published) getElement('walk-tab').click();
 
 const focusButton = getElement('focus-mode');
 focusButton.addEventListener('click', () => {

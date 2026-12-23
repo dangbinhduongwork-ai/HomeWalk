@@ -79,6 +79,29 @@ def homepage(browser, base):
     page.click("#editor-tab")
     expect(page.locator("#house-name")).to_have_text("Nhà mới")
     assert page.evaluate(draft) == saved
+    page.click("#browse-samples")
+    expect(page.locator(".sample-list a")).to_have_count(5)
+    page.click('[data-sample="nha-6x20-phong-ngu-3"]')
+    expect(page.locator("#house-name")).to_contain_text("Phòng ngủ thứ 3")
+    expect(page.locator("#walk-tab")).to_have_attribute("aria-selected", "true")
+    expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
+    assert page.evaluate(draft) == saved
+    page.click(".walk-mode")
+    rooms = page.locator('.walk-actions select:has(option[value="t2-ngu-3"])')
+    expect(rooms.locator('[value="t2-ban-cong"]')).to_have_count(0)
+    rooms.select_option("t2-ngu-3")
+    expect(page.locator(".walk-location")).to_contain_text("Phòng ngủ 3")
+    page.click("#editor-tab")
+    page.click("#editor-projects")
+    page.click("[data-new]")
+    expect(page.locator("#house-name")).to_have_text("Nhà mới")
+    assert page.evaluate(draft) == saved
+    page.goto(base + "?mau=nha-6x20-phong-ngu-3&xem=3d")
+    expect(page.locator("#house-name")).to_contain_text("Phòng ngủ thứ 3")
+    expect(page.locator("#editor-label")).to_have_text("Bản đang sửa")
+    page.click("#editor-tab")
+    expect(page.locator("#house-name")).to_have_text("Nhà mới")
+    assert page.evaluate(draft) == saved
     context.close()
 
     phone = browser.new_context(viewport={"width": 390, "height": 844}, is_mobile=True,
@@ -97,6 +120,14 @@ def homepage(browser, base):
     expect(page.locator("#walk canvas").first).to_be_visible(timeout=25000)
     expect(page.locator("#house-name")).to_contain_text("6 × 20")
     assert len(set(page.evaluate('patterns'))) == 10
+    page.tap("#browse-samples")
+    expect(page.locator(".sample-card[aria-current]")).to_contain_text("Ban công sau")
+    assert page.locator(".sample-picker").evaluate("d => d.scrollWidth <= d.clientWidth")
+    page.tap(".sample-toggle")
+    expect(page.locator(".sample-list .sample-floors")).to_have_count(5)
+    page.tap(".sample-toggle")
+    expect(page.locator('[data-sample="nha-6x20-phong-ngu-3"] img')).to_be_visible()
+    page.keyboard.press("Escape")
     page.add_init_script("""const original = HTMLCanvasElement.prototype.getContext;
         HTMLCanvasElement.prototype.getContext = function(kind, ...args) {
             return kind === 'webgl2' ? null : original.call(this, kind, ...args);
@@ -139,6 +170,11 @@ def desktop(browser, base):
     a.click("[data-check]")
     expect(a.locator("[data-findings]")).to_contain_text("Chưa phát hiện")
     a.click("[data-close]")
+    a.click("#editor-sample")
+    a.click('button[data-sample="nha-6x20-phong-ngu-3"]')
+    expect(a.locator("#house-name")).to_contain_text("Phòng ngủ thứ 3")
+    a.click("#editor-undo")
+    expect(a.locator("#house-name")).to_contain_text("Lối vào tầng 2")
     a.click("#editor-house-fit")
 
     def plan_xy(x, y):

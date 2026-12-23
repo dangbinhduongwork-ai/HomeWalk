@@ -19,6 +19,17 @@ npm run dev
 
 Mở [HomeWalk](https://bduongismehome.vercel.app/) hoặc địa chỉ Vite hiển thị, thường là `http://localhost:5173`. Trang chủ mở thẳng mô hình 3D nhà 6 × 20 m có lối vào tầng 2. Chọn **Đi bộ** để vào nhà. Thiết bị thiếu WebGL 2 vẫn xem được mặt bằng hai tầng. Khách xem không cần tài khoản hay tệp JSON.
 
+### Chọn mẫu nhà
+
+Nhấn **Mẫu nhà** trên thanh đầu trang để xem năm thiết kế. Chọn **Xem mặt bằng** để so sánh các tầng, rồi chọn một mẫu để mở trực tiếp trong 3D. Trong trình chỉnh sửa, **Tải nhà mẫu** thay bản hiện tại bằng mẫu đã chọn và lưu bản trước trong **Dự án → Khôi phục gần đây**.
+
+Hai mẫu 6 × 20 m có cùng sân, lối vào tầng 2, cầu thang, tầng 1 và vườn sau. Chúng khác nhau ở cuối tầng 2.
+
+- [Ban công sau](https://bduongismehome.vercel.app/?mau=nha-6x20-loi-vao-tang-2&xem=3d) giữ khu giặt phơi dưới mái tre.
+- [Phòng ngủ thứ 3](https://bduongismehome.vercel.app/?mau=nha-6x20-phong-ngu-3&xem=3d) dùng toàn bộ 5,6 × 4,9 m cho phòng ngủ kín có cửa mở vào trong từ sảnh thang, hai cửa sổ và sàn gỗ. Chọn **Đi bộ → Chọn phòng → Phòng ngủ 3 · Tầng 2** để đến phòng.
+
+Liên kết có `xem=3d` luôn hiển thị mẫu gốc. Mỗi mẫu có bản lưu riêng trên thiết bị. Chọn **Bản đang sửa** để tiếp tục bản đã chỉnh sửa của mẫu đó.
+
 ### Sân vườn quanh nhà
 
 ![Nhà 6 × 20 m nhìn từ vườn trong HomeWalk](docs/homewalk-garden.webp)
@@ -64,7 +75,7 @@ Mở `/?mau=nha-6x20-tang-am` để chỉnh một bản riêng, có vùng tự l
 
 ## Nhà 6 × 20 m có cửa chính ở tầng 2
 
-Mở `/?mau=nha-6x20-loi-vao-tang-2` hoặc chọn **Tải nhà mẫu → Nhà 6 × 20 m · Lối vào tầng 2**. Tầng 1 ở 0 m có ba phòng và bếp. Đường cao hơn sàn tầng 1 một mét. Từ đường đi qua sân lát gạch 6 × 3 m cùng cao độ, lên 12 bậc đá và qua sảnh sâu 1,4 m là phòng khách tầng 2 ở +3 m. Từ mép đường đến mặt tiền dài 8 m, gồm cả vế thang 3,6 m. [Sơ đồ lối đi giữa hai tầng](public/samples/loi-di-6x20.svg) thể hiện cả sân trước, mặt cắt lối vào và cửa ra sân sau.
+Mở `/?mau=nha-6x20-loi-vao-tang-2` hoặc chọn **Tải nhà mẫu → Ban công sau**. Tầng 1 ở 0 m có ba phòng và bếp. Đường cao hơn sàn tầng 1 một mét. Từ đường đi qua sân lát gạch 6 × 3 m cùng cao độ, lên 12 bậc đá và qua sảnh sâu 1,4 m là phòng khách tầng 2 ở +3 m. Từ mép đường đến mặt tiền dài 8 m, gồm cả vế thang 3,6 m. [Sơ đồ lối đi giữa hai tầng](public/samples/loi-di-6x20.svg) thể hiện cả sân trước, mặt cắt lối vào và cửa ra sân sau.
 
 Từ tầng 1 đi lên, vế đầu tiên chạy sát tường bên phải, tay vịn gỗ ở bên trái. Lên 9 bậc, ngoặt trái 180° trên chiếu nghỉ rồi đi tiếp 9 bậc lên tầng 2. Để xem từ chân thang, chọn **Tham quan → Đi bộ → Đến phòng → Chân thang · Tầng 1**.
 

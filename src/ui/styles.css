@@ -87,6 +87,33 @@ body {
   align-items: center;
   gap: 1rem;
 }
+#browse-samples {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  white-space: nowrap;
+  padding: 0.45rem 0.83rem;
+  background: #d9f2e5;
+  border: 0;
+  border-radius: 0.5rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 650;
+  color: #133e32;
+}
+#browse-samples:hover {
+  background: #f1fff7;
+}
+#browse-samples svg {
+  width: 1.1rem;
+  height: 1.1rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #focus-mode {
   border: 1px solid #ffffff52;
   color: white;
