@@ -1,12 +1,20 @@
 .walk-character .walk-fullscreen {
-  display: none;
+  display: flex;
+}
+
+.camera-controls button[data-fullscreen] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.1rem;
+  padding: 0.35rem;
 }
 
 @media (any-pointer: coarse),
   (max-width: 56rem),
   (max-height: 32rem) and (max-width: 64rem) {
-  .walk-character .walk-fullscreen {
-    display: flex;
+  .walk-character .walk-fullscreen kbd {
+    display: none;
   }
 
   #walk-preview .walk-viewport[data-walking] {
@@ -51,28 +59,40 @@
   background: #ffffff35;
 }
 
-body:has(#walk-preview[data-immersive]) {
+body:has(#walk-preview[data-immersive]),
+body:has(#walk-preview:fullscreen) {
   overflow: hidden;
   overscroll-behavior: none;
 }
 
-body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs) {
-  visibility: hidden;
+body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs, #walk > h3),
+body:has(#walk-preview:fullscreen) :is(.site-header, .tabs, #walk > h3) {
+  display: none;
 }
 
-#walk-preview[data-immersive] {
+#walk-preview[data-immersive],
+#walk-preview:fullscreen {
   position: fixed;
   inset: 0;
-  z-index: 20;
+  z-index: 50;
+  width: 100vw;
+  height: 100vh;
   width: 100dvw;
   height: 100dvh;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
   overflow: hidden;
   background: #102c29;
 }
-#walk-preview[data-immersive] .walk-toolbar {
+#walk-preview[data-immersive] .walk-toolbar,
+#walk-preview:fullscreen .walk-toolbar {
   display: none;
 }
-:is(#walk, #editor-live) #walk-preview[data-immersive] .walk-viewport {
+:is(#walk, #editor-live)
+  #walk-preview:is([data-immersive], :fullscreen)
+  .walk-viewport {
   --edge-top: env(safe-area-inset-top, 0px);
   --edge-right: env(safe-area-inset-right, 0px);
   --edge-bottom: env(safe-area-inset-bottom, 0px);
@@ -85,11 +105,12 @@ body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs) {
   margin: 0;
   border: 0;
   border-radius: 0;
+  container-type: size;
 }
 
 /* Rotate the scene together with its HUD until the device turns. */
 :is(#walk, #editor-live)
-  #walk-preview[data-immersive]
+  #walk-preview:is([data-immersive], :fullscreen)
   .walk-viewport[data-turned] {
   --edge-top: env(safe-area-inset-right, 0px);
   --edge-right: env(safe-area-inset-bottom, 0px);
@@ -101,10 +122,10 @@ body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs) {
   transform: translateX(100dvw) rotate(90deg);
 }
 
-[data-immersive] .walk-character .walk-fullscreen {
+:is([data-immersive], :fullscreen) .walk-character .walk-fullscreen {
   display: flex;
 }
-[data-immersive]
+:is([data-immersive], :fullscreen)
   :is(
     .walk-location,
     .walk-minimap,
@@ -115,22 +136,30 @@ body:has(#walk-preview[data-immersive]) :is(.site-header, .tabs) {
   ) {
   margin: var(--edge-top) var(--edge-right) var(--edge-bottom) var(--edge-left);
 }
-[data-immersive] .meter-bar {
+:is([data-immersive], :fullscreen) :is(.camera-controls, .flight-pad) {
+  margin-bottom: var(--edge-bottom);
+  margin-right: var(--edge-right);
+}
+:is([data-immersive], :fullscreen) .camera-hint {
+  margin-top: var(--edge-top);
+  margin-left: var(--edge-left);
+}
+:is([data-immersive], :fullscreen) .meter-bar {
   margin-bottom: var(--edge-bottom);
 }
-[data-immersive] .walk-hud .walk-location {
+:is([data-immersive], :fullscreen) .walk-hud .walk-location {
   max-inline-size: calc(100% - 22rem - var(--edge-left) - var(--edge-right));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 @container (max-width: 480px) {
-  [data-immersive] .walk-hud .walk-location {
+  :is([data-immersive], :fullscreen) .walk-hud .walk-location {
     max-inline-size: calc(100% - 9rem - var(--edge-left) - var(--edge-right));
   }
 }
 @container (max-height: 32rem) {
-  [data-immersive] .walk-minimap {
+  :is([data-immersive], :fullscreen) .walk-minimap {
     width: 3.5rem;
     height: 3.5rem;
     top: 3rem;

@@ -119,6 +119,8 @@ export async function mountRoomPreview(
     },
     focusLevel: (id: string) => preview.focusLevel(id),
     setActive: (visible: boolean) => preview.setActive(visible),
+    toggleFullscreen: () => preview.toggleFullscreen(),
+    isFullscreen: () => preview.isFullscreen(),
     dispose() {
       guard.dispose();
       preview.dispose();
@@ -280,7 +282,8 @@ function buildPreview(
     <button type="button" data-camera="pan" title="Kéo chuột trái để dịch khung nhìn">Dịch</button>
     <button type="button" data-camera="fly" title="Bay qua các phòng, kể cả xuyên tường">Bay tự do</button>
     <button type="button" data-zoom="out" aria-label="Thu nhỏ 3D">−</button>
-    <button type="button" data-zoom="in" aria-label="Phóng to 3D">+</button>`;
+    <button type="button" data-zoom="in" aria-label="Phóng to 3D">+</button>
+    <button type="button" data-fullscreen aria-pressed="false" aria-label="Toàn màn hình (F)" title="Toàn màn hình (F)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button>`;
   const cameraHint = document.createElement('p');
   cameraHint.className = 'camera-hint';
   cameraHint.setAttribute('aria-live', 'polite');
@@ -367,6 +370,9 @@ function buildPreview(
     model,
     ground,
     requestRender,
+  );
+  walk.bindFullscreen(
+    controls.querySelector<HTMLButtonElement>('[data-fullscreen]')!,
   );
   scene.add(walk.avatar, walk.meter);
   const pad = document.createElement('div');
@@ -1323,6 +1329,8 @@ function buildPreview(
       needsFit = true;
       setMode(false);
     },
+    toggleFullscreen: walk.toggleFullscreen,
+    isFullscreen: walk.isFullscreen,
     setActive(visible: boolean) {
       if (!visible) bench?.stop();
       active = visible;

@@ -145,13 +145,13 @@ body {
   padding: 0.5rem;
 }
 .focus-mode .preview {
-  block-size: 75dvh;
+  block-size: calc(100dvh - 8.5rem);
 }
 .focus-mode .editor-stage {
-  min-height: max(27rem, calc(100dvh - 15rem));
+  min-height: max(27rem, calc(100dvh - 11rem));
 }
 .focus-mode .editor-inspector {
-  max-height: max(27rem, calc(100dvh - 15rem));
+  max-height: max(27rem, calc(100dvh - 11rem));
 }
 @media (max-width: 38rem) {
   .units {

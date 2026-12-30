@@ -364,11 +364,43 @@ async function bootstrap() {
 void bootstrap();
 
 const focusButton = getElement('focus-mode');
-focusButton.addEventListener('click', () => {
-  const enlarged = document.body.classList.toggle('focus-mode');
+function syncFocusButton(enlarged: boolean) {
   focusButton.setAttribute('aria-pressed', String(enlarged));
   const label = enlarged ? 'Thu gọn' : 'Mở rộng';
   focusButton.setAttribute('aria-label', label);
   focusButton.querySelector('span')!.textContent = label;
+}
+focusButton.addEventListener('click', () => {
+  if (activeTab === 'walk-tab' && walkPreview && !splitVisible()) {
+    walkPreview.toggleFullscreen();
+    return;
+  }
+  const enlarged = document.body.classList.toggle('focus-mode');
+  syncFocusButton(enlarged);
+  if (enlarged) {
+    if (
+      document.documentElement.requestFullscreen &&
+      !document.fullscreenElement
+    ) {
+      void document.documentElement
+        .requestFullscreen({ navigationUI: 'hide' })
+        .catch(() => {});
+    }
+  } else if (document.fullscreenElement === document.documentElement) {
+    void document.exitFullscreen().catch(() => {});
+  }
   requestAnimationFrame(() => editPanel?.fit());
+});
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) {
+    syncFocusButton(true);
+    return;
+  }
+  if (document.body.classList.contains('focus-mode')) {
+    document.body.classList.remove('focus-mode');
+    syncFocusButton(false);
+    requestAnimationFrame(() => editPanel?.fit());
+  } else {
+    syncFocusButton(walkPreview?.isFullscreen() ?? false);
+  }
 });

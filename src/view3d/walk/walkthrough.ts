@@ -156,7 +156,11 @@ export function mountWalkthrough(
     },
   );
 
-  const fullscreen = mountWalkFullscreen(viewport, hud);
+  const fullscreen = mountWalkFullscreen(
+    viewport,
+    hud,
+    () => active && !suspended,
+  );
 
   const mouse = new MouseLook();
   function turn(dx: number, dy: number) {
@@ -479,7 +483,7 @@ export function mountWalkthrough(
 
   function updateVisibility() {
     hud.hidden = toolbar.hidden = !visible || !position;
-    if (!active || hud.hidden) fullscreen.exit();
+    if (!active) fullscreen.exit();
     avatar.root.visible = visible && third && !!position;
     if (visible) character.view(third);
     avatar.meter.visible = measure.enabled && visible && !!position;
@@ -646,6 +650,9 @@ export function mountWalkthrough(
       }
       return true;
     },
+    toggleFullscreen: fullscreen.toggle,
+    isFullscreen: fullscreen.isImmersive,
+    bindFullscreen: fullscreen.bindTrigger,
     invalidateCamera: chase.invalidate,
     releaseAvatar: () => avatar.dispose(),
     dispose(transfer = false) {
