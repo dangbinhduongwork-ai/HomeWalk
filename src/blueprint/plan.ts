@@ -26,6 +26,8 @@ import {
   stairGeometryData,
   wallFootprint,
 } from '../schema/model-geometry';
+import { drawPlanFurniture } from './furniture';
+import { drawGridAxes, extractStructuralGrid } from './grid';
 import {
   accent,
   fitText,
@@ -45,6 +47,18 @@ import {
 import type { Bounds, Drawing } from './svg';
 
 export type CutLine = readonly [Point2D, Point2D];
+export type PlanOpeningTag = {
+  code: string;
+  widthMm: number;
+  heightMm: number;
+  sillMm: number;
+};
+export type PlanOptions = {
+  showFurniture?: boolean;
+  showGrid?: boolean;
+  cuts?: readonly { label: string; line: CutLine }[];
+  openingTags?: ReadonlyMap<string, PlanOpeningTag>;
+};
 
 const dimensionInk = { stroke: secondary, 'stroke-width': 0.19 };
 
@@ -88,6 +102,44 @@ export function defaultCut(house: HouseFile): CutLine | undefined {
     [x, span.top + span.height + gap],
     [x, span.top - gap],
   ];
+}
+
+export function defaultCrossCut(house: HouseFile): CutLine | undefined {
+  const bounds = planBounds(house);
+  const primary = defaultCut(house);
+  if (
+    !bounds ||
+    !primary ||
+    bounds.width <= GEOMETRY_TOLERANCE ||
+    bounds.height <= GEOMETRY_TOLERANCE
+  )
+    return undefined;
+  const [[ax, ay], [bx, by]] = primary;
+  const vertical = Math.abs(bx - ax) <= Math.abs(by - ay);
+  if (vertical) {
+    const y = bounds.top + bounds.height / 2;
+    const gap = Math.max(0.95, bounds.width * 0.048);
+    return [
+      [bounds.left - gap, y],
+      [bounds.left + bounds.width + gap, y],
+    ];
+  }
+  const x = bounds.left + bounds.width / 2;
+  const gap = Math.max(0.95, bounds.height * 0.048);
+  return [
+    [x, bounds.top + bounds.height + gap],
+    [x, bounds.top - gap],
+  ];
+}
+
+function cosLabel(elevation: number): string {
+  const rounded = Math.abs(elevation) < 0.0005 ? 0 : elevation;
+  const formatted = Math.abs(rounded).toLocaleString('vi-VN', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  if (rounded === 0) return `±${formatted}`;
+  return rounded > 0 ? `+${formatted}` : `−${formatted}`;
 }
 
 function dimension(
@@ -162,6 +214,7 @@ function planWall(
   rooms: HouseFile['rooms'],
   scale: number,
   bounds: Bounds,
+  openingTags?: ReadonlyMap<string, PlanOpeningTag>,
 ) {
   const length = wallLength(wall);
   if (length <= GEOMETRY_TOLERANCE)
@@ -287,6 +340,38 @@ function planWall(
     ? wallStops.map((stop) => length - stop).reverse()
     : wallStops;
   const offset = sign * (half + 4.2);
+  const tagParts: string[] = [];
+  if (openingTags) {
+    const uprightRotate = ((angle + 450) % 180) - 90 - angle;
+    for (const { opening, left, right } of cuts) {
+      const tag = openingTags.get(opening.id);
+      if (!tag) continue;
+      const mid = ((left + right) / 2) * scale;
+      const tagOffset = -sign * (half + 2.15);
+      const tx = mid;
+      const ty = tagOffset;
+      tagParts.push(
+        label(tag.code, [tx, ty + 0.62], 1.78, {
+          'text-anchor': 'middle',
+          'font-weight': 700,
+          fill: accent,
+          stroke: '#fff',
+          'stroke-width': 0.52,
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+          transform: `rotate(${number(uprightRotate)} ${number(tx)} ${number(ty)})`,
+          'data-opening-tag': tag.code,
+        }),
+      );
+    }
+  }
+  const tagGroup = tagParts.length
+    ? svg(
+        'g',
+        { transform: matrix, 'pointer-events': 'none' },
+        tagParts.join(''),
+      )
+    : '';
   const chain = svg(
     'g',
     {
@@ -310,10 +395,10 @@ function planWall(
       ],
     ),
   );
-  return { shapes, chain, shapeBounds };
+  return { shapes, chain, tags: tagGroup, shapeBounds };
 }
 
-function cutSymbol(cut: CutLine, scale: number) {
+function cutSymbol(cut: CutLine, scale: number, tag = 'A') {
   const [[x, y], [ex, ey]] = cut;
   const length = Math.hypot(ex - x, ey - y);
   if (length < GEOMETRY_TOLERANCE) return '';
@@ -326,7 +411,7 @@ function cutSymbol(cut: CutLine, scale: number) {
         'g',
         { transform: `translate(${number(end)} 0)` },
         path('M0 0V-4 M-1.15 -2.4L0 -4L1.15 -2.4', stroke) +
-          label('A', [0, -5.5], 2.6, {
+          label(tag, [0, -5.5], 2.6, {
             fill: accent,
             'font-weight': 700,
             'text-anchor': 'middle',
@@ -374,10 +459,15 @@ export function drawFloorPlan(
   level: Level,
   scale: number,
   cut?: CutLine,
+  options?: PlanOptions,
 ): Drawing | undefined {
   const limits = planBounds(house, level.id);
   if (!limits) return undefined;
   const plan = levelPlan(house, level.id);
+  const showFurniture = options?.showFurniture ?? false;
+  const showGrid = options?.showGrid ?? false;
+  const openingTags = options?.openingTags;
+  const cuts = options?.cuts ?? (cut ? [{ label: 'A', line: cut }] : []);
   const { left, top, width, height } = limits;
   const bounds = {
     left: left * scale,
@@ -424,6 +514,8 @@ export function drawFloorPlan(
       const names = nameLines(room.name, size, maxWidth);
       const spacing = size * 1.16;
       const top = y * scale - ((names.length - 1) * spacing) / 2;
+      const cosText = cosLabel(level.elevation);
+      const showCos = size >= 1.9;
       return svg(
         'g',
         {
@@ -450,10 +542,29 @@ export function drawFloorPlan(
               ...fitText(areaLabel, size * 0.84, maxWidth),
               fill: secondary,
             },
-          ),
+          ) +
+          (showCos
+            ? label(
+                `cos ${cosText}`,
+                [x * scale, top + (names.length + 0.86) * spacing],
+                Math.min(1.9, size * 0.66),
+                {
+                  ...fitText(
+                    `cos ${cosText}`,
+                    Math.min(1.9, size * 0.66),
+                    maxWidth,
+                  ),
+                  fill: accent,
+                  'data-floor-cos': cosText,
+                },
+              )
+            : ''),
       );
     })
     .join('');
+  const furnitureLayer = showFurniture
+    ? drawPlanFurniture(plan.furniture, scale)
+    : '';
   const walls = plan.walls.map((wall) =>
     planWall(
       wall,
@@ -461,6 +572,7 @@ export function drawFloorPlan(
       rooms,
       scale,
       bounds,
+      openingTags,
     ),
   );
   for (const wall of walls)
@@ -516,6 +628,84 @@ export function drawFloorPlan(
           );
         })
         .join('');
+      const stairCenter = paper([0, 0]);
+      const ascending = stair.levelId === level.id;
+      const stepCount = stair.steps ?? data.treads.length;
+      const noteText = `${ascending ? 'LÊN' : 'XUỐNG'} · ${stepCount} bậc`;
+      const minStairMm = Math.min(stair.width, stair.length) * scale;
+      const showNote = minStairMm >= 8;
+      const noteFont = minStairMm >= 12 ? 1.75 : 1.4;
+      const breakIdx =
+        ascending && stair.style !== 'spiral' && data.treads.length >= 6
+          ? Math.floor(data.treads.length * 0.45)
+          : -1;
+      const breakLine = (() => {
+        if (breakIdx < 0) return '';
+        const tread = data.treads[breakIdx];
+        if (!tread) return '';
+        const p1 = paper(tread[0]);
+        const p2 = paper(tread[1]);
+        const dx = p2[0] - p1[0];
+        const dy = p2[1] - p1[1];
+        const len = Math.hypot(dx, dy);
+        if (len < 1) return '';
+        const nx = -dy / len;
+        const ny = dx / len;
+        const mx = (p1[0] + p2[0]) / 2;
+        const my = (p1[1] + p2[1]) / 2;
+        const z1: Point2D = [
+          mx - dx * 0.1 + nx * 1.1,
+          my - dy * 0.1 + ny * 1.1,
+        ];
+        const z2: Point2D = [
+          mx + dx * 0.1 - nx * 1.1,
+          my + dy * 0.1 - ny * 1.1,
+        ];
+        return path(
+          `M${point(p1)}L${point([mx - dx * 0.12, my - dy * 0.12])}L${point(z1)}L${point(z2)}L${point([mx + dx * 0.12, my + dy * 0.12])}L${point(p2)}`,
+          { stroke: accent, 'stroke-width': 0.24, 'pointer-events': 'none' },
+        );
+      })();
+      const stepLabels = (() => {
+        if (data.treads.length < 2 || !showNote) return '';
+        const first = data.treads[0]!;
+        const last = data.treads.at(-1)!;
+        const midFirst = paper([
+          (first[0][0] + first[1][0]) / 2,
+          (first[0][1] + first[1][1]) / 2,
+        ]);
+        const midLast = paper([
+          (last[0][0] + last[1][0]) / 2,
+          (last[0][1] + last[1][1]) / 2,
+        ]);
+        const halo = {
+          'text-anchor': 'middle',
+          'font-weight': 700,
+          fill: accent,
+          stroke: '#fff',
+          'stroke-width': 0.45,
+          'stroke-linejoin': 'round',
+          'paint-order': 'stroke',
+          'pointer-events': 'none',
+        };
+        return (
+          label('1', [midFirst[0], midFirst[1] + 0.5], 1.45, halo) +
+          label(String(stepCount), [midLast[0], midLast[1] + 0.5], 1.45, halo)
+        );
+      })();
+      const note = showNote
+        ? label(noteText, [stairCenter[0], stairCenter[1] + 0.55], noteFont, {
+            'text-anchor': 'middle',
+            'font-weight': 700,
+            fill: accent,
+            stroke: '#fff',
+            'stroke-width': 0.5,
+            'stroke-linejoin': 'round',
+            'paint-order': 'stroke',
+            'pointer-events': 'none',
+            'data-stair-note': noteText,
+          })
+        : '';
       return (
         outline(polygon.map(([x, y]) => [x * scale, y * scale])) +
         (data.centerGap ? outline(data.centerGap.map(paper)) : '') +
@@ -539,7 +729,10 @@ export function drawFloorPlan(
             }),
           )
           .join('') +
-        arrows
+        breakLine +
+        arrows +
+        stepLabels +
+        note
       );
     })
     .join('');
@@ -596,10 +789,49 @@ export function drawFloorPlan(
   // Reserve the outside dimension chain only where it is drawn. The
   // patio edge has no dimension below it when it extends past the house.
   const siteMargin = plan.site.length && building.top > top ? 9 : 13.5;
+  const grid = showGrid ? extractStructuralGrid(plan.walls) : undefined;
+  const extraTopBay = Boolean(grid && grid.vertical.length > 2);
+  const extraRightBay = Boolean(grid && grid.horizontal.length > 2);
+  const overallTopY = top * scale - siteMargin - (extraTopBay ? 4 : 0);
+  const overallRightX = (left + width) * scale + 13.5;
+  const gridDrawing =
+    grid && (grid.vertical.length || grid.horizontal.length)
+      ? drawGridAxes(grid, building, scale, {
+          topBubbleY: top * scale - siteMargin - (extraTopBay ? 8.2 : 4.8),
+          leftBubbleX: left * scale - 11.5,
+          bottomEndY: (building.top + building.height) * scale + 5.5,
+          rightEndX: (left + width) * scale + 16,
+        })
+      : undefined;
+  if (gridDrawing && gridDrawing.content) {
+    include([gridDrawing.bounds.left, gridDrawing.bounds.top]);
+    include([gridDrawing.bounds.right, gridDrawing.bounds.bottom]);
+  }
+  const bayChains =
+    (extraTopBay && grid
+      ? dimension(
+          grid.vertical.map((a) => a.coord),
+          top * scale - siteMargin,
+          top * scale,
+          scale,
+        )
+      : '') +
+    (extraRightBay && grid
+      ? svg(
+          'g',
+          { transform: 'rotate(-90)' },
+          dimension(
+            grid.horizontal.map((a) => -a.coord).reverse(),
+            (left + width) * scale + 8.5,
+            (left + width) * scale,
+            scale,
+          ),
+        )
+      : '');
   const overall =
     dimension(
       [building.left, building.left + building.width],
-      top * scale - siteMargin,
+      overallTopY,
       top * scale,
       scale,
     ) +
@@ -608,20 +840,30 @@ export function drawFloorPlan(
       { transform: 'rotate(-90)' },
       dimension(
         depthChain(plan.walls, building.top, building.top + building.height),
-        (left + width) * scale + 13.5,
+        overallRightX,
         (left + width) * scale,
         scale,
       ),
     );
-  const symbol = cut ? cutSymbol(cut, scale) : '';
-  for (const [x, y] of cut ?? []) {
-    include([x * scale - 6.5, y * scale - 6.5]);
-    include([x * scale + 6.5, y * scale + 6.5]);
+  const symbol = cuts
+    .map(({ label: tag, line: cutLine }) => cutSymbol(cutLine, scale, tag))
+    .join('');
+  for (const { line: cutLine } of cuts) {
+    for (const [x, y] of cutLine) {
+      include([x * scale - 6.5, y * scale - 6.5]);
+      include([x * scale + 6.5, y * scale + 6.5]);
+    }
   }
   return {
     bounds: {
-      left: Math.min(bounds.left, left * scale - 9),
-      top: Math.min(bounds.top, top * scale - siteMargin - 3.5),
+      left: Math.min(
+        bounds.left,
+        left * scale - (gridDrawing?.content ? 14 : 9),
+      ),
+      top: Math.min(
+        bounds.top,
+        overallTopY - (gridDrawing?.content ? 7.2 : 3.5),
+      ),
       right: Math.max(bounds.right, (left + width) * scale + 17),
       bottom: Math.max(
         bounds.bottom,
@@ -631,13 +873,18 @@ export function drawFloorPlan(
     content:
       site +
       surfaces +
+      (gridDrawing?.content ?? '') +
+      furnitureLayer +
       stairs +
       walls.map(({ shapes }) => shapes).join('') +
       symbol +
       svg(
         'g',
         { 'pointer-events': 'none' },
-        overall + walls.map(({ chain }) => chain).join(''),
+        bayChains +
+          overall +
+          walls.map(({ chain }) => chain).join('') +
+          walls.map(({ tags }) => tags).join(''),
       ) +
       roomLabels,
   };

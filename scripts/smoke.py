@@ -219,8 +219,12 @@ def desktop(browser, base):
        button.click(); button.click();
     }""")
     expect(a.locator(".blueprint-status").first).to_contain_text("Đã hủy")
+    with a.expect_download() as download:
+        a.get_by_role("button", name="Xuất DXF", exact=True).click()
+    dxf = download.value.path().read_text(encoding="utf-8")
+    assert dxf.startswith("0\nSECTION") and dxf.rstrip().endswith("EOF")
     for quality, label, count, pixels in [("print", "PDF tờ này", 1, 4200),
-                                         ("compact", "Xuất PDF", 7, 2100)]:
+                                         ("compact", "Xuất PDF", 9, 2100)]:
         a.select_option("#pdf-quality", quality)
         with a.expect_download() as download:
             a.get_by_role("button", name=label, exact=True).click()

@@ -3,7 +3,7 @@ import { pointsCoincide } from '../schema/geometry';
 import type { HouseFile, Point2D } from '../schema/house-file';
 import { selectionLevel } from '../schema/house-selection';
 import type { HouseSelection } from '../schema/house-selection';
-import { defaultCut } from './plan';
+import { defaultCrossCut, defaultCut } from './plan';
 import type { CutLine } from './plan';
 import { generateSheets } from './sheets';
 import type { Paper, Scale, Sheet } from './sheets';
@@ -50,6 +50,7 @@ export function mountBlueprint(
   );
   let manualScale = false;
   const svgButton = button('Xuất SVG');
+  const dxfButton = button('Xuất DXF');
   const pdfButton = button('Xuất PDF');
   pdfButton.className = 'blueprint-primary';
   const actions = document.createElement('div');
@@ -59,7 +60,13 @@ export function mountBlueprint(
   quality.append(new Option('Bản in', 'print'), new Option('Nhẹ', 'compact'));
   quality.value = mobileLayout().matches ? 'compact' : 'print';
   const pageButton = button('PDF tờ này');
-  actions.append(labeled('PDF', quality), svgButton, pageButton, pdfButton);
+  actions.append(
+    labeled('PDF', quality),
+    svgButton,
+    dxfButton,
+    pageButton,
+    pdfButton,
+  );
   toolbar.append(
     labeled('Bản vẽ', drawing),
     labeled('Khổ giấy', paper),
@@ -69,6 +76,12 @@ export function mountBlueprint(
 
   const controls = document.createElement('div');
   controls.className = 'blueprint-controls';
+  const furnitureToggle = button('Nội thất');
+  furnitureToggle.setAttribute('data-toggle-furniture', '');
+  furnitureToggle.setAttribute('aria-pressed', 'true');
+  const gridToggle = button('Trục định vị');
+  gridToggle.setAttribute('data-toggle-grid', '');
+  gridToggle.setAttribute('aria-pressed', 'true');
   const setCut = button('Chọn đường cắt A–A');
   const flipCut = button('Đảo hướng nhìn');
   const modelButton = button('Xem trong 3D');
@@ -76,7 +89,14 @@ export function mountBlueprint(
   const status = document.createElement('p');
   status.className = 'blueprint-status';
   status.setAttribute('role', 'status');
-  controls.append(setCut, flipCut, modelButton, status);
+  controls.append(
+    furnitureToggle,
+    gridToggle,
+    setCut,
+    flipCut,
+    modelButton,
+    status,
+  );
   const surface = document.createElement('div');
   surface.className = 'blueprint-surface';
   const options = button('In / Xuất');
@@ -102,6 +122,8 @@ export function mountBlueprint(
     paper.parentElement!,
     ratio.parentElement!,
     actions,
+    furnitureToggle,
+    gridToggle,
     setCut,
     flipCut,
     feedback,
@@ -144,6 +166,9 @@ export function mountBlueprint(
   let sheets: Sheet[] = [];
   let current: Sheet | undefined;
   let customCut: CutLine | undefined;
+  let customCutB: CutLine | undefined;
+  let showFurniture = true;
+  let showGrid = true;
   let selection: HouseSelection | undefined;
   let editingCut = false;
   let firstPoint: Point2D | undefined;
@@ -158,6 +183,10 @@ export function mountBlueprint(
 
   function activeCut() {
     return customCut ?? (house && defaultCut(house));
+  }
+
+  function activeCrossCut() {
+    return customCutB ?? (house && defaultCrossCut(house));
   }
 
   function showSelection() {
@@ -177,13 +206,22 @@ export function mountBlueprint(
     const canCut = Boolean(current?.plan && activeCut());
     paper.disabled = !!exporting;
     ratio.disabled = !!exporting;
+    furnitureToggle.disabled = !!exporting;
+    furnitureToggle.setAttribute('aria-pressed', String(showFurniture));
+    gridToggle.disabled = !!exporting;
+    gridToggle.setAttribute('aria-pressed', String(showGrid));
     setCut.disabled = !canCut || !!exporting;
     setCut.textContent = editingCut
       ? 'Hủy chọn đường cắt'
       : 'Chọn đường cắt A–A';
     setCut.setAttribute('aria-pressed', String(editingCut));
-    flipCut.disabled = !activeCut() || editingCut || !!exporting;
+    const canFlip =
+      current?.id === 'section-b'
+        ? Boolean(activeCrossCut())
+        : Boolean(activeCut());
+    flipCut.disabled = !canFlip || editingCut || !!exporting;
     svgButton.disabled = !current?.fits;
+    dxfButton.disabled = !current || current.id === 'schedule' || !!exporting;
     quality.disabled = !!exporting;
     pageButton.disabled = !!exporting || !current?.fits;
     pdfButton.textContent = exporting ? 'Hủy xuất' : 'Xuất PDF';
@@ -233,6 +271,9 @@ export function mountBlueprint(
       paper: paper.value as Paper,
       date: date(),
       cut: customCut,
+      cutB: customCutB,
+      showFurniture,
+      showGrid,
     };
     if (!manualScale) ratio.value = '100';
     sheets = generateSheets(house, {
@@ -324,6 +365,14 @@ export function mountBlueprint(
     rebuild();
   });
   modelButton.addEventListener('click', goToModel);
+  furnitureToggle.addEventListener('click', () => {
+    showFurniture = !showFurniture;
+    rebuild();
+  });
+  gridToggle.addEventListener('click', () => {
+    showGrid = !showGrid;
+    rebuild();
+  });
   setCut.addEventListener('click', () => {
     editingCut = !editingCut;
     firstPoint = undefined;
@@ -331,6 +380,14 @@ export function mountBlueprint(
     showControls();
   });
   flipCut.addEventListener('click', () => {
+    if (current?.id === 'section-b') {
+      const cutB = activeCrossCut();
+      if (cutB) {
+        customCutB = [cutB[1], cutB[0]];
+        rebuild();
+      }
+      return;
+    }
     const cut = activeCut();
     if (cut) {
       customCut = [cut[1], cut[0]];
@@ -343,6 +400,37 @@ export function mountBlueprint(
         new Blob([current.svg], { type: 'image/svg+xml;charset=utf-8' }),
         `HomeWalk-${drawing.selectedIndex + 1}.svg`,
       );
+  });
+  dxfButton.addEventListener('click', () => {
+    if (!house || !current || current.id === 'schedule') return;
+    const targetHouse = house;
+    const targetSheet = current;
+    const index = drawing.selectedIndex + 1;
+    void import('./dxf')
+      .then(({ exportSheetDxf }) => {
+        const content = exportSheetDxf(targetHouse, targetSheet, {
+          cut: customCut,
+          cutB: customCutB,
+          showFurniture,
+          showGrid,
+        });
+        if (!content) {
+          exportMessage = 'Tờ này không hỗ trợ xuất DXF.';
+          showControls();
+          return;
+        }
+        download(
+          new Blob([content], { type: 'application/dxf;charset=utf-8' }),
+          `HomeWalk-${index}.dxf`,
+        );
+        exportMessage = `Đã xuất DXF · Tờ ${index}`;
+        showControls();
+      })
+      .catch((error) => {
+        console.error(error);
+        exportMessage = 'Không thể xuất DXF.';
+        showControls();
+      });
   });
   pdfButton.addEventListener('click', () => {
     if (exporting) exporting.abort();
@@ -401,6 +489,7 @@ export function mountBlueprint(
       house = next;
       if (replace) {
         customCut = undefined;
+        customCutB = undefined;
         manualScale = false;
       }
       rebuild(changedLevel || replace ? plan : undefined);

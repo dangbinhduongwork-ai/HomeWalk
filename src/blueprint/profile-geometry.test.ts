@@ -190,3 +190,58 @@ it('omits cut hatches on cut-away geometry touching depth=0, concave notches, an
     inNotch?.bands.some(({ surface }) => surface.finish === 'cut') ?? false,
   ).toBe(false);
 });
+
+it('projects roof slabs on highest level, glass railings, and visible opening details', () => {
+  const roofHouse: HouseFile = {
+    ...house,
+    walls: [
+      wall('front', [0, 0], [4, 0]),
+      {
+        ...wall('rail', [0, 0.2], [4, 0.2]),
+        material: 'glass-railing',
+        height: 1.0,
+      },
+    ],
+    rooms: [
+      {
+        id: 'r1',
+        levelId: 'floor',
+        name: 'Phòng',
+        floorMaterial: 'gach-men',
+        polygon: [
+          [0, 0],
+          [4, 0],
+          [4, 2],
+          [0, 2],
+          [0, 0],
+        ],
+      },
+    ],
+  };
+  const proj = projectProfile(roofHouse, projector([2, 1], [-1, 0])!, false);
+  const mid = proj.columns.find(({ left, right }) => left < 0 && right > 0);
+  expect(mid?.bands.some(({ surface }) => surface.finish === 'roof')).toBe(
+    true,
+  );
+  expect(proj.openings.length).toBeGreaterThan(0);
+  expect(proj.openings[0]).toMatchObject({ type: 'window', width: 1 });
+
+  const railOnly: HouseFile = {
+    ...house,
+    walls: [
+      {
+        ...wall('rail', [0, 0], [4, 0]),
+        material: 'glass-railing',
+        height: 1.0,
+      },
+    ],
+    openings: [],
+  };
+  const railProj = projectProfile(railOnly, projector([2, 1], [-1, 0])!, false);
+  const railMid = railProj.columns.find(
+    ({ left, right }) => left < 0 && right > 0,
+  );
+  expect(
+    railMid?.bands.some(({ surface }) => surface.finish === 'railing'),
+  ).toBe(true);
+});

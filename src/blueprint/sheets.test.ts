@@ -34,10 +34,34 @@ describe('sample house drawing set', () => {
   });
 
   it('annotates the modeled floor and ceiling heights on every profile', () => {
-    expect(sheets).toHaveLength(7);
-    for (const { svg } of sheets.slice(2))
+    expect(sheets).toHaveLength(9);
+    const profiles = sheets.filter(
+      (s) =>
+        s.id.startsWith('elevation:') ||
+        s.id === 'section' ||
+        s.id === 'section-b',
+    );
+    expect(profiles).toHaveLength(6);
+    for (const { svg } of profiles) {
       for (const level of ['+0', '+3200', '+3400', '+6400'])
         expect(svg).toContain(`data-elevation="${level}">${level}`);
+      expect(svg).toContain('data-profile-dim=');
+    }
+  });
+
+  it('includes furniture, grid axes, opening tags, stair notes, cross section, schedule and page numbers', () => {
+    const [ground] = sheets;
+    expect(ground?.svg).toContain('data-plan-furniture=');
+    expect(ground?.svg).toContain('data-grid-axis="1"');
+    expect(ground?.svg).toContain('data-opening-tag="D1"');
+    expect(ground?.svg).toContain('data-stair-note=');
+    expect(ground?.svg).toContain('data-floor-cos=');
+    expect(ground?.svg).toContain('Tờ 1/9');
+    expect(sheets.find((s) => s.id === 'section-b')?.title).toBe('Mặt cắt B–B');
+    const schedule = sheets.find((s) => s.id === 'schedule');
+    expect(schedule?.svg).toContain('data-schedule="openings"');
+    expect(schedule?.svg).toContain('data-schedule="areas"');
+    expect(schedule?.svg).toContain('Tờ 9/9');
   });
 
   it('preserves the actual paper size and scale including when a sheet exceeds its page', () => {
@@ -68,10 +92,11 @@ describe('sample house drawing set', () => {
         [5, 10],
       ],
     });
-    const across = changed.at(-1);
+    const across = changed.find((s) => s.id === 'section');
+    const original = sheets.find((s) => s.id === 'section');
     expect(across?.id).toBe('section');
     expect(across?.svg).toContain('fill="url(#cut-hatch)"');
-    expect(across?.svg).not.toBe(sheets.at(-1)?.svg);
+    expect(across?.svg).not.toBe(original?.svg);
     expect(changed.slice(2, 6)).toEqual(sheets.slice(2, 6));
   });
 });
@@ -92,6 +117,8 @@ it('draws the actual stair style in both plan and section and annotates net area
     drawings,
   );
   expect(new Set(sets.map((s) => s[0]!.svg)).size).toBe(4);
-  expect(new Set(sets.map((s) => s.at(-1)!.svg)).size).toBe(4);
+  expect(
+    new Set(sets.map((s) => s.find((x) => x.id === 'section')!.svg)).size,
+  ).toBe(4);
   expect(sheets[1]?.svg).toContain('22,78 m²');
 });

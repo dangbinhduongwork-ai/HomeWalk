@@ -1,6 +1,6 @@
 import type { HouseFile, Level, Point2D } from '../schema/house-file';
 import type { HouseSelection } from '../schema/house-selection';
-import { defaultCut, drawFloorPlan } from './plan';
+import { defaultCrossCut, defaultCut, drawFloorPlan } from './plan';
 import type { CutLine } from './plan';
 import {
   projector,
@@ -9,7 +9,8 @@ import {
   siteSection,
 } from './profile-geometry';
 import { siteNames } from '../schema/site';
-import type { Finish, Projector } from './profile-geometry';
+import type { Finish, OpeningDetail, Projector } from './profile-geometry';
+import { buildOpeningCatalog, drawScheduleSheet } from './schedules';
 import {
   accent,
   elevationMark,
@@ -18,6 +19,7 @@ import {
   ink,
   label,
   line,
+  millimeters,
   number,
   path,
   point,
@@ -36,6 +38,9 @@ export type SheetOptions = {
   scale: Scale;
   date: string;
   cut?: CutLine;
+  cutB?: CutLine;
+  showFurniture?: boolean;
+  showGrid?: boolean;
 };
 export type Sheet = {
   id: string;
@@ -68,7 +73,201 @@ const finishes: Record<Finish, string> = {
   window: '#cee1e7',
   stair: '#e9eff0',
   cut: 'url(#cut-hatch)',
+  roof: '#cfd9dc',
+  railing: '#d5eef2',
 };
+
+function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
+  const parts: string[] = [];
+  for (const o of openings) {
+    const x = o.left * scale;
+    const y = -o.high * scale;
+    const w = (o.right - o.left) * scale;
+    const h = (o.high - o.low) * scale;
+    if (w < 2.5 || h < 3) continue;
+    const inset = 0.45;
+    const ix = x + inset;
+    const iy = y + inset;
+    const iw = w - inset * 2;
+    const ih = h - inset * 2;
+    if (iw <= 0.5 || ih <= 0.5) continue;
+    const frameStyle = {
+      stroke: secondary,
+      'stroke-width': 0.16,
+      fill: 'none',
+    };
+    parts.push(rect(ix, iy, iw, ih, frameStyle));
+    if (o.type === 'window') {
+      const panes = w >= 18 ? 3 : w >= 9 ? 2 : 1;
+      for (let i = 1; i < panes; i++) {
+        const mx = ix + (iw * i) / panes;
+        parts.push(line([mx, iy], [mx, iy + ih], frameStyle));
+      }
+      parts.push(
+        line(
+          [ix + iw * 0.18, iy + ih * 0.72],
+          [ix + iw * 0.36, iy + ih * 0.28],
+          {
+            stroke: '#7aa3b0',
+            'stroke-width': 0.14,
+          },
+        ),
+      );
+    } else if (o.doorStyle === 'sliding') {
+      const mid = ix + iw / 2;
+      parts.push(
+        line([mid, iy], [mid, iy + ih], frameStyle),
+        line([ix + iw * 0.18, iy + ih * 0.5], [ix + iw * 0.38, iy + ih * 0.5], {
+          stroke: secondary,
+          'stroke-width': 0.15,
+        }),
+        line([ix + iw * 0.62, iy + ih * 0.5], [ix + iw * 0.82, iy + ih * 0.5], {
+          stroke: secondary,
+          'stroke-width': 0.15,
+        }),
+      );
+    } else {
+      const swingStyle = {
+        stroke: rule,
+        'stroke-width': 0.14,
+        'stroke-dasharray': '1.2 0.8',
+      };
+      if (w >= 12.5) {
+        const mid = ix + iw / 2;
+        parts.push(
+          line([mid, iy], [mid, iy + ih], frameStyle),
+          path(
+            `M${point([ix, iy])}L${point([mid, iy + ih / 2])}L${point([ix, iy + ih])}` +
+              `M${point([ix + iw, iy])}L${point([mid, iy + ih / 2])}L${point([ix + iw, iy + ih])}`,
+            swingStyle,
+          ),
+        );
+      } else {
+        parts.push(
+          path(
+            `M${point([ix + iw, iy])}L${point([ix, iy + ih / 2])}L${point([ix + iw, iy + ih])}`,
+            swingStyle,
+          ),
+          svg('circle', {
+            cx: ix + iw * 0.18,
+            cy: iy + ih * 0.52,
+            r: 0.28,
+            fill: secondary,
+          }),
+        );
+      }
+    }
+  }
+  return parts.length
+    ? svg(
+        'g',
+        { 'pointer-events': 'none', 'data-opening-details': '' },
+        parts.join(''),
+      )
+    : '';
+}
+
+function profileDimensions(
+  levels: Level[],
+  left: number,
+  right: number,
+  bottom: number,
+  scale: number,
+) {
+  const dimStyle = { stroke: secondary, 'stroke-width': 0.17 };
+  const parts: string[] = [];
+  let minLeft = left;
+  let maxBottom = bottom;
+
+  // Vertical floor-to-floor heights on the left
+  const sorted = [...levels].sort((a, b) => a.elevation - b.elevation);
+  const stops = [
+    ...new Set([
+      ...sorted.map((l) => Math.round(l.elevation * 1000)),
+      ...sorted.map((l) => Math.round((l.elevation + l.height) * 1000)),
+    ]),
+  ].sort((a, b) => a - b);
+
+  if (stops.length >= 2) {
+    const x1 = left - 6;
+    minLeft = x1 - 4;
+    let d = `M${number(x1)} ${number((-stops[0]! / 1000) * scale)}V${number((-stops.at(-1)! / 1000) * scale)}`;
+    for (let i = 0; i < stops.length; i++) {
+      const y = (-stops[i]! / 1000) * scale;
+      d += `M${number(x1 - 1)} ${number(y)}H${number(left - 0.8)}`;
+      d += `M${number(x1 - 0.6)} ${number(y + 0.6)}l1.2 -1.2`;
+      if (i === 0) continue;
+      const diff = stops[i]! - stops[i - 1]!;
+      if (diff <= 0) continue;
+      const prevY = (-stops[i - 1]! / 1000) * scale;
+      const midY = (y + prevY) / 2;
+      if (Math.abs(prevY - y) >= 2.2) {
+        parts.push(
+          label(String(diff), [x1 - 1.1, midY + 0.6], 1.75, {
+            'text-anchor': 'end',
+            fill: secondary,
+            'data-profile-dim': String(diff),
+          }),
+        );
+      }
+    }
+    if (stops.length > 2) {
+      const totalMm = stops.at(-1)! - stops[0]!;
+      const x2 = left - 11.5;
+      minLeft = x2 - 4;
+      const yBot = (-stops[0]! / 1000) * scale;
+      const yTop = (-stops.at(-1)! / 1000) * scale;
+      d += `M${number(x2)} ${number(yBot)}V${number(yTop)}`;
+      d += `M${number(x2 - 0.8)} ${number(yBot)}H${number(x1 - 1)}`;
+      d += `M${number(x2 - 0.8)} ${number(yTop)}H${number(x1 - 1)}`;
+      d += `M${number(x2 - 0.6)} ${number(yBot + 0.6)}l1.2 -1.2`;
+      d += `M${number(x2 - 0.6)} ${number(yTop + 0.6)}l1.2 -1.2`;
+      parts.push(
+        label(String(totalMm), [x2 - 1.1, (yTop + yBot) / 2], 1.75, {
+          'text-anchor': 'middle',
+          fill: secondary,
+          transform: `rotate(-90 ${number(x2 - 1.1)} ${number((yTop + yBot) / 2)})`,
+          'data-profile-dim': String(totalMm),
+        }),
+      );
+    }
+    parts.unshift(path(d, dimStyle));
+  }
+
+  // Horizontal overall width dimension at the bottom
+  const spanM = (right - left) / scale;
+  if (spanM > 0.05) {
+    const dimY = bottom + 5;
+    maxBottom = dimY + 2.5;
+    const widthMm = millimeters(spanM);
+    parts.push(
+      path(
+        `M${number(left)} ${number(dimY)}H${number(right)}` +
+          `M${number(left)} ${number(bottom + 0.8)}V${number(dimY + 1)}` +
+          `M${number(right)} ${number(bottom + 0.8)}V${number(dimY + 1)}` +
+          `M${number(left - 0.6)} ${number(dimY + 0.6)}l1.2 -1.2` +
+          `M${number(right - 0.6)} ${number(dimY + 0.6)}l1.2 -1.2`,
+        dimStyle,
+      ) +
+        label(widthMm, [(left + right) / 2, dimY - 0.9], 1.9, {
+          'text-anchor': 'middle',
+          fill: secondary,
+          stroke: '#fff',
+          'stroke-width': 0.5,
+          'paint-order': 'stroke',
+          'data-profile-dim': widthMm,
+        }),
+    );
+  }
+
+  return {
+    content: parts.length
+      ? svg('g', { 'pointer-events': 'none' }, parts.join(''))
+      : '',
+    left: minLeft,
+    bottom: maxBottom,
+  };
+}
 
 function levelMarkers(
   levels: Level[],
@@ -141,7 +340,11 @@ function drawProfile(
   scale: number,
   section: boolean,
 ): Drawing | undefined {
-  const { columns, lines } = projectProfile(house, projection, section);
+  const { columns, lines, openings } = projectProfile(
+    house,
+    projection,
+    section,
+  );
   const site = section
     ? (house.site ?? []).flatMap((strip) => {
         const level = house.levels.find((l) => l.id === strip.levelId)!;
@@ -208,6 +411,7 @@ function drawProfile(
     })
     .join('');
   const markers = levelMarkers(house.levels, right, scale, siteMarks);
+  const dims = profileDimensions(house.levels, left, right, bottom, scale);
   const fill = [...faces.values()]
     .map(({ finish, selection, paths }) =>
       path(paths.join(''), {
@@ -229,10 +433,10 @@ function drawProfile(
     -Math.min(...house.levels.map(({ elevation }) => elevation)) * scale;
   return {
     bounds: {
-      left: left - 6,
+      left: Math.min(left - 6, dims.left),
       right: Math.max(right + 8, markers.right),
       top: Math.min(top - 2, markers.top),
-      bottom: Math.max(bottom + 2, markers.bottom),
+      bottom: Math.max(bottom + 2, markers.bottom, dims.bottom),
     },
     content:
       (section
@@ -258,6 +462,7 @@ function drawProfile(
         : '') +
       terrain +
       fill +
+      openingDetailsSvg(openings, scale) +
       path(
         lines.map(({ a, b }) => `M${point(at(a))}L${point(at(b))}`).join(''),
         {
@@ -270,6 +475,7 @@ function drawProfile(
         stroke: secondary,
         'stroke-width': 0.4,
       }) +
+      dims.content +
       markers.content,
   };
 }
@@ -324,6 +530,8 @@ type SheetContent = {
   caption: string;
   level?: Level;
   drawing?: Drawing;
+  scaleText?: string;
+  showScaleBar?: boolean;
 };
 
 function layout(drawing: Drawing | undefined, paper: Paper) {
@@ -353,6 +561,8 @@ function makeSheet(
   house: HouseFile,
   options: SheetOptions,
   sheet: SheetContent,
+  pageNumber?: number,
+  totalPages?: number,
 ): Sheet {
   const { drawing, level, title, code, caption, id } = sheet;
   const { width, height, x, y, fits } = layout(drawing, options.paper);
@@ -364,6 +574,12 @@ function makeSheet(
   const cell = titleLeft + 59;
   const frame = { stroke: ink, 'stroke-width': 0.28 };
   const font = { 'font-weight': 700 };
+  const scaleLine =
+    sheet.scaleText ?? `Tỷ lệ 1:${options.scale}  ·  ${options.paper}`;
+  const pageText =
+    pageNumber && totalPages
+      ? `Ngày ${options.date}  ·  Tờ ${pageNumber}/${totalPages}`
+      : `Ngày ${options.date}`;
   const titleBlock =
     rect(margin, titleTop, width - 2 * margin, footer, { fill: '#fff' }) +
     line([margin, titleTop], [sheetRight, titleTop], frame) +
@@ -388,16 +604,17 @@ function makeSheet(
       2.8,
       { ...font, ...fitText(level?.name ?? '', 2.8, 53) },
     ) +
-    label(
-      `Tỷ lệ 1:${options.scale}  ·  ${options.paper}`,
-      [cell + 3, titleTop + 6.2],
-      3,
-      font,
-    ) +
-    label(`Ngày ${options.date}`, [cell + 3, titleTop + 15.5], 2.65, {
-      fill: secondary,
+    label(scaleLine, [cell + 3, titleTop + 6.2], 3, {
+      ...font,
+      ...fitText(scaleLine, 3, 44),
     }) +
-    scaleBar(margin + 5, titleTop + 7.4, scale) +
+    label(pageText, [cell + 3, titleTop + 15.5], 2.5, {
+      fill: secondary,
+      ...fitText(pageText, 2.5, 44),
+    }) +
+    (sheet.showScaleBar !== false
+      ? scaleBar(margin + 5, titleTop + 7.4, scale)
+      : '') +
     (level
       ? northArrow(margin + 58, titleTop + 7.2, house.meta.northAngleDeg)
       : '');
@@ -495,26 +712,36 @@ export function generateSheets(
   const { scale: ratio } = options;
   const scale = 1000 / ratio;
   const cut = options.cut ?? defaultCut(house);
-  const plans = [...house.levels]
+  const cutB = options.cutB ?? defaultCrossCut(house);
+  const catalog = buildOpeningCatalog(house);
+  const cuts = [
+    ...(cut ? [{ label: 'A', line: cut }] : []),
+    ...(cutB ? [{ label: 'B', line: cutB }] : []),
+  ];
+  const planOpts = {
+    showFurniture: options.showFurniture ?? true,
+    showGrid: options.showGrid ?? true,
+    cuts,
+    openingTags: catalog.byId,
+  };
+  const contents: SheetContent[] = [...house.levels]
     .sort((a, b) => a.elevation - b.elevation)
-    .map((level, index) =>
-      makeSheet(house, options, {
-        id: `plan:${level.id}`,
-        code: `MB-${index + 1}`,
-        title: `Mặt bằng ${level.name}`,
-        caption: 'Kích thước · mm',
-        level,
-        drawing: drawFloorPlan(house, level, scale, cut),
-      }),
-    );
+    .map((level, index) => ({
+      id: `plan:${level.id}`,
+      code: `MB-${index + 1}`,
+      title: `Mặt bằng ${level.name}`,
+      caption: 'Kích thước · mm',
+      level,
+      drawing: drawFloorPlan(house, level, scale, cut, planOpts),
+    }));
   const origin = house.walls[0]?.start ??
     house.rooms[0]?.polygon[0] ??
     house.stairs[0]?.position ?? [0, 0];
   const north = ((house.meta.northAngleDeg % 360) * Math.PI) / 180;
-  const elevations = directions.map(([id, direction, turn], index) => {
+  directions.forEach(([id, direction, turn], index) => {
     const theta = north + turn;
     const project = projector(origin, [Math.sin(theta), -Math.cos(theta)])!;
-    return makeSheet(house, options, {
+    contents.push({
       id: `elevation:${id}`,
       code: `MĐ-${index + 1}`,
       title: `Mặt đứng hướng ${direction}`,
@@ -523,15 +750,34 @@ export function generateSheets(
     });
   });
   const section = cut && sectionProjector(cut);
-  return [
-    ...plans,
-    ...elevations,
-    makeSheet(house, options, {
-      id: 'section',
-      code: 'MC-1',
-      title: 'Mặt cắt A–A',
+  contents.push({
+    id: 'section',
+    code: 'MC-1',
+    title: 'Mặt cắt A–A',
+    caption: 'Cao độ · mm',
+    drawing: section ? drawProfile(house, section, scale, true) : undefined,
+  });
+  if (cutB) {
+    const sectionB = sectionProjector(cutB);
+    contents.push({
+      id: 'section-b',
+      code: 'MC-2',
+      title: 'Mặt cắt B–B',
       caption: 'Cao độ · mm',
-      drawing: section ? drawProfile(house, section, scale, true) : undefined,
-    }),
-  ];
+      drawing: sectionB ? drawProfile(house, sectionB, scale, true) : undefined,
+    });
+  }
+  contents.push({
+    id: 'schedule',
+    code: 'TK-1',
+    title: 'Thống kê cửa & diện tích',
+    caption: 'Bảng tổng hợp',
+    scaleText: `Bảng thống kê  ·  ${options.paper}`,
+    showScaleBar: false,
+    drawing: drawScheduleSheet(house),
+  });
+  const total = contents.length;
+  return contents.map((item, idx) =>
+    makeSheet(house, options, item, idx + 1, total),
+  );
 }

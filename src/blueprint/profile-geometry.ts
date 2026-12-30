@@ -10,20 +10,54 @@ import {
 } from '../schema/geometry';
 import type { HouseFile, Point2D, Wall } from '../schema/house-file';
 import type { HouseSelection } from '../schema/house-selection';
-import { wallFootprint } from '../schema/model-geometry';
-import { stairSolids } from '../schema/stair-layout';
+import {
+  footprintBounds,
+  stairGeometryData,
+  wallFootprint,
+} from '../schema/model-geometry';
+import { railLayout, stairWallSides } from '../schema/rail-layout';
+import { stairSolids, stairTransform } from '../schema/stair-layout';
 import { openingCut, wallPanels } from '../schema/wall-panels';
 import type { CutLine } from './plan';
 
 const epsilon = GEOMETRY_TOLERANCE;
 
 export type Projector = (point: Point2D) => Point2D;
-export type Finish = 'wall' | 'slab' | 'door' | 'window' | 'stair' | 'cut';
+export type Finish =
+  | 'wall'
+  | 'slab'
+  | 'door'
+  | 'window'
+  | 'stair'
+  | 'cut'
+  | 'roof'
+  | 'railing';
+
+export type OpeningDetail = {
+  id: string;
+  left: number;
+  right: number;
+  low: number;
+  high: number;
+  type: 'door' | 'window';
+  doorStyle?: 'solid' | 'passage' | 'sliding';
+  width: number;
+  height: number;
+};
+
+type OpeningMeta = {
+  id: string;
+  type: 'door' | 'window';
+  doorStyle?: 'solid' | 'passage' | 'sliding';
+  width: number;
+  height: number;
+};
 
 type Surface = {
   key: string;
   finish: Finish;
   selection?: HouseSelection;
+  opening?: OpeningMeta;
 };
 
 type Face = {
@@ -176,6 +210,9 @@ function wallStrip(wall: Wall, left: number, right: number, width: number) {
 function projectHouse(house: HouseFile, project: Projector, section: boolean) {
   const faces: Face[] = [];
   const levels = new Map(house.levels.map((level) => [level.id, level]));
+  const highest = house.levels.length
+    ? Math.max(...house.levels.map((level) => level.elevation))
+    : -Infinity;
   const cutouts = stairCutouts(house.stairs, levels);
   const stairs = house.stairs.flatMap((stair) => {
     const from = levels.get(stair.levelId);
@@ -213,11 +250,58 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
       );
       for (const piece of pieces) add(piece, slabBottom, elevation, surface);
     };
-    for (const room of rooms)
+    for (const room of rooms) {
       slab(room.polygon, {
         ...slabSurface,
         selection: { kind: 'rooms', id: room.id },
       });
+      const topY = elevation + level.height;
+      const bounds = footprintBounds(room.polygon);
+      const isRect =
+        room.polygon.length === 5 &&
+        room.polygon.every(
+          ([x, z]) =>
+            (x === bounds.left || x === bounds.right) &&
+            (z === bounds.front || z === bounds.back),
+        );
+      const canopy =
+        isRect &&
+        (room.ceilingMaterial === 'mai-bang' ||
+          room.ceilingMaterial === 'mai-tre') &&
+        !holesAt(room.polygon, topY, cutouts).length;
+      if (canopy) {
+        const overhang = room.ceilingMaterial === 'mai-bang' ? 0.26 : 0.2;
+        add(
+          [
+            [bounds.left - overhang, bounds.front - overhang],
+            [bounds.right + overhang, bounds.front - overhang],
+            [bounds.right + overhang, bounds.back + overhang],
+            [bounds.left - overhang, bounds.back + overhang],
+            [bounds.left - overhang, bounds.front - overhang],
+          ],
+          topY,
+          topY + 0.16,
+          {
+            key: `roof:${room.id}`,
+            finish: 'roof',
+            selection: { kind: 'rooms', id: room.id },
+          },
+        );
+      } else if (level.elevation === highest) {
+        const thickness = Math.max(0.14, level.floorThickness || 0.16);
+        const pieces = surfacePieces(
+          room.polygon,
+          holesAt(room.polygon, topY, cutouts),
+        );
+        for (const piece of pieces) {
+          add(piece, topY, topY + thickness, {
+            key: `roof:${room.id}`,
+            finish: 'roof',
+            selection: { kind: 'rooms', id: room.id },
+          });
+        }
+      }
+    }
     if (rooms.length === 0)
       for (const outline of detectRooms(walls)) slab(outline, slabSurface);
 
@@ -236,9 +320,10 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
             cut.right - cut.left > epsilon && cut.high - cut.low > epsilon,
         );
       const selection: HouseSelection = { kind: 'walls', id: wall.id };
+      const isRail = wall.material === 'glass-railing';
       const surface: Surface = {
-        key: `wall:${wall.id}`,
-        finish: 'wall',
+        key: `${isRail ? 'rail' : 'wall'}:${wall.id}`,
+        finish: isRail ? 'railing' : 'wall',
         selection,
       };
       for (const { left, right, low, high } of wallPanels(
@@ -263,7 +348,18 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
           wallStrip(wall, left, right, Math.min(wall.thickness / 3, 0.055)),
           elevation + low,
           elevation + high,
-          { key: `opening:${opening.id}`, finish: opening.type, selection },
+          {
+            key: `opening:${opening.id}`,
+            finish: opening.type,
+            selection,
+            opening: {
+              id: opening.id,
+              type: opening.type,
+              doorStyle: opening.doorStyle,
+              width: opening.width,
+              height: opening.height,
+            },
+          },
         );
       }
     }
@@ -273,6 +369,44 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
     const surface: Surface = { key: 'stair:' + stair.id, finish: 'stair' };
     for (const { polygon, bottom, top } of stairSolids(stair, rise)) {
       add(polygon, low + bottom, low + top, surface);
+    }
+    if (stair.railing) {
+      const data = stairGeometryData(stair, rise);
+      const { world } = stairTransform(stair);
+      const railHeight = stair.railHeight ?? 0.9;
+      const railSurface: Surface = {
+        key: `stair-rail:${stair.id}`,
+        finish: 'railing',
+      };
+      for (const rail of railLayout(
+        stair,
+        data,
+        stairWallSides(stair, house.walls),
+      )) {
+        for (let i = 1; i < rail.length; i++) {
+          const p0 = rail[i - 1]!;
+          const p1 = rail[i]!;
+          const a = world([p0.x, p0.z]);
+          const b = world([p1.x, p1.z]);
+          const segLen = Math.hypot(b[0] - a[0], b[1] - a[1]);
+          if (segLen <= epsilon) continue;
+          const angle = Math.atan2(b[1] - a[1], b[0] - a[0]);
+          const outline = wallFootprint(
+            {
+              id: '',
+              levelId: stair.levelId,
+              start: a,
+              end: b,
+              thickness: 0.045,
+              material: 'glass-railing',
+            },
+            angle,
+          );
+          const railLow = low + Math.min(p0.y, p1.y);
+          const railHigh = low + Math.max(p0.y, p1.y) + railHeight;
+          add(outline, railLow, railHigh, railSurface);
+        }
+      }
     }
   }
   return faces;
@@ -349,6 +483,7 @@ export function projectProfile(
   const faces = projectHouse(house, project, section);
   const columns: Column[] = [];
   const lines: { a: Point2D; b: Point2D }[] = [];
+  const openingMap = new Map<string, OpeningDetail>();
   const values = columnStops(faces);
   let previous: Band[] = [];
   for (const [index, left] of values.entries()) {
@@ -374,9 +509,34 @@ export function projectProfile(
         if (below?.surface.key !== above?.surface.key)
           lines.push({ a: [left, y], b: [right, y] });
       }
-      if (bands.length) columns.push({ left, right, bands });
+      if (bands.length) {
+        columns.push({ left, right, bands });
+        for (const band of bands) {
+          const meta = band.surface.opening;
+          if (!meta) continue;
+          const existing = openingMap.get(meta.id);
+          if (existing) {
+            existing.left = Math.min(existing.left, left);
+            existing.right = Math.max(existing.right, right);
+            existing.low = Math.min(existing.low, band.low);
+            existing.high = Math.max(existing.high, band.high);
+          } else {
+            openingMap.set(meta.id, {
+              id: meta.id,
+              left,
+              right,
+              low: band.low,
+              high: band.high,
+              type: meta.type,
+              doorStyle: meta.doorStyle,
+              width: meta.width,
+              height: meta.height,
+            });
+          }
+        }
+      }
     }
     previous = bands;
   }
-  return { columns, lines };
+  return { columns, lines, openings: [...openingMap.values()] };
 }

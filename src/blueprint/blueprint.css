@@ -41,6 +41,12 @@
   opacity: 0.48;
 }
 
+.blueprint-controls button[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: #e4f1ea;
+  color: var(--accent);
+}
+
 .blueprint-controls {
   margin-block: 0.7rem;
 }
