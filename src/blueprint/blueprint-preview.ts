@@ -83,6 +83,7 @@ export function mountBlueprint(
   gridToggle.setAttribute('data-toggle-grid', '');
   gridToggle.setAttribute('aria-pressed', 'true');
   const setCut = button('Chọn đường cắt A–A');
+  const setCutB = button('Chọn đường cắt B–B');
   const flipCut = button('Đảo hướng nhìn');
   const modelButton = button('Xem trong 3D');
   modelButton.hidden = true;
@@ -93,6 +94,7 @@ export function mountBlueprint(
     furnitureToggle,
     gridToggle,
     setCut,
+    setCutB,
     flipCut,
     modelButton,
     status,
@@ -118,6 +120,8 @@ export function mountBlueprint(
   const feedback = document.createElement('p');
   feedback.className = 'blueprint-status';
   feedback.setAttribute('role', 'status');
+  const events = new AbortController();
+  const { signal } = events;
   const menu = mobileSheet(layout, container, options, 'Bản vẽ và xuất tệp', [
     paper.parentElement!,
     ratio.parentElement!,
@@ -125,14 +129,20 @@ export function mountBlueprint(
     furnitureToggle,
     gridToggle,
     setCut,
+    setCutB,
     flipCut,
     feedback,
   ]);
   feedback.hidden = !layout.matches;
-  layout.addEventListener('change', () => {
-    feedback.hidden = !layout.matches;
-  });
+  layout.addEventListener(
+    'change',
+    () => {
+      feedback.hidden = !layout.matches;
+    },
+    { signal },
+  );
   setCut.addEventListener('click', menu.close);
+  setCutB.addEventListener('click', menu.close);
   flipCut.addEventListener('click', menu.close);
 
   // Zoom only the on-screen SVG. Paper scale and exported coordinates stay intact.
@@ -159,7 +169,7 @@ export function mountBlueprint(
     setZoom(Math.min(4, zoomFactor + 0.5)),
   );
   fit.addEventListener('click', () => setZoom(1));
-  layout.addEventListener('change', () => setZoom(1));
+  layout.addEventListener('change', () => setZoom(1), { signal });
 
   let house: HouseFile | undefined;
   let editorLevel: string | undefined;
@@ -171,6 +181,7 @@ export function mountBlueprint(
   let showGrid = true;
   let selection: HouseSelection | undefined;
   let editingCut = false;
+  let cuttingTarget: 'A' | 'B' = 'A';
   let firstPoint: Point2D | undefined;
   let exporting: AbortController | undefined;
   let exportMessage = '';
@@ -204,17 +215,21 @@ export function mountBlueprint(
   function showControls() {
     const overflow = sheets.filter(({ fits }) => !fits);
     const canCut = Boolean(current?.plan && activeCut());
+    const canCutB = Boolean(current?.plan && activeCrossCut());
+    const cuttingA = editingCut && cuttingTarget === 'A';
+    const cuttingB = editingCut && cuttingTarget === 'B';
     paper.disabled = !!exporting;
     ratio.disabled = !!exporting;
     furnitureToggle.disabled = !!exporting;
     furnitureToggle.setAttribute('aria-pressed', String(showFurniture));
     gridToggle.disabled = !!exporting;
     gridToggle.setAttribute('aria-pressed', String(showGrid));
-    setCut.disabled = !canCut || !!exporting;
-    setCut.textContent = editingCut
-      ? 'Hủy chọn đường cắt'
-      : 'Chọn đường cắt A–A';
-    setCut.setAttribute('aria-pressed', String(editingCut));
+    setCut.disabled = !canCut || !!exporting || cuttingB;
+    setCut.textContent = cuttingA ? 'Hủy chọn cắt A–A' : 'Chọn đường cắt A–A';
+    setCut.setAttribute('aria-pressed', String(cuttingA));
+    setCutB.disabled = !canCutB || !!exporting || cuttingA;
+    setCutB.textContent = cuttingB ? 'Hủy chọn cắt B–B' : 'Chọn đường cắt B–B';
+    setCutB.setAttribute('aria-pressed', String(cuttingB));
     const canFlip =
       current?.id === 'section-b'
         ? Boolean(activeCrossCut())
@@ -230,8 +245,8 @@ export function mountBlueprint(
     surface.toggleAttribute('data-cutting', editingCut);
     status.textContent = editingCut
       ? firstPoint
-        ? 'Chọn điểm cuối của đường cắt.'
-        : 'Chọn điểm đầu của đường cắt trên mặt bằng.'
+        ? `Chọn điểm cuối của đường cắt ${cuttingTarget}–${cuttingTarget}.`
+        : `Chọn điểm đầu của đường cắt ${cuttingTarget}–${cuttingTarget} trên mặt bằng.`
       : exportMessage ||
         (overflow.length
           ? `${overflow.length} bản vẽ vượt khổ giấy ở tỷ lệ đã chọn.`
@@ -328,7 +343,8 @@ export function mountBlueprint(
     const position: Point2D = [x / canvas.scale, y / canvas.scale];
     if (firstPoint) {
       if (pointsCoincide(firstPoint, position)) return;
-      customCut = [firstPoint, position];
+      if (cuttingTarget === 'B') customCutB = [firstPoint, position];
+      else customCut = [firstPoint, position];
       rebuild();
     } else {
       firstPoint = position;
@@ -374,7 +390,15 @@ export function mountBlueprint(
     rebuild();
   });
   setCut.addEventListener('click', () => {
-    editingCut = !editingCut;
+    editingCut = !(editingCut && cuttingTarget === 'A');
+    cuttingTarget = 'A';
+    firstPoint = undefined;
+    surface.querySelector('[data-cut-point]')?.remove();
+    showControls();
+  });
+  setCutB.addEventListener('click', () => {
+    editingCut = !(editingCut && cuttingTarget === 'B');
+    cuttingTarget = 'B';
     firstPoint = undefined;
     surface.querySelector('[data-cut-point]')?.remove();
     showControls();
@@ -501,6 +525,12 @@ export function mountBlueprint(
         drawing.value = `plan:${level}`;
         showSheet();
       } else showSelection();
+    },
+    dispose() {
+      exporting?.abort();
+      events.abort();
+      menu.dispose();
+      container.replaceChildren();
     },
   };
 }

@@ -173,6 +173,7 @@ function profileDimensions(
   right: number,
   bottom: number,
   scale: number,
+  extraTop?: number,
 ) {
   const dimStyle = { stroke: secondary, 'stroke-width': 0.17 };
   const parts: string[] = [];
@@ -185,6 +186,7 @@ function profileDimensions(
     ...new Set([
       ...sorted.map((l) => Math.round(l.elevation * 1000)),
       ...sorted.map((l) => Math.round((l.elevation + l.height) * 1000)),
+      ...(extraTop !== undefined ? [Math.round(extraTop * 1000)] : []),
     ]),
   ].sort((a, b) => a - b);
 
@@ -365,8 +367,11 @@ function drawProfile(
     string,
     { finish: Finish; selection?: HouseSelection; paths: string[] }
   >();
+  let roofTop = -Infinity;
   for (const { left, right, bands } of columns) {
     for (const { high, low, surface } of bands) {
+      if (surface.finish === 'roof' || surface.key.startsWith('cut:roof:'))
+        roofTop = Math.max(roofTop, high);
       const [x, y] = at([left, high]);
       const w = number((right - left) * scale);
       const h = number((high - low) * scale);
@@ -410,8 +415,24 @@ function drawProfile(
       );
     })
     .join('');
-  const markers = levelMarkers(house.levels, right, scale, siteMarks);
-  const dims = profileDimensions(house.levels, left, right, bottom, scale);
+  const highestCeiling = house.levels.length
+    ? Math.max(...house.levels.map((l) => l.elevation + l.height))
+    : -Infinity;
+  const hasRoofMark =
+    Number.isFinite(roofTop) && roofTop > highestCeiling + 0.01;
+  const extraMarks = [
+    ...siteMarks,
+    ...(hasRoofMark ? [{ z: roofTop, name: 'Đỉnh mái' }] : []),
+  ];
+  const markers = levelMarkers(house.levels, right, scale, extraMarks);
+  const dims = profileDimensions(
+    house.levels,
+    left,
+    right,
+    bottom,
+    scale,
+    hasRoofMark ? roofTop : undefined,
+  );
   const fill = [...faces.values()]
     .map(({ finish, selection, paths }) =>
       path(paths.join(''), {

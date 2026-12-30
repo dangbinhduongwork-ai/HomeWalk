@@ -11,6 +11,7 @@ export function mountWalkFullscreen(
   viewport: HTMLElement,
   hud: HTMLElement,
   canToggle: () => boolean = () => true,
+  onSwitchMode?: () => void,
 ) {
   // Keep the native fullscreen element upright. Its child can rotate even
   // when the device or browser refuses to change the screen orientation.
@@ -20,13 +21,32 @@ export function mountWalkFullscreen(
   const orientation: MobileOrientation | undefined = screen.orientation;
   const events = new AbortController();
   const { signal } = events;
+  const perspective = hud.querySelector('.walk-perspective')!;
+  let modeButton: HTMLButtonElement | undefined;
+  if (onSwitchMode) {
+    modeButton = document.createElement('button');
+    modeButton.type = 'button';
+    modeButton.className = 'walk-mode-switch';
+    modeButton.setAttribute('data-toggle-orbit', '');
+    modeButton.title = 'Xem tổng thể 3D';
+    modeButton.textContent = 'Tổng thể';
+    modeButton.addEventListener(
+      'click',
+      () => {
+        onSwitchMode();
+        viewport.querySelector('canvas')?.focus({ preventScroll: true });
+      },
+      { signal },
+    );
+    perspective.append(modeButton);
+  }
   const button = document.createElement('button');
   button.type = 'button';
   button.className = 'walk-fullscreen';
   button.innerHTML = `<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg><span></span><kbd>F</kbd>`;
   const icon = button.querySelector('path')!;
   const label = button.querySelector('span')!;
-  hud.querySelector('.walk-perspective')!.append(button);
+  perspective.append(button);
   const triggers: Array<{
     button: HTMLButtonElement;
     icon: SVGPathElement | null;
@@ -202,6 +222,7 @@ export function mountWalkFullscreen(
     dispose(transfer = false) {
       events.abort();
       if (!transfer) exit();
+      modeButton?.remove();
       button.remove();
     },
   };

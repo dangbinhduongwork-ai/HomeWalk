@@ -130,8 +130,17 @@ export class HouseStore {
     return !this.#initialized && this.#lastRaw === null;
   }
 
-  initializeSample(sample: HouseFile): void {
+  initializeSample(sample: HouseFile, persist = true): void {
     if (!this.canLoadSample) return;
+    if (!persist) {
+      const next = parseHouseFile(sample);
+      this.#initialized = true;
+      freeze(next);
+      this.#house = next;
+      this.#encoded = encodeHouse(next);
+      for (const listener of this.#listeners) listener('replace');
+      return;
+    }
     this.#publish(parseHouseFile(sample), 'replace');
   }
 

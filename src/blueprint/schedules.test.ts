@@ -65,6 +65,9 @@ describe('blueprint schedules', () => {
     expect(drawing.content).toContain('data-schedule="areas"');
     expect(drawing.content).toContain('data-schedule="legend"');
     expect(drawing.content).toContain('D1');
+    expect(drawing.content).toContain('>T1</text>');
+    expect(drawing.content).toContain('>T2</text>');
+    expect(drawing.content).toContain('>Tổng</text>');
   });
 
   it('handles an empty house cleanly', () => {

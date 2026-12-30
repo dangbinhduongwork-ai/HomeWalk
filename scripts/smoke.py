@@ -337,9 +337,10 @@ if __name__ == "__main__":
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}/"
         executable = os.getenv("CHROME_EXECUTABLE")
+        channel = os.getenv("CHROME_CHANNEL", "chrome")
         browser = driver.chromium.launch(
             executable_path=executable,
-            channel=None if executable else os.getenv("CHROME_CHANNEL", "chrome"),
+            channel=None if (executable or not channel) else channel,
             args=["--enable-unsafe-swiftshader"],
         )
         try:

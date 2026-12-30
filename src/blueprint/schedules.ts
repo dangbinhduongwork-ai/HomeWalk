@@ -353,8 +353,37 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
     Math.max(3.6, openingBodyBudget / openingRowCount),
   );
   const openingFont = openingRowH >= 4.8 ? 2.15 : 1.85;
-  const oCols = [0, 14, 62, 96, 117, leftW];
+  const sortedLevels = [...house.levels].sort(
+    (a, b) => a.elevation - b.elevation,
+  );
+  const showLevelCols = sortedLevels.length >= 2 && sortedLevels.length <= 4;
+  const levelColW = sortedLevels.length === 2 ? 12 : 11;
+  const oCols: number[] = showLevelCols
+    ? (() => {
+        const codeW = 11;
+        const dimW = 26;
+        const sillW = 13;
+        const totalW = 13;
+        const typeW =
+          leftW -
+          codeW -
+          dimW -
+          sillW -
+          levelColW * sortedLevels.length -
+          totalW;
+        const cols = [0, codeW, codeW + typeW, codeW + typeW + dimW];
+        let x = cols.at(-1)! + sillW;
+        cols.push(x);
+        for (let i = 0; i < sortedLevels.length; i++) {
+          x += levelColW;
+          cols.push(x);
+        }
+        cols.push(leftW);
+        return cols;
+      })()
+    : [0, 14, 62, 96, 117, leftW];
   const openingTotalH = openingHeaderH + openingRowCount * openingRowH;
+  const totalColIdx = oCols.length - 2;
 
   const openingRowsSvg = rows.length
     ? rows
@@ -362,30 +391,59 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
           const ry = openingHeaderH + i * openingRowH;
           const cy = ry + openingRowH * 0.64;
           const dim = `${row.widthMm} × ${row.heightMm}`;
+          const levelCells = showLevelCols
+            ? sortedLevels
+                .map((lvl, li) => {
+                  const cx = (oCols[4 + li]! + oCols[5 + li]!) / 2;
+                  const count = row.byLevel.get(lvl.id) ?? 0;
+                  return label(
+                    count ? String(count) : '–',
+                    [cx, cy],
+                    openingFont,
+                    {
+                      'text-anchor': 'middle',
+                      fill: count ? ink : rule,
+                    },
+                  );
+                })
+                .join('')
+            : '';
           return (
             (i % 2 === 1
               ? rect(0, ry, leftW, openingRowH, { fill: '#f6f9fa' })
               : '') +
             line([0, ry], [leftW, ry], { stroke: rule, 'stroke-width': 0.16 }) +
-            label(row.code, [oCols[0]! + 7, cy], openingFont, {
+            label(row.code, [(oCols[0]! + oCols[1]!) / 2, cy], openingFont, {
               'text-anchor': 'middle',
               'font-weight': 700,
               fill: accent,
             }) +
-            label(row.label, [oCols[1]! + 2.2, cy], openingFont, {
-              ...fitText(row.label, openingFont, oCols[2]! - oCols[1]! - 3.5),
+            label(row.label, [oCols[1]! + 2.0, cy], openingFont, {
+              ...fitText(row.label, openingFont, oCols[2]! - oCols[1]! - 3.2),
             }) +
-            label(dim, [oCols[2]! + 17, cy], openingFont, {
+            label(dim, [(oCols[2]! + oCols[3]!) / 2, cy], openingFont, {
               'text-anchor': 'middle',
+              ...fitText(dim, openingFont, oCols[3]! - oCols[2]! - 2),
             }) +
-            label(String(row.sillMm), [oCols[3]! + 10.5, cy], openingFont, {
-              'text-anchor': 'middle',
-              fill: secondary,
-            }) +
-            label(String(row.total), [oCols[4]! + 8.5, cy], openingFont, {
-              'text-anchor': 'middle',
-              'font-weight': 700,
-            })
+            label(
+              String(row.sillMm),
+              [(oCols[3]! + oCols[4]!) / 2, cy],
+              openingFont,
+              {
+                'text-anchor': 'middle',
+                fill: secondary,
+              },
+            ) +
+            levelCells +
+            label(
+              String(row.total),
+              [(oCols[totalColIdx]! + oCols[totalColIdx + 1]!) / 2, cy],
+              openingFont,
+              {
+                'text-anchor': 'middle',
+                'font-weight': 700,
+              },
+            )
           );
         })
         .join('')
@@ -398,6 +456,22 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
           fill: secondary,
         },
       );
+
+  const levelHeaders = showLevelCols
+    ? sortedLevels
+        .map((_, li) =>
+          label(
+            `T${li + 1}`,
+            [(oCols[4 + li]! + oCols[5 + li]!) / 2, 9.5],
+            2.0,
+            {
+              'text-anchor': 'middle',
+              'font-weight': 700,
+            },
+          ),
+        )
+        .join('')
+    : '';
 
   const openingTable = svg(
     'g',
@@ -416,23 +490,30 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
         'font-weight': 700,
       }) +
       line([0, 6.2], [leftW, 6.2], { stroke: ink, 'stroke-width': 0.2 }) +
-      label('Mã', [oCols[0]! + 7, 9.5], 2.0, {
+      label('Mã', [(oCols[0]! + oCols[1]!) / 2, 9.5], 2.0, {
         'text-anchor': 'middle',
         'font-weight': 700,
       }) +
-      label('Loại cửa', [oCols[1]! + 2.2, 9.5], 2.0, { 'font-weight': 700 }) +
-      label('R × C (mm)', [oCols[2]! + 17, 9.5], 2.0, {
+      label('Loại cửa', [oCols[1]! + 2.0, 9.5], 2.0, { 'font-weight': 700 }) +
+      label('R × C (mm)', [(oCols[2]! + oCols[3]!) / 2, 9.5], 2.0, {
+        'text-anchor': 'middle',
+        'font-weight': 700,
+        ...fitText('R × C (mm)', 2.0, oCols[3]! - oCols[2]! - 2),
+      }) +
+      label('Bậu', [(oCols[3]! + oCols[4]!) / 2, 9.5], 2.0, {
         'text-anchor': 'middle',
         'font-weight': 700,
       }) +
-      label('Bậu', [oCols[3]! + 10.5, 9.5], 2.0, {
-        'text-anchor': 'middle',
-        'font-weight': 700,
-      }) +
-      label('SL', [oCols[4]! + 8.5, 9.5], 2.0, {
-        'text-anchor': 'middle',
-        'font-weight': 700,
-      }) +
+      levelHeaders +
+      label(
+        showLevelCols ? 'Tổng' : 'SL',
+        [(oCols[totalColIdx]! + oCols[totalColIdx + 1]!) / 2, 9.5],
+        2.0,
+        {
+          'text-anchor': 'middle',
+          'font-weight': 700,
+        },
+      ) +
       openingRowsSvg +
       oCols
         .slice(1, -1)

@@ -52,6 +52,7 @@ import { landscapeOptions, sunlight } from '../schema/landscape';
 import { HouseScene } from './house-scene';
 import { swatches } from './surface-patterns';
 import { mountWalkthrough } from './walk/walkthrough';
+import { createPreviewControls } from './preview-controls';
 import { mobileLayout, mobileSheet } from '../ui/mobile';
 import './walk/mobile.css';
 import './walk/fullscreen.css';
@@ -274,19 +275,38 @@ function buildPreview(
   street.textContent = 'Từ mặt đường';
   street.title = 'Đứng ở phía bên kia đường và nhìn về nhà';
   orbitActions.append(levelLabel, angles, reset, street);
-  const controls = document.createElement('div');
-  controls.className = 'camera-controls';
-  controls.setAttribute('role', 'group');
-  controls.setAttribute('aria-label', 'Điều khiển góc nhìn');
-  controls.innerHTML = `<button type="button" data-camera="orbit" title="Kéo chuột trái để xoay quanh tâm">Xoay</button>
-    <button type="button" data-camera="pan" title="Kéo chuột trái để dịch khung nhìn">Dịch</button>
-    <button type="button" data-camera="fly" title="Bay qua các phòng, kể cả xuyên tường">Bay tự do</button>
-    <button type="button" data-zoom="out" aria-label="Thu nhỏ 3D">−</button>
-    <button type="button" data-zoom="in" aria-label="Phóng to 3D">+</button>
-    <button type="button" data-fullscreen aria-pressed="false" aria-label="Toàn màn hình (F)" title="Toàn màn hình (F)"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path/></svg></button>`;
-  const cameraHint = document.createElement('p');
-  cameraHint.className = 'camera-hint';
-  cameraHint.setAttribute('aria-live', 'polite');
+  const {
+    controls,
+    cameraHint,
+    pad,
+    fullscreenButton,
+    setPressed,
+    updateHint,
+  } = createPreviewControls({
+    onControl: (next) => setControl(next),
+    onZoom(zoom) {
+      framedPreset = undefined;
+      if (controlMode === 'fly') camera.translateZ(zoom === 'in' ? -0.6 : 0.6);
+      else {
+        const delta = camera.position.clone().sub(orbit.target);
+        const distance = orbit.getDistance() * (zoom === 'in' ? 0.8 : 1.25);
+        camera.position
+          .copy(orbit.target)
+          .add(
+            delta.setLength(
+              Math.max(
+                orbit.minDistance,
+                Math.min(orbit.maxDistance, distance),
+              ),
+            ),
+          );
+        orbit.update();
+      }
+      requestRender();
+    },
+    onToggleWalk: () => setMode(true),
+    onFocusCanvas: () => canvas.focus({ preventScroll: true }),
+  });
   const allParts = document.createElement('button');
   allParts.type = 'button';
   allParts.textContent = 'Xem cả nhà';
@@ -370,28 +390,10 @@ function buildPreview(
     model,
     ground,
     requestRender,
+    () => setMode(false),
   );
-  walk.bindFullscreen(
-    controls.querySelector<HTMLButtonElement>('[data-fullscreen]')!,
-  );
+  walk.bindFullscreen(fullscreenButton);
   scene.add(walk.avatar, walk.meter);
-  const pad = document.createElement('div');
-  pad.className = 'flight-pad';
-  pad.setAttribute('role', 'group');
-  pad.setAttribute('aria-label', 'Di chuyển khi bay');
-  pad.innerHTML = [
-    ['KeyQ', 'Hạ xuống', '−'],
-    ['KeyW', 'Tiến', '↑'],
-    ['KeyE', 'Bay lên', '+'],
-    ['KeyA', 'Sang trái', '←'],
-    ['KeyS', 'Lùi', '↓'],
-    ['KeyD', 'Sang phải', '→'],
-  ]
-    .map(
-      ([code, label, icon]) =>
-        `<button type="button" data-direction="${code}" aria-label="${label}">${icon}</button>`,
-    )
-    .join('');
   viewport.append(controls, cameraHint, pad);
   const flight = bindFlight(
     canvas,
@@ -422,51 +424,10 @@ function buildPreview(
     flight.setActive(active && !contextLost && !walking && flying);
     viewport.dataset.camera = next;
     controls.hidden = cameraHint.hidden = walking || bounds.isEmpty();
-    for (const b of controls.querySelectorAll('button[data-camera]'))
-      b.setAttribute(
-        'aria-pressed',
-        String(b.getAttribute('data-camera') === next),
-      );
-    if (layout.matches || matchMedia('(pointer: coarse)').matches) {
-      cameraHint.textContent = flying
-        ? 'Vuốt để nhìn · Giữ mũi tên để bay · ± lên xuống'
-        : (next === 'pan' ? 'Vuốt để dịch' : 'Vuốt để xoay') +
-          ' · Chụm hai ngón để thu phóng';
-    } else
-      cameraHint.textContent = flying
-        ? 'Kéo để nhìn · WASD di chuyển · E lên / Q xuống · Shift tăng tốc · Esc thoát'
-        : (next === 'pan'
-            ? 'Kéo trái để dịch'
-            : 'Kéo trái xoay · Kéo phải dịch') +
-          ' · Cuộn để thu phóng · Bấm đúp để lấy tâm';
+    setPressed(next);
+    updateHint(next, layout.matches || matchMedia('(pointer: coarse)').matches);
     requestRender();
   }
-  controls.addEventListener('click', (e) => {
-    if (!(e.target instanceof HTMLButtonElement)) return;
-    const { camera: mode, zoom } = e.target.dataset;
-    if (mode === 'pan' || mode === 'orbit' || mode === 'fly') setControl(mode);
-    if (zoom) {
-      framedPreset = undefined;
-      if (controlMode === 'fly') camera.translateZ(zoom === 'in' ? -0.6 : 0.6);
-      else {
-        const delta = camera.position.clone().sub(orbit.target);
-        const distance = orbit.getDistance() * (zoom === 'in' ? 0.8 : 1.25);
-        camera.position
-          .copy(orbit.target)
-          .add(
-            delta.setLength(
-              Math.max(
-                orbit.minDistance,
-                Math.min(orbit.maxDistance, distance),
-              ),
-            ),
-          );
-        orbit.update();
-      }
-      requestRender();
-    }
-    canvas.focus({ preventScroll: true });
-  });
   toolbar.append(
     editor,
     mode,

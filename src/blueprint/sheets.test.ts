@@ -45,6 +45,7 @@ describe('sample house drawing set', () => {
     for (const { svg } of profiles) {
       for (const level of ['+0', '+3200', '+3400', '+6400'])
         expect(svg).toContain(`data-elevation="${level}">${level}`);
+      expect(svg).toContain('Đỉnh mái');
       expect(svg).toContain('data-profile-dim=');
     }
   });

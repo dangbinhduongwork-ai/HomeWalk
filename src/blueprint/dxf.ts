@@ -52,12 +52,23 @@ function fmt(value: number): string {
   return (Math.abs(value) < 1e-6 ? 0 : value).toFixed(3);
 }
 
-function cleanText(text: string): string {
-  return text.replaceAll(/[\r\n]+/g, ' ').trim();
+function cleanText(text: string, asciiOnly = false): string {
+  const flat = text.replaceAll(/[\r\n]+/g, ' ').trim();
+  if (!asciiOnly) return flat;
+  return flat
+    .normalize('NFD')
+    .replaceAll(/[\u0300-\u036f]/g, '')
+    .replaceAll('đ', 'd')
+    .replaceAll('Đ', 'D');
 }
 
 class DxfWriter {
   private readonly entities: string[] = [];
+  private readonly asciiOnly: boolean;
+
+  constructor(asciiOnly = false) {
+    this.asciiOnly = asciiOnly;
+  }
 
   line(layer: DxfLayer, a: Point2D, b: Point2D, ltype?: 'DASHDOT') {
     if (Math.hypot(b[0] - a[0], b[1] - a[1]) <= 1e-4) return;
@@ -135,7 +146,7 @@ class DxfWriter {
   }
 
   text(layer: DxfLayer, pos: Point2D, height: number, content: string) {
-    const safe = cleanText(content);
+    const safe = cleanText(content, this.asciiOnly);
     if (!safe) return;
     this.entities.push(
       [
@@ -163,7 +174,7 @@ class DxfWriter {
       )
       .join('\n');
     return [
-      '0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC',
+      '0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n0\nENDSEC',
       '0\nSECTION\n2\nTABLES',
       '0\nTABLE\n2\nLTYPE\n70\n2',
       '0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0',
@@ -186,9 +197,13 @@ function toCad([x, y]: Point2D): Point2D {
 export function exportPlanDxf(
   house: HouseFile,
   levelId: string,
-  options: { showFurniture?: boolean; showGrid?: boolean } = {},
+  options: {
+    showFurniture?: boolean;
+    showGrid?: boolean;
+    asciiOnly?: boolean;
+  } = {},
 ): string {
-  const writer = new DxfWriter();
+  const writer = new DxfWriter(options.asciiOnly);
   const plan = levelPlan(house, levelId);
   const { showFurniture = true, showGrid = true } = options;
 
@@ -396,8 +411,9 @@ export function exportProfileDxf(
   house: HouseFile,
   projection: Projector,
   section: boolean,
+  options: { asciiOnly?: boolean } = {},
 ): string {
-  const writer = new DxfWriter();
+  const writer = new DxfWriter(options.asciiOnly);
   const { lines, openings } = projectProfile(house, projection, section);
   for (const seg of lines) {
     writer.line(
@@ -436,6 +452,7 @@ export function exportSheetDxf(
     cutB?: CutLine;
     showFurniture?: boolean;
     showGrid?: boolean;
+    asciiOnly?: boolean;
   } = {},
 ): string | undefined {
   if (sheet.levelId) {
@@ -448,17 +465,23 @@ export function exportSheetDxf(
     const north = ((house.meta.northAngleDeg % 360) * Math.PI) / 180;
     const theta = north + ELEVATION_ANGLES[sheet.id]!;
     const project = projector(origin, [Math.sin(theta), -Math.cos(theta)]);
-    return project ? exportProfileDxf(house, project, false) : undefined;
+    return project
+      ? exportProfileDxf(house, project, false, options)
+      : undefined;
   }
   if (sheet.id === 'section') {
     const cut = options.cut ?? defaultCut(house);
     const project = cut && sectionProjector(cut);
-    return project ? exportProfileDxf(house, project, true) : undefined;
+    return project
+      ? exportProfileDxf(house, project, true, options)
+      : undefined;
   }
   if (sheet.id === 'section-b') {
     const cutB = options.cutB ?? defaultCrossCut(house);
     const project = cutB && sectionProjector(cutB);
-    return project ? exportProfileDxf(house, project, true) : undefined;
+    return project
+      ? exportProfileDxf(house, project, true, options)
+      : undefined;
   }
   return undefined;
 }

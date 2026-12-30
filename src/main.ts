@@ -1,10 +1,6 @@
 import { AUTOSAVE_KEY, HouseStore } from './editor2d/house-store';
-import {
-  featuredHouse,
-  featuredId,
-  linkedSample,
-  loadSample,
-} from './editor2d/sample-data';
+import { featuredId, linkedSample } from './editor2d/sample-catalog';
+import type { HouseFile } from './schema/house-file';
 import { selectionLevel } from './schema/house-selection';
 import type { HouseSelection } from './schema/house-selection';
 import { setupTabs } from './ui/tabs';
@@ -45,9 +41,8 @@ const store = new HouseStore(
         setItem: (key, value) =>
           window.localStorage.setItem(prefix + key, value),
       },
-  sample ? undefined : featuredHouse(),
 );
-let published = sample ? undefined : store.house;
+let published: HouseFile | undefined;
 heading.textContent = store.house.meta.name;
 
 function showNotice(message: string) {
@@ -275,6 +270,7 @@ window.addEventListener('pagehide', (event) => {
     walkPreview?.dispose();
     editPanel?.dispose();
     takeoff?.dispose();
+    blueprint?.dispose();
   }
 });
 
@@ -348,12 +344,15 @@ async function showWalkPreview(): Promise<void> {
 }
 
 async function bootstrap() {
-  if (sample && store.canLoadSample) {
+  if (store.canLoadSample) {
     try {
-      const loaded = await loadSample(sample.id);
-      store.initializeSample(loaded);
+      const { featuredHouse, loadSample } =
+        await import('./editor2d/sample-data');
+      const loaded = sample ? await loadSample(sample.id) : featuredHouse();
+      store.initializeSample(loaded, Boolean(sample));
       if (tour) published = store.house;
       heading.textContent = store.house.meta.name;
+      levelId = store.house.levels[0]?.id ?? '';
     } catch {
       showNotice('Không tải được mẫu. Vui lòng thử lại trong mục Mẫu nhà.');
     }

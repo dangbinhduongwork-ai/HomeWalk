@@ -45,6 +45,7 @@ export function mountWalkthrough(
   house: HouseScene,
   ground: Object3D,
   wake: () => void,
+  onToggleMode?: () => void,
 ) {
   const toolbar = document.createElement('div');
   toolbar.className = 'walk-actions';
@@ -160,6 +161,7 @@ export function mountWalkthrough(
     viewport,
     hud,
     () => active && !suspended,
+    onToggleMode,
   );
 
   const mouse = new MouseLook();

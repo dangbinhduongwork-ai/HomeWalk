@@ -1,4 +1,5 @@
 import { renderEditorOverlay } from './editor-overlay';
+import { bindEditorShortcuts } from './editor-shortcuts';
 import { polygonBounds } from '../schema/polygons';
 import {
   wallAt,
@@ -1653,105 +1654,6 @@ export function mountEditor(
   });
 
   const globalEvents = new AbortController();
-  document.addEventListener(
-    'keydown',
-    (event) => {
-      const panel = root.closest('[role=tabpanel]');
-      const target = event.target;
-      if (
-        (panel instanceof HTMLElement && panel.hidden) ||
-        document.querySelector('dialog[open]') ||
-        (target instanceof Element && target.closest('#editor-live'))
-      )
-        return;
-      if (
-        target instanceof Element &&
-        target.closest('input, select, textarea, [contenteditable=true]')
-      )
-        return;
-      const key = event.key.toLowerCase();
-      if (event.key === 'Shift' && !shiftDown) {
-        shiftDown = true;
-        orthoButton.setAttribute('aria-pressed', 'true');
-        drawOverlay();
-      }
-      if ((drag || boxDrag || pan) && key !== 'escape') return;
-      if (event.ctrlKey || event.metaKey) {
-        if (key === 'a' && !selectAllButton.disabled) {
-          event.preventDefault();
-          selectModel('house');
-        } else if (
-          (key === 'c' || key === 'x') &&
-          selection?.kind === 'furniture'
-        ) {
-          event.preventDefault();
-          copySelected(key === 'x');
-        } else if (key === 'v' && clipboard.length && levelId) {
-          event.preventDefault();
-          pasteSelected();
-        } else if (key === 'z' || key === 'y') {
-          event.preventDefault();
-          history(key === 'y' || event.shiftKey ? 'redo' : 'undo');
-        } else if (key === 'd' && selection) {
-          event.preventDefault();
-          const dup = duplicateSelection(store.house, selection);
-          if (dup) edit(dup.house, dup.selection);
-          else notify('Không đủ chỗ để nhân bản đối tượng này.');
-        }
-        return;
-      }
-      if (event.altKey) return;
-      if (
-        (selection?.kind === 'furniture' || moveScope) &&
-        target === surface
-      ) {
-        const steps: Record<string, Point2D> = {
-          arrowleft: [-gridStep, 0],
-          arrowright: [gridStep, 0],
-          arrowup: [0, -gridStep],
-          arrowdown: [0, gridStep],
-        };
-        const step = steps[key];
-        if (step) {
-          event.preventDefault();
-          if (moveScope) edit(movePlan(store.house, levelId, moveScope, step));
-          else if (selection)
-            edit(translateFurniture(store.house, selection, step), selection);
-          return;
-        }
-      }
-      if (
-        event.code === 'Space' &&
-        !(target instanceof Element && target.closest('button, summary, a'))
-      ) {
-        event.preventDefault();
-        space = true;
-        updateCursor();
-        drawOverlay();
-      } else if (key === 'escape') {
-        if (boxDrag || pan) {
-          cancelDrag();
-          return;
-        }
-        if (!drag) selection = undefined;
-        cancelDrag();
-        chooseTool('select');
-      } else if (key === 'delete' && selection) {
-        event.preventDefault();
-        edit(removeSelection(store.house, selection));
-      } else if (!event.repeat) {
-        const next = toolEntries.find(
-          ([, value]) => value.key.toLowerCase() === key,
-        );
-        if (next && levelId) {
-          event.preventDefault();
-          chooseTool(next[0]);
-        }
-      }
-    },
-    { signal: globalEvents.signal },
-  );
-
   function releaseModifiers(): void {
     let changed = false;
     if (space) {
@@ -1768,29 +1670,76 @@ export function mountEditor(
       drawOverlay();
     }
   }
-  document.addEventListener(
-    'keyup',
-    (event) => {
-      if (event.code === 'Space') {
-        space = false;
-        updateCursor();
-        drawOverlay();
-      } else if (event.key === 'Shift') {
-        shiftDown = false;
-        orthoButton.setAttribute('aria-pressed', String(orthoLock));
+  bindEditorShortcuts({
+    signal: globalEvents.signal,
+    root,
+    surface,
+    gridStep: () => gridStep,
+    hasLevel: () => Boolean(levelId),
+    canSelectAll: () => !selectAllButton.disabled,
+    hasSelection: () => Boolean(selection),
+    isFurnitureSelection: () => selection?.kind === 'furniture',
+    hasClipboard: () => clipboard.length > 0,
+    hasMoveScope: () => Boolean(moveScope),
+    isDragging: () => Boolean(drag || boxDrag || pan),
+    isBoxOrPan: () => Boolean(boxDrag || pan),
+    toolForKey: (key) =>
+      toolEntries.find(([, value]) => value.key.toLowerCase() === key)?.[0],
+    onShiftDown() {
+      if (!shiftDown) {
+        shiftDown = true;
+        orthoButton.setAttribute('aria-pressed', 'true');
         drawOverlay();
       }
     },
-    { signal: globalEvents.signal },
-  );
-  window.addEventListener(
-    'blur',
-    () => {
+    onShiftUp() {
+      shiftDown = false;
+      orthoButton.setAttribute('aria-pressed', String(orthoLock));
+      drawOverlay();
+    },
+    onSpaceDown() {
+      space = true;
+      updateCursor();
+      drawOverlay();
+    },
+    onSpaceUp() {
+      space = false;
+      updateCursor();
+      drawOverlay();
+    },
+    onSelectAll: () => selectModel('house'),
+    onCopy: (remove) => copySelected(remove),
+    onPaste: () => pasteSelected(),
+    onHistory: (action) => history(action),
+    onDuplicate() {
+      if (!selection) return;
+      const dup = duplicateSelection(store.house, selection);
+      if (dup) edit(dup.house, dup.selection);
+      else notify('Không đủ chỗ để nhân bản đối tượng này.');
+    },
+    onNudge(step) {
+      if (moveScope) edit(movePlan(store.house, levelId, moveScope, step));
+      else if (selection)
+        edit(translateFurniture(store.house, selection, step), selection);
+    },
+    onEscape() {
+      if (boxDrag || pan) {
+        cancelDrag();
+        return;
+      }
+      if (!drag) selection = undefined;
+      cancelDrag();
+      chooseTool('select');
+    },
+    onDelete() {
+      if (selection) edit(removeSelection(store.house, selection));
+    },
+    onChooseTool: (next) => chooseTool(next),
+    onBlur() {
       if (drag || boxDrag || pan || pendingTouch !== undefined) cancelDrag();
       releaseModifiers();
     },
-    { signal: globalEvents.signal },
-  );
+  });
   selectAllButton.addEventListener('click', () =>
     selectModel(moveScope === 'house' ? undefined : 'house'),
   );

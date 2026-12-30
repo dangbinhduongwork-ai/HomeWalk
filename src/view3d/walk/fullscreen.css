@@ -2,6 +2,24 @@
   display: flex;
 }
 
+.camera-controls button[data-toggle-walk],
+.walk-character .walk-mode-switch {
+  display: none;
+}
+
+#walk-preview:is([data-immersive], :fullscreen)
+  .camera-controls
+  button[data-toggle-walk] {
+  display: inline-flex;
+  align-items: center;
+}
+
+#walk-preview:is([data-immersive], :fullscreen)
+  .walk-character
+  .walk-mode-switch {
+  display: flex;
+}
+
 .camera-controls button[data-fullscreen] {
   display: inline-flex;
   align-items: center;
