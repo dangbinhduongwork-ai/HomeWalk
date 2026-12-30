@@ -1,7 +1,7 @@
 import { siteMaterials, siteNames } from '../schema/site';
-import { furniturePreset } from '../schema/furniture';
+import { furniturePreset, normalizeFurnitureKind } from '../schema/furniture';
 import { roomMeasurements } from '../schema/surfaces';
-import { stairFootprint } from '../view3d/geometry';
+import { stairFootprint } from '../schema/model-geometry';
 import {
   GEOMETRY_TOLERANCE,
   roomArea,
@@ -9,7 +9,7 @@ import {
   wallLength,
 } from '../schema/geometry';
 import type { HouseFile, Level, Opening, Wall } from '../schema/house-file';
-import { openingCut, wallPanels } from '../view3d/wall-panels';
+import { openingCut, wallPanels } from '../schema/wall-panels';
 
 const items = {
   wallArea: { label: 'Diện tích tường', unit: 'm²', rate: false },
@@ -192,12 +192,13 @@ export function measureHouse(
 
   for (const item of house.furniture) {
     const entry = levels.get(item.levelId);
-    if (entry && item.kind === 'glass-railing')
+    const kind = normalizeFurnitureKind(item.kind);
+    if (entry && kind === 'glass-railing')
       add(entry.index, 'glassRail', item.size[0] * item.size[2], 'Đoạn rời');
-    else if (entry && item.kind !== 'person') {
-      const preset = furniturePreset(item.kind);
+    else if (entry && kind !== 'person') {
+      const preset = furniturePreset(kind);
       const label =
-        item.name ?? (preset.kind === item.kind ? preset.label : item.kind);
+        item.name ?? (preset.kind === kind ? preset.label : item.kind.trim());
       const [w, d, h] = item.size;
       const detail =
         label +

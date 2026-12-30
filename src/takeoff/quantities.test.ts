@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseHouseFile } from '../schema/house-file';
-import type { Opening, Wall } from '../schema/house-file';
+import type { HouseFile, Opening, Wall } from '../schema/house-file';
+import { takeoffCsv } from './csv';
 import { measureHouse, netWallArea, quantityKey } from './quantities';
 
 const sampleFile = new URL(
@@ -163,5 +164,52 @@ describe('net wall area', () => {
     );
     expect(totals.get(quantityKey('wallVolume', 'wood'))).toBeCloseTo(20 * 0.3);
     expect(totals.get(quantityKey('wallVolume'))).toBeCloseTo(11.2);
+  });
+
+  it('normalizes furniture kinds and omits stale unit prices on zero-quantity CSV lines', () => {
+    const house: HouseFile = {
+      ...sample,
+      walls: [{ ...sample.walls[0]!, paintSides: 0 }],
+      rooms: [],
+      openings: [],
+      stairs: [],
+      furniture: [
+        {
+          id: 'p1',
+          levelId: 'tang-1',
+          kind: ' Person ',
+          position: [1, 1],
+          rotationDeg: 0,
+          size: [0.48, 0.32, 1.65],
+        },
+        {
+          id: 'g1',
+          levelId: 'tang-1',
+          kind: 'Glass-Railing',
+          position: [2, 1],
+          rotationDeg: 0,
+          size: [2, 0.1, 1],
+        },
+        {
+          id: 's1',
+          levelId: 'tang-1',
+          kind: ' Sofa ',
+          position: [3, 1],
+          rotationDeg: 0,
+          size: [2, 0.9, 0.8],
+        },
+      ],
+    };
+    const measured = measureHouse(house);
+    const totals = new Map(measured.lines.map((l) => [l.key, l.total]));
+    expect(totals.get(quantityKey('glassRail', 'Đoạn rời'))).toBeCloseTo(2);
+    expect(totals.get(quantityKey('furniture'))).toBe(1);
+    expect(
+      measured.lines.some(
+        (l) => l.item === 'furniture' && l.detail.startsWith('Ghế sofa'),
+      ),
+    ).toBe(true);
+    const csv = takeoffCsv(measured, new Map([[quantityKey('paint'), 50000]]));
+    expect(csv).not.toContain('50000');
   });
 });

@@ -48,7 +48,7 @@ export function takeoffCsv(takeoff: Takeoff, prices: Prices): string {
         line.detail,
         line.unit,
         level ? line.quantities[index] : line.total,
-        line.rate ? prices.get(line.key) : undefined,
+        line.rate && line.total > 0 ? prices.get(line.key) : undefined,
         level ? cost?.levels[index] : cost?.total,
       ]);
     }

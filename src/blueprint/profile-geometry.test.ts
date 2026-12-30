@@ -108,3 +108,85 @@ it('cuts the wall above and below a window without hatching over the opening', (
   ])!;
   expect(projectProfile(house, edge, true).columns.length).toBeGreaterThan(0);
 });
+
+it('omits cut hatches on cut-away geometry touching depth=0, concave notches, and open passages', () => {
+  // Wall flush with the cut plane on the cut-away side (x in [1.7, 1.9]).
+  // sectionProjector([1.9, -1] -> [1.9, 3]) has depth = x - 1.9 <= 0 for the wall.
+  const lookingAway = sectionProjector([
+    [1.9, -1],
+    [1.9, 3],
+  ])!;
+  const lookingInto = sectionProjector([
+    [1.9, 3],
+    [1.9, -1],
+  ])!;
+  const flushHouse: HouseFile = {
+    ...house,
+    walls: [wall('behind', [1.8, 0], [1.8, 2])],
+    openings: [],
+  };
+  expect(projectProfile(flushHouse, lookingAway, true).columns).toEqual([]);
+  expect(
+    projectProfile(flushHouse, lookingInto, true).columns.length,
+  ).toBeGreaterThan(0);
+
+  // Passage opening must stay open in elevation and section.
+  const passageHouse: HouseFile = {
+    ...house,
+    openings: [
+      {
+        id: 'arch',
+        wallId: 'front',
+        type: 'door',
+        doorStyle: 'passage',
+        offset: 2,
+        width: 1,
+        height: 2.1,
+        sillHeight: 0,
+      },
+    ],
+  };
+  const elev = projectProfile(passageHouse, projector([2, 1], [-1, 0])!, false);
+  expect(
+    elev.columns.some(({ bands }) =>
+      bands.some(({ surface }) => surface.finish === 'door'),
+    ),
+  ).toBe(false);
+
+  // L-shaped room slab whose concave notch edge lies on depth = 0 (interior at depth < 0).
+  // sectionProjector([4, 2] -> [0, 2]) has depth = y - 2, so the notch at x in [1,3], y in [2,3]
+  // is empty air on depth > 0 while the slab body at y in [0,2] is on depth < 0.
+  const notchedHouse: HouseFile = {
+    ...house,
+    walls: [],
+    openings: [],
+    rooms: [
+      {
+        id: 'l-room',
+        levelId: 'floor',
+        name: 'L',
+        floorMaterial: 'gach',
+        polygon: [
+          [0, 0],
+          [4, 0],
+          [4, 3],
+          [3, 3],
+          [3, 2],
+          [1, 2],
+          [1, 3],
+          [0, 3],
+          [0, 0],
+        ],
+      },
+    ],
+  };
+  const notchCut = sectionProjector([
+    [4, 2],
+    [0, 2],
+  ])!;
+  const notchCols = projectProfile(notchedHouse, notchCut, true).columns;
+  const inNotch = notchCols.find(({ left, right }) => left < 2 && right > 2);
+  expect(
+    inNotch?.bands.some(({ surface }) => surface.finish === 'cut') ?? false,
+  ).toBe(false);
+});

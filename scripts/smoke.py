@@ -9,13 +9,14 @@ from threading import Thread
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / os.getenv("HOMEWALK_DIST", "dist")
 SAMPLE = "?mau=nha-6x20-loi-vao-tang-2"
 ERR = []
 
 
 class StaticApp(SimpleHTTPRequestHandler):
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, directory=str(ROOT / "dist"), **kwargs)
+        super().__init__(*args, directory=str(DIST), **kwargs)
 
     def do_GET(self):
         if self.path.startswith("/HomeWalk/"):
@@ -327,7 +328,7 @@ def mobile(browser, base):
 
 
 if __name__ == "__main__":
-    assert (ROOT / "dist/index.html").exists(), "Run npm run build first"
+    assert (DIST / "index.html").exists(), "Run npm run build first"
     with ThreadingHTTPServer(("127.0.0.1", 0), StaticApp) as server, sync_playwright() as driver:
         Thread(target=server.serve_forever, daemon=True).start()
         base = f"http://127.0.0.1:{server.server_port}/"

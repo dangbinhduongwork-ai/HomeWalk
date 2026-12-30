@@ -1,4 +1,4 @@
-import { svgElement } from '../editor2d/floor-plan';
+import { svgElement } from '../ui/svg';
 import { pointsCoincide } from '../schema/geometry';
 import type { HouseFile, Point2D } from '../schema/house-file';
 import { selectionLevel } from '../schema/house-selection';
@@ -95,17 +95,21 @@ export function mountBlueprint(
   controls.append(zoom);
   container.replaceChildren(toolbar, controls, surface);
   const layout = mobileLayout();
+  const feedback = document.createElement('p');
+  feedback.className = 'blueprint-status';
+  feedback.setAttribute('role', 'status');
   const menu = mobileSheet(layout, container, options, 'Bản vẽ và xuất tệp', [
     paper.parentElement!,
     ratio.parentElement!,
     actions,
     setCut,
     flipCut,
+    feedback,
   ]);
-  const feedback = document.createElement('p');
-  feedback.className = 'blueprint-status';
-  feedback.setAttribute('role', 'status');
-  menu.body.append(feedback);
+  feedback.hidden = !layout.matches;
+  layout.addEventListener('change', () => {
+    feedback.hidden = !layout.matches;
+  });
   setCut.addEventListener('click', menu.close);
   flipCut.addEventListener('click', menu.close);
 
@@ -171,12 +175,14 @@ export function mountBlueprint(
   function showControls() {
     const overflow = sheets.filter(({ fits }) => !fits);
     const canCut = Boolean(current?.plan && activeCut());
-    setCut.disabled = !canCut;
+    paper.disabled = !!exporting;
+    ratio.disabled = !!exporting;
+    setCut.disabled = !canCut || !!exporting;
     setCut.textContent = editingCut
       ? 'Hủy chọn đường cắt'
       : 'Chọn đường cắt A–A';
     setCut.setAttribute('aria-pressed', String(editingCut));
-    flipCut.disabled = !activeCut() || editingCut;
+    flipCut.disabled = !activeCut() || editingCut || !!exporting;
     svgButton.disabled = !current?.fits;
     quality.disabled = !!exporting;
     pageButton.disabled = !!exporting || !current?.fits;
@@ -220,6 +226,7 @@ export function mountBlueprint(
 
   function rebuild(preferred?: string) {
     if (!house) return;
+    exporting?.abort();
     exportMessage = '';
     const previous = preferred ?? drawing.value;
     const options = {
@@ -392,7 +399,10 @@ export function mountBlueprint(
         return;
       }
       house = next;
-      if (replace) customCut = undefined;
+      if (replace) {
+        customCut = undefined;
+        manualScale = false;
+      }
       rebuild(changedLevel || replace ? plan : undefined);
     },
     setSelection(next: HouseSelection | undefined, reveal = false) {

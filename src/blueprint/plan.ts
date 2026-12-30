@@ -1,10 +1,10 @@
-import { levelPlan } from '../editor2d/floor-plan';
+import { levelPlan } from '../schema/level-plan';
 import { siteOutline, siteCaption, stripAxes } from '../schema/site';
 import {
   doorSwingSign,
   planBounds,
   roomLabelLayout,
-} from '../editor2d/geometry';
+} from '../schema/plan-geometry';
 import {
   GEOMETRY_TOLERANCE,
   roomArea,
@@ -19,13 +19,13 @@ import type {
   Point2D,
   Wall,
 } from '../schema/house-file';
-import { railLayout, stairWallSides } from '../view3d/rail-layout';
-import { stairTransform } from '../view3d/stair-layout';
+import { railLayout, stairWallSides } from '../schema/rail-layout';
+import { stairTransform } from '../schema/stair-layout';
 import {
   stairFootprint,
   stairGeometryData,
   wallFootprint,
-} from '../view3d/geometry';
+} from '../schema/model-geometry';
 import {
   accent,
   fitText,

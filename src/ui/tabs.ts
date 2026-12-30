@@ -1,6 +1,7 @@
 export function setupTabs(
   tabList: HTMLElement,
   onActivate: (tab: HTMLButtonElement) => void,
+  beforeActivate?: (tab: HTMLButtonElement) => boolean,
 ): void {
   const tabs = Array.from(
     tabList.querySelectorAll<HTMLButtonElement>('[role="tab"]'),
@@ -8,6 +9,7 @@ export function setupTabs(
 
   tabs.forEach((tab, index) => {
     tab.addEventListener('click', () => {
+      if (beforeActivate?.(tab) === false) return;
       for (const candidate of tabs) {
         const selected = candidate === tab;
         candidate.setAttribute('aria-selected', String(selected));

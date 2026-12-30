@@ -124,37 +124,42 @@ export function mountTakeoff(container: HTMLElement) {
     }
   }
   loadLegacy();
-  window.addEventListener('storage', (event) => {
-    if (
-      event.key !== null &&
-      !event.key.startsWith(LINE_PREFIX) &&
-      event.key !== PRICE_STORAGE_KEY
-    )
-      return;
-    if (!event.key || event.key === PRICE_STORAGE_KEY) loadLegacy();
-    let changed = false;
-    for (const [key, input] of fields) {
+  const events = new AbortController();
+  window.addEventListener(
+    'storage',
+    (event) => {
       if (
-        event.key &&
-        event.key !== PRICE_STORAGE_KEY &&
-        event.key !== LINE_PREFIX + key
+        event.key !== null &&
+        !event.key.startsWith(LINE_PREFIX) &&
+        event.key !== PRICE_STORAGE_KEY
       )
-        continue;
-      if (unsaved.has(key)) continue;
-      refreshPrice(key);
-      const value = String(prices.get(key) ?? '');
-      if (input.value === value && input.validity.valid) continue;
-      input.value = value;
-      input.removeAttribute('aria-invalid');
-      changed = true;
-    }
-    if (changed) {
-      recalculate();
-      setPriceStatus(
-        'Đã cập nhật đơn giá từ tab khác. Khi cùng sửa một dòng, giá lưu sau cùng được dùng.',
-      );
-    }
-  });
+        return;
+      if (!event.key || event.key === PRICE_STORAGE_KEY) loadLegacy();
+      let changed = false;
+      for (const [key, input] of fields) {
+        if (
+          event.key &&
+          event.key !== PRICE_STORAGE_KEY &&
+          event.key !== LINE_PREFIX + key
+        )
+          continue;
+        if (unsaved.has(key)) continue;
+        refreshPrice(key);
+        const value = String(prices.get(key) ?? '');
+        if (input.value === value && input.validity.valid) continue;
+        input.value = value;
+        input.removeAttribute('aria-invalid');
+        changed = true;
+      }
+      if (changed) {
+        recalculate();
+        setPriceStatus(
+          'Đã cập nhật đơn giá từ tab khác. Khi cùng sửa một dòng, giá lưu sau cùng được dùng.',
+        );
+      }
+    },
+    { signal: events.signal },
+  );
   let current: HouseFile | undefined;
   const includeItems =
     container.querySelector<HTMLInputElement>('#takeoff-items')!;
@@ -182,9 +187,17 @@ export function mountTakeoff(container: HTMLElement) {
     priceStatus.hidden = !message;
   }
 
+  function hasInvalidFields() {
+    for (const input of fields.values()) {
+      if (input.getAttribute('aria-invalid') === 'true') return true;
+    }
+    return false;
+  }
+
   function update(house: HouseFile) {
     if (house === current) return;
     fields.clear();
+    if (!unsaved.size) setPriceStatus('');
     current = house;
     const report = measureHouse(house, includeItems.checked);
     takeoff = report;
@@ -272,7 +285,7 @@ export function mountTakeoff(container: HTMLElement) {
         try {
           saveLinePrice(window.localStorage, line.key, prices.get(line.key));
           unsaved.delete(line.key);
-          if (!unsaved.size) setPriceStatus('');
+          if (!unsaved.size && !hasInvalidFields()) setPriceStatus('');
         } catch {
           unsaved.add(line.key);
           setPriceStatus(
@@ -359,5 +372,10 @@ export function mountTakeoff(container: HTMLElement) {
     }
   }
 
-  return { update };
+  return {
+    update,
+    dispose() {
+      events.abort();
+    },
+  };
 }

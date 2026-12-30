@@ -1,5 +1,5 @@
 import { holesAt, stairCutouts, surfacePieces } from '../schema/surfaces';
-import { detectRooms } from '../editor2d/geometry';
+import { detectRooms } from '../schema/plan-geometry';
 import type { SiteStrip } from '../schema/house-file';
 import { siteOutline } from '../schema/site';
 import {
@@ -10,9 +10,9 @@ import {
 } from '../schema/geometry';
 import type { HouseFile, Point2D, Wall } from '../schema/house-file';
 import type { HouseSelection } from '../schema/house-selection';
-import { wallFootprint } from '../view3d/geometry';
-import { stairSolids } from '../view3d/stair-layout';
-import { openingCut, wallPanels } from '../view3d/wall-panels';
+import { wallFootprint } from '../schema/model-geometry';
+import { stairSolids } from '../schema/stair-layout';
+import { openingCut, wallPanels } from '../schema/wall-panels';
 import type { CutLine } from './plan';
 
 const epsilon = GEOMETRY_TOLERANCE;
@@ -110,6 +110,13 @@ function facesOf(
   const points = outline
     .map(project)
     .map(([x, depth]): Point2D => [x, Math.abs(depth) <= epsilon ? 0 : depth]);
+  let signed = 0;
+  let prev = points.at(-1);
+  for (const curr of points) {
+    if (prev) signed += prev[0] * curr[1] - prev[1] * curr[0];
+    prev = curr;
+  }
+  const ccw = signed > 0;
   const add = (a: Point2D, b: Point2D, finish = surface) => {
     if (Math.abs(b[0] - a[0]) <= epsilon) return;
     faces.push(
@@ -123,7 +130,8 @@ function facesOf(
     if (a) {
       if (!section) add(a, b);
       else if (a[1] === 0 && b[1] === 0) {
-        boundary.push([Math.min(a[0], b[0]), Math.max(a[0], b[0])]);
+        if (Math.abs(b[0] - a[0]) > epsilon && b[0] > a[0] === ccw)
+          boundary.push([Math.min(a[0], b[0]), Math.max(a[0], b[0])]);
       } else {
         if (a[1] > 0 !== b[1] > 0) {
           const x = a[0] + ((b[0] - a[0]) * a[1]) / (a[1] - b[1]);
@@ -249,6 +257,7 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
         selection,
       });
       for (const { opening, cut } of openings) {
+        if (opening.doorStyle === 'passage') continue;
         const { left, right, low, high } = cut;
         add(
           wallStrip(wall, left, right, Math.min(wall.thickness / 3, 0.055)),

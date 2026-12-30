@@ -1,18 +1,15 @@
-import { mountEditor } from './editor2d/editor';
 import { AUTOSAVE_KEY, HouseStore } from './editor2d/house-store';
 import {
   featuredHouse,
   featuredId,
   linkedSample,
   loadSample,
-  samplePreview,
-} from './editor2d/samples';
+} from './editor2d/sample-data';
 import { selectionLevel } from './schema/house-selection';
 import type { HouseSelection } from './schema/house-selection';
 import { setupTabs } from './ui/tabs';
 import './ui/styles.css';
 import './ui/mobile.css';
-import './editor2d/mobile.css';
 
 function getElement(id: string): HTMLElement {
   const element = document.getElementById(id);
@@ -23,17 +20,14 @@ function getElement(id: string): HTMLElement {
 const heading = getElement('house-name');
 const editor = getElement('editor-preview');
 const walk = getElement('walk-preview');
+const walkPanel = getElement('walk');
 // A shared sample opens its own working copy, separate from the main autosave.
 const sample = linkedSample(location.search);
 const prefix = sample ? `sample.${sample.id}.` : '';
 const query = new URLSearchParams(location.search);
 const tour = sample ? query.get('xem') === '3d' : !query.has('du-an');
 const editUrl = sample ? '?mau=' + sample.id : '?du-an=1';
-const published = !sample
-  ? featuredHouse()
-  : tour
-    ? await loadSample(sample.id).catch(() => undefined)
-    : undefined;
+
 // Don't parse a potentially large or damaged private draft on the public tour.
 function hasDraft() {
   try {
@@ -51,22 +45,32 @@ const store = new HouseStore(
         setItem: (key, value) =>
           window.localStorage.setItem(prefix + key, value),
       },
-  published,
+  sample ? undefined : featuredHouse(),
 );
-if (sample && store.canLoadSample) {
-  const initial = tour
-    ? undefined
-    : await loadSample(sample.id).catch(() => undefined);
-  if (initial) store.initializeSample(initial);
-  else window.alert('Không tải được mẫu. Vui lòng thử lại trong mục Mẫu nhà.');
+let published = sample ? undefined : store.house;
+heading.textContent = store.house.meta.name;
+
+function showNotice(message: string) {
+  const banner = document.createElement('p');
+  banner.className = 'panel-note';
+  banner.setAttribute('role', 'alert');
+  banner.textContent = message;
+  document.querySelector('.workbench')?.prepend(banner);
 }
-let levelId = '';
+
+let levelId = store.house.levels[0]?.id ?? '';
 let activeTab = 'editor-tab';
 let loadingWalk = false;
 let split = false;
 let pendingModel = false;
 let inspection: { keys: string[]; rotation: number } | undefined;
 let pendingReset = false;
+let pendingEditorSelect:
+  | {
+      selection: { kind: 'furniture' | 'stairs' | 'site'; id: string };
+      level: string;
+    }
+  | undefined;
 let activePreviewLevel: string | undefined;
 function splitVisible() {
   return split && activeTab === 'editor-tab';
@@ -79,6 +83,12 @@ let selection: HouseSelection | undefined;
 let selectedFromBlueprint = false;
 let revealBlueprint = false;
 let resetBlueprint = false;
+let editPanel:
+  | ReturnType<typeof import('./editor2d/editor').mountEditor>
+  | undefined;
+let editorPromise: Promise<void> | undefined;
+let splitButton: HTMLElement | undefined;
+let live: HTMLElement | undefined;
 let walkPreview:
   | Awaited<ReturnType<typeof import('./view3d/room-preview').mountRoomPreview>>
   | undefined;
@@ -88,6 +98,69 @@ function openTab(id: string) {
   tab.click();
   tab.focus();
 }
+
+function ensureEditor(): Promise<void> {
+  if (editorPromise) return editorPromise;
+  editorPromise = (async () => {
+    try {
+      const { mountEditor } = await import('./editor2d/editor');
+      editPanel = mountEditor(
+        editor,
+        store,
+        (activeLevel) => {
+          levelId = activeLevel;
+          heading.textContent = store.house.meta.name;
+          if (splitVisible() && walkPreview && activePreviewLevel !== levelId) {
+            queueMicrotask(() => syncPreview());
+          }
+        },
+        () => openTab('walk-tab'),
+        (keys, rotation) => {
+          selection = undefined;
+          selectedFromBlueprint = false;
+          revealBlueprint = false;
+          inspection = { keys, rotation };
+          if (!split) splitButton?.click();
+          else syncPreview();
+        },
+      );
+      splitButton = getElement('editor-split');
+      live = getElement('editor-live');
+      splitButton.addEventListener('click', () => {
+        split = !split;
+        splitButton?.setAttribute('aria-pressed', String(split));
+        editor.classList.toggle('dual', split);
+        if (live) live.hidden = !split;
+        refreshPreviews();
+        requestAnimationFrame(() => editPanel?.fit());
+      });
+      if (pendingEditorSelect) {
+        const pending = pendingEditorSelect;
+        pendingEditorSelect = undefined;
+        editPanel.selectObject(pending.selection, pending.level);
+      }
+      if (splitVisible()) refreshPreviews();
+    } catch (error) {
+      editorPromise = undefined;
+      console.error('Failed to load editor', error);
+      editor.textContent =
+        'Không tải được trình chỉnh sửa. Hãy kiểm tra kết nối rồi mở lại mục này.';
+    }
+  })();
+  return editorPromise;
+}
+
+getElement('browse-samples').addEventListener('click', () => {
+  void ensureEditor().then(() => {
+    editPanel?.browseSamples({
+      current:
+        activeTab === 'walk-tab' && store.house === published
+          ? (sample?.id ?? featuredId)
+          : undefined,
+      newTab: store.saveStatus === 'failed' || store.saveStatus === 'conflict',
+    });
+  });
+});
 
 let blueprint:
   | ReturnType<typeof import('./blueprint/blueprint-preview').mountBlueprint>
@@ -141,62 +214,25 @@ if (resume) {
   label.textContent = 'Bản đang sửa';
   getElement('editor-tab').title = 'Tiếp tục dự án đã lưu trên máy này';
 }
-setupTabs(getElement('view-tabs'), (tab) => {
-  if (tour && tab.id === 'editor-tab') {
-    if (resume) {
-      location.assign(editUrl);
-      return;
+setupTabs(
+  getElement('view-tabs'),
+  (tab) => {
+    if (tour && tab.id === 'editor-tab') {
+      // Switching to the editor keeps selected objects and the live 3D view.
+      // Refreshing the editing URL will reopen this visitor's private draft.
+      history.replaceState(null, '', editUrl);
     }
-    // Switching to the editor keeps selected objects and the live 3D view.
-    // Refreshing the editing URL will reopen this visitor's private draft.
-    history.replaceState(null, '', editUrl);
-  }
-  activeTab = tab.id;
-  refreshPreviews();
-});
-
-const editPanel = mountEditor(
-  editor,
-  store,
-  (activeLevel) => {
-    levelId = activeLevel;
-    heading.textContent = store.house.meta.name;
-    if (splitVisible() && walkPreview && activePreviewLevel !== levelId) {
-      queueMicrotask(() => syncPreview());
-    }
+    activeTab = tab.id;
+    refreshPreviews();
   },
-  () => openTab('walk-tab'),
-  (keys, rotation) => {
-    selection = undefined;
-    selectedFromBlueprint = false;
-    revealBlueprint = false;
-    inspection = { keys, rotation };
-    if (!split) splitButton.click();
-    else syncPreview();
+  (tab) => {
+    if (tour && resume && tab.id === 'editor-tab') {
+      location.assign(editUrl);
+      return false;
+    }
+    return true;
   },
 );
-
-getElement('browse-samples').addEventListener('click', () => {
-  editPanel.browseSamples({
-    current:
-      activeTab === 'walk-tab' && store.house === published
-        ? (sample?.id ?? featuredId)
-        : undefined,
-    newTab: store.saveStatus === 'failed' || store.saveStatus === 'conflict',
-  });
-});
-
-const splitButton = getElement('editor-split');
-const live = getElement('editor-live');
-const walkPanel = getElement('walk');
-splitButton.addEventListener('click', () => {
-  split = !split;
-  splitButton.setAttribute('aria-pressed', String(split));
-  editor.classList.toggle('dual', split);
-  live.hidden = !split;
-  refreshPreviews();
-  requestAnimationFrame(() => editPanel.fit());
-});
 
 function syncPreview() {
   if (!walkPreview || !visible3d()) return;
@@ -204,10 +240,9 @@ function syncPreview() {
     walkPreview.update(store.house, pendingReset);
     pendingModel = pendingReset = false;
   }
-  walkPreview.setSelection(
-    selection,
-    activeTab === 'walk-tab' && selectedFromBlueprint,
-  );
+  const revealWalk = activeTab === 'walk-tab' && selectedFromBlueprint;
+  walkPreview.setSelection(selection, revealWalk);
+  if (revealWalk) selectedFromBlueprint = false;
   if (splitVisible() && activePreviewLevel !== levelId) {
     walkPreview.focusLevel(levelId);
     activePreviewLevel = levelId;
@@ -219,7 +254,11 @@ function syncPreview() {
 }
 
 store.subscribe((change) => {
-  if (change === 'replace') resetBlueprint = true;
+  heading.textContent = store.house.meta.name;
+  if (change === 'replace') {
+    resetBlueprint = true;
+    if (!editPanel) levelId = store.house.levels[0]?.id ?? '';
+  }
   if (change === 'replace' || !selectionLevel(store.house, selection)) {
     selection = undefined;
     selectedFromBlueprint = false;
@@ -232,12 +271,17 @@ store.subscribe((change) => {
   refreshPanel();
 });
 window.addEventListener('pagehide', (event) => {
-  if (!event.persisted) walkPreview?.dispose();
+  if (!event.persisted) {
+    walkPreview?.dispose();
+    editPanel?.dispose();
+    takeoff?.dispose();
+  }
 });
 
 function refreshPreviews(): void {
+  if (activeTab === 'editor-tab' && !editPanel) void ensureEditor();
   refreshPanel();
-  const slot = splitVisible() ? live : walkPanel;
+  const slot = splitVisible() && live ? live : walkPanel;
   if (walk.parentElement !== slot) slot.append(walk);
   if (!splitVisible()) activePreviewLevel = undefined;
   syncPreview();
@@ -270,8 +314,11 @@ async function showWalkPreview(): Promise<void> {
             next.kind === 'site')
         ) {
           const level = selectionLevel(store.house, next);
-          if (level)
-            editPanel.selectObject({ ...next, kind: next.kind }, level);
+          if (level) {
+            const target = { ...next, kind: next.kind };
+            if (editPanel) editPanel.selectObject(target, level);
+            else pendingEditorSelect = { selection: target, level };
+          }
         }
         selection = next;
         selectedFromBlueprint = false;
@@ -292,6 +339,7 @@ async function showWalkPreview(): Promise<void> {
     walk.textContent =
       'Không thể hiển thị mô hình 3D. Hãy kiểm tra hỗ trợ WebGL 2.';
     if (tour && store.house === published) {
+      const { samplePreview } = await import('./editor2d/samples');
       walk.append(samplePreview(store.house));
     }
   } finally {
@@ -299,7 +347,21 @@ async function showWalkPreview(): Promise<void> {
   }
 }
 
-if (tour && published) getElement('walk-tab').click();
+async function bootstrap() {
+  if (sample && store.canLoadSample) {
+    try {
+      const loaded = await loadSample(sample.id);
+      store.initializeSample(loaded);
+      if (tour) published = store.house;
+      heading.textContent = store.house.meta.name;
+    } catch {
+      showNotice('Không tải được mẫu. Vui lòng thử lại trong mục Mẫu nhà.');
+    }
+  }
+  if (tour && published) getElement('walk-tab').click();
+  else await ensureEditor();
+}
+void bootstrap();
 
 const focusButton = getElement('focus-mode');
 focusButton.addEventListener('click', () => {
@@ -308,5 +370,5 @@ focusButton.addEventListener('click', () => {
   const label = enlarged ? 'Thu gọn' : 'Mở rộng';
   focusButton.setAttribute('aria-label', label);
   focusButton.querySelector('span')!.textContent = label;
-  requestAnimationFrame(() => editPanel.fit());
+  requestAnimationFrame(() => editPanel?.fit());
 });

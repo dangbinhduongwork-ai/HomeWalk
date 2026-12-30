@@ -97,16 +97,18 @@
 
 #takeoff-quantities :is(th, td):nth-child(n + 3),
 #takeoff-quantities tfoot td,
+#takeoff-objects :is(th, td):nth-child(n + 3),
 #takeoff-prices :is(th, td):nth-child(n + 3),
 #takeoff-prices tfoot td,
-#takeoff-rooms :is(th, td):is(:nth-child(4), :nth-child(6)),
+#takeoff-rooms :is(th, td):is(:nth-child(4), :nth-child(6), :nth-child(7)),
 #takeoff-stairs :is(th, td):nth-child(n + 5) {
   text-align: end;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
-#takeoff-quantities tbody td:last-child {
+#takeoff-quantities tbody td:last-child,
+#takeoff-objects tbody td:last-child {
   font-weight: 650;
 }
 
