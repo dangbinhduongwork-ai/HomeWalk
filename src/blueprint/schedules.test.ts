@@ -85,4 +85,28 @@ describe('blueprint schedules', () => {
     expect(drawing.content).toContain('Chưa có cửa');
     expect(drawing.content).toContain('Chưa có phòng');
   });
+
+  it('keeps the legend below the opening schedule when there are 32 opening types', () => {
+    const wall = house.walls[0]!;
+    const manyOpenings: HouseFile = {
+      ...house,
+      openings: Array.from({ length: 32 }, (_, i) => ({
+        id: `op-${i}`,
+        wallId: wall.id,
+        type: 'window' as const,
+        offset: 0.1 + i * 0.05,
+        width: 0.4 + i * 0.02,
+        height: 1.0,
+        sillHeight: 0.9,
+      })),
+    };
+    const drawing = drawScheduleSheet(manyOpenings);
+    const legendMatch = drawing.content.match(
+      /data-schedule="legend"[^>]*>.*?y="([\d.]+)"/,
+    );
+    expect(legendMatch).toBeTruthy();
+    const legendY = Number(legendMatch![1]);
+    expect(legendY).toBeGreaterThanOrEqual(11.4 + 32 * 3.6 + 6 - 0.1);
+    expect(drawing.bounds.bottom).toBeGreaterThan(legendY);
+  });
 });

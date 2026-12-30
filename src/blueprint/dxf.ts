@@ -23,6 +23,7 @@ import {
   projector,
   projectProfile,
   sectionProjector,
+  siteSection,
 } from './profile-geometry';
 import type { Projector } from './profile-geometry';
 import type { Sheet } from './sheets';
@@ -54,12 +55,22 @@ function fmt(value: number): string {
 
 function cleanText(text: string, asciiOnly = false): string {
   const flat = text.replaceAll(/[\r\n]+/g, ' ').trim();
-  if (!asciiOnly) return flat;
-  return flat
-    .normalize('NFD')
-    .replaceAll(/[\u0300-\u036f]/g, '')
-    .replaceAll('đ', 'd')
-    .replaceAll('Đ', 'D');
+  if (asciiOnly) {
+    return flat
+      .normalize('NFD')
+      .replaceAll(/[\u0300-\u036f]/g, '')
+      .replaceAll('đ', 'd')
+      .replaceAll('Đ', 'D');
+  }
+  return Array.from(flat)
+    .map((ch) => {
+      const code = ch.codePointAt(0) ?? 0;
+      if (code <= 0x7f) return ch;
+      if (code <= 0xffff)
+        return `\\U+${code.toString(16).toUpperCase().padStart(4, '0')}`;
+      return ch;
+    })
+    .join('');
 }
 
 class DxfWriter {
@@ -89,10 +100,18 @@ class DxfWriter {
 
   polyline(layer: DxfLayer, pts: readonly Point2D[], closed = false) {
     if (pts.length < 2) return;
+    let vertices = pts;
+    if (closed && pts.length > 2) {
+      const first = pts[0]!;
+      const last = pts.at(-1)!;
+      if (Math.hypot(first[0] - last[0], first[1] - last[1]) <= 1e-4)
+        vertices = pts.slice(0, -1);
+    }
+    if (vertices.length < 2) return;
     const chunks = [
-      '0\nPOLYLINE\n8\n' + layer + '\n66\n1\n70\n' + (closed ? '1' : '0'),
+      `0\nPOLYLINE\n8\n${layer}\n66\n1\n10\n0\n20\n0\n30\n0\n70\n${closed ? '1' : '0'}`,
     ];
-    for (const [x, y] of pts) {
+    for (const [x, y] of vertices) {
       chunks.push(`0\nVERTEX\n8\n${layer}\n10\n${fmt(x)}\n20\n${fmt(y)}`);
     }
     chunks.push(`0\nSEQEND\n8\n${layer}`);
@@ -167,21 +186,22 @@ class DxfWriter {
   }
 
   build(): string {
-    const layers = (Object.keys(LAYER_COLORS) as DxfLayer[])
-      .map(
+    const layerEntries = [
+      '0\nLAYER\n2\n0\n70\n0\n62\n7\n6\nCONTINUOUS',
+      ...(Object.keys(LAYER_COLORS) as DxfLayer[]).map(
         (name) =>
           `0\nLAYER\n2\n${name}\n70\n0\n62\n${LAYER_COLORS[name]}\n6\n${name === 'GRID' ? 'DASHDOT' : 'CONTINUOUS'}`,
-      )
-      .join('\n');
+      ),
+    ];
     return [
-      '0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1015\n9\n$INSUNITS\n70\n4\n0\nENDSEC',
+      '0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n0\nENDSEC',
       '0\nSECTION\n2\nTABLES',
       '0\nTABLE\n2\nLTYPE\n70\n2',
       '0\nLTYPE\n2\nCONTINUOUS\n70\n0\n3\nSolid line\n72\n65\n73\n0\n40\n0',
       '0\nLTYPE\n2\nDASHDOT\n70\n0\n3\nDash dot\n72\n65\n73\n4\n40\n1200\n49\n600\n49\n-200\n49\n200\n49\n-200',
       '0\nENDTAB',
-      `0\nTABLE\n2\nLAYER\n70\n${Object.keys(LAYER_COLORS).length}`,
-      layers,
+      `0\nTABLE\n2\nLAYER\n70\n${layerEntries.length}`,
+      ...layerEntries,
       '0\nENDTAB\n0\nENDSEC',
       '0\nSECTION\n2\nENTITIES',
       ...this.entities,
@@ -415,6 +435,24 @@ export function exportProfileDxf(
 ): string {
   const writer = new DxfWriter(options.asciiOnly);
   const { lines, openings } = projectProfile(house, projection, section);
+  if (section) {
+    for (const strip of house.site ?? []) {
+      const level = house.levels.find((l) => l.id === strip.levelId);
+      if (!level) continue;
+      const cut = siteSection(strip, projection, level.elevation);
+      if (!cut) continue;
+      writer.polyline(
+        'SITE',
+        [
+          [cut.a[0] * 1000, cut.a[1] * 1000],
+          [cut.b[0] * 1000, cut.b[1] * 1000],
+          [cut.b[0] * 1000, cut.base * 1000],
+          [cut.a[0] * 1000, cut.base * 1000],
+        ],
+        true,
+      );
+    }
+  }
   for (const seg of lines) {
     writer.line(
       'WALL',
@@ -423,16 +461,18 @@ export function exportProfileDxf(
     );
   }
   for (const o of openings) {
-    writer.polyline(
-      'OPENING',
-      [
-        [o.left * 1000, o.low * 1000],
-        [o.right * 1000, o.low * 1000],
-        [o.right * 1000, o.high * 1000],
-        [o.left * 1000, o.high * 1000],
-      ],
-      true,
-    );
+    for (const r of o.visibleRects) {
+      writer.polyline(
+        'OPENING',
+        [
+          [r.left * 1000, r.low * 1000],
+          [r.right * 1000, r.low * 1000],
+          [r.right * 1000, r.high * 1000],
+          [r.left * 1000, r.high * 1000],
+        ],
+        true,
+      );
+    }
   }
   return writer.build();
 }

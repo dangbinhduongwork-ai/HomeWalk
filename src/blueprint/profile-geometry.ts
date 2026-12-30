@@ -43,6 +43,7 @@ export type OpeningDetail = {
   doorStyle?: 'solid' | 'passage' | 'sliding';
   width: number;
   height: number;
+  visibleRects: { left: number; right: number; low: number; high: number }[];
 };
 
 type OpeningMeta = {
@@ -520,6 +521,20 @@ export function projectProfile(
             existing.right = Math.max(existing.right, right);
             existing.low = Math.min(existing.low, band.low);
             existing.high = Math.max(existing.high, band.high);
+            const mergeable = existing.visibleRects.find(
+              (r) =>
+                Math.abs(r.right - left) <= epsilon &&
+                Math.abs(r.low - band.low) <= epsilon &&
+                Math.abs(r.high - band.high) <= epsilon,
+            );
+            if (mergeable) mergeable.right = right;
+            else
+              existing.visibleRects.push({
+                left,
+                right,
+                low: band.low,
+                high: band.high,
+              });
           } else {
             openingMap.set(meta.id, {
               id: meta.id,
@@ -531,6 +546,7 @@ export function projectProfile(
               doorStyle: meta.doorStyle,
               width: meta.width,
               height: meta.height,
+              visibleRects: [{ left, right, low: band.low, high: band.high }],
             });
           }
         }

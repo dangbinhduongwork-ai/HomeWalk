@@ -80,4 +80,29 @@ describe('triangulatePolygon', () => {
     const indices = triangulatePolygon(contour);
     expect(trianglesArea(contour, indices)).toBeCloseTo(12, 9);
   });
+
+  it('validates degeneracy and normalizes winding for 3-vertex triangles', () => {
+    expect(
+      triangulatePolygon([
+        [0, 0],
+        [1, 0],
+        [2, 0],
+      ]),
+    ).toEqual([]);
+    expect(
+      triangulatePolygon([
+        [0, 0],
+        [Number.NaN, 0],
+        [0, 2],
+      ]),
+    ).toEqual([]);
+    // CW triangle in XY should be normalized to CCW.
+    expect(
+      triangulatePolygon([
+        [0, 0],
+        [0, 2],
+        [2, 0],
+      ]),
+    ).toEqual([2, 1, 0]);
+  });
 });

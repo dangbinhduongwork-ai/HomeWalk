@@ -798,7 +798,7 @@ export class HouseScene {
         group,
         parent,
         stair.position[0],
-        stair.startHeight ?? 0,
+        rise > 0 ? (stair.startHeight ?? 0) : 0,
         stair.position[1],
         -((stair.rotationDeg % 360) * Math.PI) / 180,
       );

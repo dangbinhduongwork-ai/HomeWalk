@@ -3,6 +3,7 @@ import {
   GEOMETRY_TOLERANCE,
   pointOnWall,
   pointsCoincide,
+  slidingTravel,
   wallLength,
 } from '../schema/geometry';
 import type {
@@ -893,21 +894,30 @@ export function duplicateSelection(
       const min = cursor + half;
       const max = length - half;
       candidates.push(roundOffsetInward(min, min, max));
+      candidates.push(roundOffsetInward(max, min, max));
     }
     if (!candidates.length) return undefined;
     candidates.sort(
       (a, b) => Math.abs(a - opening.offset) - Math.abs(b - opening.offset),
     );
-    const nextOffset = candidates[0]!;
-    const copy: Opening = {
-      ...opening,
-      id: nextId(house.openings, 'cua'),
-      offset: nextOffset,
-    };
-    return {
-      house: { ...house, openings: [...house.openings, copy] },
-      selection: { kind: 'openings', id: copy.id },
-    };
+    const wallOpenings = house.openings.filter((o) => o.wallId === wall.id);
+    for (const nextOffset of candidates) {
+      const copy: Opening = {
+        ...opening,
+        id: nextId(house.openings, 'cua'),
+        offset: nextOffset,
+      };
+      const nextWallOpenings = [...wallOpenings, copy];
+      const slidersValid = nextWallOpenings
+        .filter((o) => o.doorStyle === 'sliding')
+        .every((o) => slidingTravel(length, o, nextWallOpenings));
+      if (!slidersValid) continue;
+      return {
+        house: { ...house, openings: [...house.openings, copy] },
+        selection: { kind: 'openings', id: copy.id },
+      };
+    }
+    return undefined;
   }
 
   return undefined;

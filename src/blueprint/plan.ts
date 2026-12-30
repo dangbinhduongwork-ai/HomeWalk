@@ -347,7 +347,7 @@ function planWall(
       const tag = openingTags.get(opening.id);
       if (!tag) continue;
       const mid = ((left + right) / 2) * scale;
-      const tagOffset = -sign * (half + 2.15);
+      const tagOffset = -sign * (flip ? -1 : 1) * (half + 2.15);
       const tx = mid;
       const ty = tagOffset;
       tagParts.push(
@@ -592,10 +592,9 @@ export function drawFloorPlan(
       };
       const from = house.levels.find((l) => l.id === stair.levelId);
       const to = house.levels.find((l) => l.id === stair.toLevelId);
-      const data = stairGeometryData(
-        stair,
-        (to?.elevation ?? 0) - (from ? stairStart(stair, from).elevation : 0),
-      );
+      const rise =
+        (to?.elevation ?? 0) - (from ? stairStart(stair, from).elevation : 0);
+      const data = stairGeometryData(stair, rise);
       const details = { stroke: rule, 'stroke-width': 0.18 };
       const outline = (vertices: Point2D[]) =>
         svg('polygon', {
@@ -629,8 +628,11 @@ export function drawFloorPlan(
         })
         .join('');
       const stairCenter = paper([0, 0]);
-      const ascending = stair.levelId === level.id;
-      const stepCount = stair.steps ?? data.treads.length;
+      const ascending =
+        rise >= 0 ? stair.levelId === level.id : stair.toLevelId === level.id;
+      const stepCount =
+        stair.steps ??
+        (data.spiral ? data.spiral.wedges.length : data.boxes.length);
       const noteText = `${ascending ? 'LÊN' : 'XUỐNG'} · ${stepCount} bậc`;
       const minStairMm = Math.min(stair.width, stair.length) * scale;
       const showNote = minStairMm >= 8;
@@ -668,8 +670,8 @@ export function drawFloorPlan(
       })();
       const stepLabels = (() => {
         if (data.treads.length < 2 || !showNote) return '';
-        const first = data.treads[0]!;
-        const last = data.treads.at(-1)!;
+        const first = rise >= 0 ? data.treads[0]! : data.treads.at(-1)!;
+        const last = rise >= 0 ? data.treads.at(-1)! : data.treads[0]!;
         const midFirst = paper([
           (first[0][0] + first[1][0]) / 2,
           (first[0][1] + first[1][1]) / 2,

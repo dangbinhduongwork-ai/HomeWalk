@@ -127,6 +127,7 @@ export function stairTravel(stair: Stair, rise: number) {
   }
   function landing(first: boolean, clearance: number): Point2D {
     if (spiral) {
+      if (!spiral.wedges.length) return world([0, 0]);
       const w = (first ? spiral.wedges[0] : spiral.wedges.at(-1))!;
       const angle = (w.startAngle + w.endAngle) / 2;
       return world([
@@ -134,6 +135,7 @@ export function stairTravel(stair: Stair, rise: number) {
         (radius + clearance) * Math.sin(angle),
       ]);
     }
+    if (!boxes.length) return world([0, 0]);
     const box = (first ? boxes[0] : boxes.at(-1))!;
     if (!first && stair.style === 'l-shape')
       return world([

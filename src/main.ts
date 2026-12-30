@@ -46,12 +46,22 @@ let published: HouseFile | undefined;
 heading.textContent = store.house.meta.name;
 
 function showNotice(message: string) {
-  const banner = document.createElement('p');
-  banner.className = 'panel-note';
+  document.querySelector('.app-notice')?.remove();
+  const banner = document.createElement('div');
+  banner.className = 'app-notice';
   banner.setAttribute('role', 'alert');
-  banner.textContent = message;
-  document.querySelector('.workbench')?.prepend(banner);
+  const text = document.createElement('span');
+  text.textContent = message;
+  const dismiss = document.createElement('button');
+  dismiss.type = 'button';
+  dismiss.setAttribute('aria-label', 'Đóng thông báo');
+  dismiss.textContent = '×';
+  dismiss.addEventListener('click', () => banner.remove());
+  banner.append(text, dismiss);
+  document.querySelector('.site-header')?.after(banner);
 }
+
+let userNavigated = false;
 
 let levelId = store.house.levels[0]?.id ?? '';
 let activeTab = 'editor-tab';
@@ -146,6 +156,7 @@ function ensureEditor(): Promise<void> {
 }
 
 getElement('browse-samples').addEventListener('click', () => {
+  userNavigated = true;
   void ensureEditor().then(() => {
     editPanel?.browseSamples({
       current:
@@ -212,6 +223,7 @@ if (resume) {
 setupTabs(
   getElement('view-tabs'),
   (tab) => {
+    userNavigated = true;
     if (tour && tab.id === 'editor-tab') {
       // Switching to the editor keeps selected objects and the live 3D view.
       // Refreshing the editing URL will reopen this visitor's private draft.
@@ -238,7 +250,11 @@ function syncPreview() {
   const revealWalk = activeTab === 'walk-tab' && selectedFromBlueprint;
   walkPreview.setSelection(selection, revealWalk);
   if (revealWalk) selectedFromBlueprint = false;
-  if (splitVisible() && activePreviewLevel !== levelId) {
+  if (
+    splitVisible() &&
+    activePreviewLevel !== levelId &&
+    !walkPreview.isWalking()
+  ) {
     walkPreview.focusLevel(levelId);
     activePreviewLevel = levelId;
   }
@@ -298,9 +314,10 @@ async function showWalkPreview(): Promise<void> {
   try {
     walk.textContent = 'Đang dựng mô hình 3D…';
     const { mountRoomPreview } = await import('./view3d/room-preview');
+    const mountedHouse = store.house;
     walkPreview = await mountRoomPreview(
       walk,
-      store.house,
+      mountedHouse,
       () => openTab('editor-tab'),
       (next) => {
         if (
@@ -324,10 +341,14 @@ async function showWalkPreview(): Promise<void> {
       () => openTab('blueprint-tab'),
       {
         editorLabel: resume ? 'Bản đang sửa' : undefined,
-        initialView: tour && store.house === published ? 'garden' : undefined,
+        initialView: tour && mountedHouse === published ? 'garden' : undefined,
       },
     );
-    pendingModel = pendingReset = false;
+    if (store.house === mountedHouse) {
+      pendingModel = pendingReset = false;
+    } else {
+      pendingModel = true;
+    }
     syncPreview();
     walkPreview.setActive(visible3d());
   } catch (error) {
@@ -349,16 +370,18 @@ async function bootstrap() {
       const { featuredHouse, loadSample } =
         await import('./editor2d/sample-data');
       const loaded = sample ? await loadSample(sample.id) : featuredHouse();
-      store.initializeSample(loaded, Boolean(sample));
-      if (tour) published = store.house;
-      heading.textContent = store.house.meta.name;
-      levelId = store.house.levels[0]?.id ?? '';
+      if (store.canLoadSample) {
+        store.initializeSample(loaded, Boolean(sample));
+        if (tour) published = store.house;
+        heading.textContent = store.house.meta.name;
+        levelId = store.house.levels[0]?.id ?? '';
+      }
     } catch {
       showNotice('Không tải được mẫu. Vui lòng thử lại trong mục Mẫu nhà.');
     }
   }
-  if (tour && published) getElement('walk-tab').click();
-  else await ensureEditor();
+  if (tour && published && !userNavigated) getElement('walk-tab').click();
+  else if (!userNavigated) await ensureEditor();
 }
 void bootstrap();
 
@@ -370,23 +393,33 @@ function syncFocusButton(enlarged: boolean) {
   focusButton.querySelector('span')!.textContent = label;
 }
 focusButton.addEventListener('click', () => {
-  if (activeTab === 'walk-tab' && walkPreview && !splitVisible()) {
+  if (document.body.classList.contains('focus-mode')) {
+    document.body.classList.remove('focus-mode');
+    syncFocusButton(false);
+    if (document.fullscreenElement === document.documentElement) {
+      void document.exitFullscreen().catch(() => {});
+    }
+    requestAnimationFrame(() => editPanel?.fit());
+    return;
+  }
+  if (
+    activeTab === 'walk-tab' &&
+    walkPreview &&
+    !splitVisible() &&
+    walkPreview.canFullscreen()
+  ) {
     walkPreview.toggleFullscreen();
     return;
   }
-  const enlarged = document.body.classList.toggle('focus-mode');
-  syncFocusButton(enlarged);
-  if (enlarged) {
-    if (
-      document.documentElement.requestFullscreen &&
-      !document.fullscreenElement
-    ) {
-      void document.documentElement
-        .requestFullscreen({ navigationUI: 'hide' })
-        .catch(() => {});
-    }
-  } else if (document.fullscreenElement === document.documentElement) {
-    void document.exitFullscreen().catch(() => {});
+  document.body.classList.add('focus-mode');
+  syncFocusButton(true);
+  if (
+    document.documentElement.requestFullscreen &&
+    !document.fullscreenElement
+  ) {
+    void document.documentElement
+      .requestFullscreen({ navigationUI: 'hide' })
+      .catch(() => {});
   }
   requestAnimationFrame(() => editPanel?.fit());
 });

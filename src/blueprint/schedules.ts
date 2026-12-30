@@ -526,7 +526,7 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
         .join(''),
   );
 
-  const legendY = Math.min(openingTotalH + 6, maxHeight - legendH);
+  const legendY = openingTotalH + 6;
   const legendSvg = drawLegend(0, legendY, leftW);
   const leftBottom = legendY + legendH;
 

@@ -924,7 +924,7 @@ export function mountEditor(
     updateHint();
   }
 
-  function edit(candidate: HouseFile, nextSelection?: Selection): void {
+  function edit(candidate: HouseFile, nextSelection?: Selection): boolean {
     const previous = selection;
     const before = store.house;
     selection = nextSelection;
@@ -935,9 +935,11 @@ export function mountEditor(
         store.lastError ||
           'Thao tác tạo ra kích thước hoặc hình học không hợp lệ.',
       );
+      return false;
     } else if (store.house === before) {
       refreshPlan();
     }
+    return true;
   }
 
   function clickPlan(point: Point2D): void {
@@ -1133,11 +1135,15 @@ export function mountEditor(
         notify('Không thể đặt cầu thang trên tầng này.');
         return;
       }
-      tool = 'select';
-      edit(
-        { ...house, stairs: [...house.stairs, stair] },
-        { kind: 'stairs', id: stair.id },
-      );
+      if (
+        edit(
+          { ...house, stairs: [...house.stairs, stair] },
+          { kind: 'stairs', id: stair.id },
+        )
+      ) {
+        tool = 'select';
+        render();
+      }
       return;
     }
 
@@ -1154,9 +1160,9 @@ export function mountEditor(
         gridStep,
       );
       const result = pasteFurniture(house, levelId, placement(snapped), 0);
-      if (result) {
+      if (result && edit(result.house, result.selection)) {
         tool = 'select';
-        edit(result.house, result.selection);
+        render();
       }
       return;
     }
@@ -1288,8 +1294,10 @@ export function mountEditor(
         };
         return;
       }
+      const hadMoveScope = Boolean(moveScope);
       moveScope = undefined;
       if (!target && event.pointerType === 'touch') {
+        if (hadMoveScope) render();
         surface.setPointerCapture(event.pointerId);
         pan = { pointerId: event.pointerId, at, origin };
         return;
@@ -1569,7 +1577,7 @@ export function mountEditor(
     updateCursor();
   });
   surface.addEventListener('pointerleave', () => {
-    if (drag?.kind === 'stair-turn') return;
+    if (drag || boxDrag || pan) return;
     pointer = undefined;
     drawScene();
   });
@@ -1947,7 +1955,7 @@ export function mountEditor(
     else drawScene();
   });
   resizeObserver.observe(surface);
-  store.subscribe((change) => {
+  const unsubscribe = store.subscribe((change) => {
     if (change === 'replace') {
       multi = false;
       clipboard = [];
@@ -1971,9 +1979,16 @@ export function mountEditor(
     selectObject,
     dispose() {
       clearDraft();
+      if (pinchFrame) {
+        cancelAnimationFrame(pinchFrame);
+        pinchFrame = 0;
+      }
+      unsubscribe();
+      trace.clear();
       globalEvents.abort();
       resizeObserver.disconnect();
       mobile.layout.removeEventListener('change', updateHint);
+      mobile.dispose();
       projects.dispose();
       browseSamples.dispose();
     },

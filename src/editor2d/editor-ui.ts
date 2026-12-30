@@ -237,14 +237,14 @@ export function mountEditorUI(root: HTMLElement) {
   const button = (id: string) =>
     root.querySelector<HTMLButtonElement>('#editor-' + id)!;
   const bar = find('.mobile-editor-bar');
-  moveOnMobile(
+  const unbindMove = moveOnMobile(
     layout,
     bar,
     find('.editor-level-label'),
     find('.editor-history'),
     button('split'),
   );
-  mobileSheet(
+  const files = mobileSheet(
     layout,
     root,
     button('files'),
@@ -252,7 +252,7 @@ export function mountEditorUI(root: HTMLElement) {
     [find('.editor-header')],
     'button',
   );
-  mobileSheet(
+  const palette = mobileSheet(
     layout,
     root,
     button('palette'),
@@ -260,7 +260,7 @@ export function mountEditorUI(root: HTMLElement) {
     [find('.editor-tools')],
     '[data-tool]',
   );
-  mobileSheet(
+  const config = mobileSheet(
     layout,
     root,
     button('config'),
@@ -280,6 +280,13 @@ export function mountEditorUI(root: HTMLElement) {
   return {
     layout,
     properties,
+    dispose() {
+      unbindMove();
+      files.dispose();
+      palette.dispose();
+      config.dispose();
+      properties.dispose();
+    },
     update(tool: Tool, selected: boolean) {
       const choosing = tool === 'select';
       toolName.textContent = choosing ? 'Công cụ' : tools[tool].label;

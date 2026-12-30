@@ -52,6 +52,7 @@ import { landscapeOptions, sunlight } from '../schema/landscape';
 import { HouseScene } from './house-scene';
 import { swatches } from './surface-patterns';
 import { mountWalkthrough } from './walk/walkthrough';
+import { localPointer } from './walk/coordinates';
 import { createPreviewControls } from './preview-controls';
 import { mobileLayout, mobileSheet } from '../ui/mobile';
 import './walk/mobile.css';
@@ -100,9 +101,25 @@ export async function mountRoomPreview(
     const state = preview.state();
     guard.save(next);
     preview.dispose(true);
-    preview = build(state.currentHouse, next);
-    preview.setSelection(selected);
-    preview.restore(state);
+    try {
+      preview = build(state.currentHouse, next);
+      preview.setSelection(selected);
+      preview.restore(state);
+    } catch (error) {
+      console.error('Failed to restore 3D preview', error);
+      container.removeAttribute('data-immersive');
+      if (document.fullscreenElement === container) {
+        void document.exitFullscreen().catch(() => {});
+      }
+      const notice = document.createElement('p');
+      notice.className = 'panel-note';
+      notice.textContent = 'Không thể khôi phục mô hình 3D.';
+      const retry = document.createElement('button');
+      retry.type = 'button';
+      retry.textContent = 'Thử mở lại 3D';
+      retry.addEventListener('click', () => replace('low'), { once: true });
+      container.replaceChildren(notice, retry);
+    }
   }
   try {
     preview = build(house, guard.quality);
@@ -122,6 +139,8 @@ export async function mountRoomPreview(
     setActive: (visible: boolean) => preview.setActive(visible),
     toggleFullscreen: () => preview.toggleFullscreen(),
     isFullscreen: () => preview.isFullscreen(),
+    canFullscreen: () => preview.canFullscreen(),
+    isWalking: () => preview.isWalking(),
     dispose() {
       guard.dispose();
       preview.dispose();
@@ -391,6 +410,7 @@ function buildPreview(
     ground,
     requestRender,
     () => setMode(false),
+    () => !bounds.isEmpty(),
   );
   walk.bindFullscreen(fullscreenButton);
   scene.add(walk.avatar, walk.meter);
@@ -617,6 +637,7 @@ function buildPreview(
     reset.disabled = isEmpty;
     snapshot.disabled = isEmpty || contextLost;
     if (isEmpty) {
+      walk.exitFullscreen();
       needsFit = true;
       return;
     }
@@ -1105,13 +1126,15 @@ function buildPreview(
   reset.addEventListener('click', () => fit());
   const ray = new Raycaster();
   function pointerRay(event: MouseEvent) {
-    const box = canvas.getBoundingClientRect();
     const coordinates = walking
       ? new Vector2()
-      : new Vector2(
-          ((event.clientX - box.left) / box.width) * 2 - 1,
-          1 - ((event.clientY - box.top) / box.height) * 2,
-        );
+      : (() => {
+          const { x, y, width, height } = localPointer(
+            canvas,
+            event as PointerEvent,
+          );
+          return new Vector2((x / width) * 2 - 1, 1 - (y / height) * 2);
+        })();
     const activeCamera = walking ? walkCamera : camera;
     activeCamera.updateMatrixWorld();
     ray.setFromCamera(coordinates, activeCamera);
@@ -1292,6 +1315,8 @@ function buildPreview(
     },
     toggleFullscreen: walk.toggleFullscreen,
     isFullscreen: walk.isFullscreen,
+    canFullscreen: () => !bounds.isEmpty(),
+    isWalking: () => walking,
     setActive(visible: boolean) {
       if (!visible) bench?.stop();
       active = visible;

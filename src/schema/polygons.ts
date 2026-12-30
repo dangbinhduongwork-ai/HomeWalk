@@ -153,7 +153,6 @@ export function boundsIntersect(
 export function triangulatePolygon(contour: readonly Point2D[]): number[] {
   const n = contour.length;
   if (n < 3) return [];
-  if (n === 3) return [0, 1, 2];
 
   let signed = 0;
   for (let i = 0; i < n; i++) {

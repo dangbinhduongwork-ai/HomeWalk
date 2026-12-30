@@ -160,8 +160,11 @@ export class HouseStore {
     return this.#future.length > 0;
   }
 
-  subscribe(listener: (change: Change) => void): void {
+  subscribe(listener: (change: Change) => void): () => void {
     this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
   }
 
   commit(candidate: unknown, change: 'edit' | 'replace' = 'edit'): boolean {
@@ -210,12 +213,15 @@ export class HouseStore {
 
   #accept(house: HouseFile, change: 'replace' | 'edit') {
     const nextEncoded = encodeHouse(house);
-    if (
-      nextEncoded === this.#encoded &&
-      !this.#invalidSource &&
-      (!this.#storage || this.#storageBlocked || this.#saveStatus === 'saved')
-    )
+    if (nextEncoded === this.#encoded) {
+      if (
+        this.#invalidSource ||
+        (this.#storage && !this.#storageBlocked && this.#saveStatus !== 'saved')
+      ) {
+        this.#publish(this.#house, change, this.#encoded);
+      }
       return true;
+    }
 
     if (change === 'replace' && !this.#backup()) return false;
     this.#past.push(this.#house);

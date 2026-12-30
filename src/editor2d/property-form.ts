@@ -245,6 +245,7 @@ export function createPropertyForm(options: {
     event.preventDefault();
     const values: Record<string, string | number | undefined> = {};
     for (const { field, element } of controls) {
+      if (element.disabled) continue;
       if (element instanceof HTMLSelectElement) {
         values[field.name] = element.value;
         continue;

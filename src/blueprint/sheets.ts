@@ -79,7 +79,8 @@ const finishes: Record<Finish, string> = {
 
 function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
   const parts: string[] = [];
-  for (const o of openings) {
+  const defs: string[] = [];
+  for (const [idx, o] of openings.entries()) {
     const x = o.left * scale;
     const y = -o.high * scale;
     const w = (o.right - o.left) * scale;
@@ -96,14 +97,14 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
       'stroke-width': 0.16,
       fill: 'none',
     };
-    parts.push(rect(ix, iy, iw, ih, frameStyle));
+    const itemParts: string[] = [rect(ix, iy, iw, ih, frameStyle)];
     if (o.type === 'window') {
       const panes = w >= 18 ? 3 : w >= 9 ? 2 : 1;
       for (let i = 1; i < panes; i++) {
         const mx = ix + (iw * i) / panes;
-        parts.push(line([mx, iy], [mx, iy + ih], frameStyle));
+        itemParts.push(line([mx, iy], [mx, iy + ih], frameStyle));
       }
-      parts.push(
+      itemParts.push(
         line(
           [ix + iw * 0.18, iy + ih * 0.72],
           [ix + iw * 0.36, iy + ih * 0.28],
@@ -115,7 +116,7 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
       );
     } else if (o.doorStyle === 'sliding') {
       const mid = ix + iw / 2;
-      parts.push(
+      itemParts.push(
         line([mid, iy], [mid, iy + ih], frameStyle),
         line([ix + iw * 0.18, iy + ih * 0.5], [ix + iw * 0.38, iy + ih * 0.5], {
           stroke: secondary,
@@ -134,7 +135,7 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
       };
       if (w >= 12.5) {
         const mid = ix + iw / 2;
-        parts.push(
+        itemParts.push(
           line([mid, iy], [mid, iy + ih], frameStyle),
           path(
             `M${point([ix, iy])}L${point([mid, iy + ih / 2])}L${point([ix, iy + ih])}` +
@@ -143,7 +144,7 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
           ),
         );
       } else {
-        parts.push(
+        itemParts.push(
           path(
             `M${point([ix + iw, iy])}L${point([ix, iy + ih / 2])}L${point([ix + iw, iy + ih])}`,
             swingStyle,
@@ -157,13 +158,45 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
         );
       }
     }
+    const occluded =
+      o.visibleRects.length > 1 ||
+      (o.visibleRects.length === 1 &&
+        (Math.abs(o.visibleRects[0]!.left - o.left) > 1e-4 ||
+          Math.abs(o.visibleRects[0]!.right - o.right) > 1e-4 ||
+          Math.abs(o.visibleRects[0]!.low - o.low) > 1e-4 ||
+          Math.abs(o.visibleRects[0]!.high - o.high) > 1e-4));
+    if (occluded) {
+      const clipId = `oc-${idx}`;
+      defs.push(
+        svg(
+          'clipPath',
+          { id: clipId },
+          o.visibleRects
+            .map((r) =>
+              rect(
+                r.left * scale,
+                -r.high * scale,
+                (r.right - r.left) * scale,
+                (r.high - r.low) * scale,
+              ),
+            )
+            .join(''),
+        ),
+      );
+      parts.push(
+        svg('g', { 'clip-path': `url(#${clipId})` }, itemParts.join('')),
+      );
+    } else {
+      parts.push(...itemParts);
+    }
   }
   return parts.length
-    ? svg(
-        'g',
-        { 'pointer-events': 'none', 'data-opening-details': '' },
-        parts.join(''),
-      )
+    ? (defs.length ? svg('defs', {}, defs.join('')) : '') +
+        svg(
+          'g',
+          { 'pointer-events': 'none', 'data-opening-details': '' },
+          parts.join(''),
+        )
     : '';
 }
 

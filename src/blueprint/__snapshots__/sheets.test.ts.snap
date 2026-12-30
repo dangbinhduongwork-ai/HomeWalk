@@ -540,8 +540,8 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <path d="M4.5 139.05263L8.3 139.05263L8.5 140.15263L10.5 137.95263L10.7 139.05263L14.5 139.05263" fill="none" stroke="#186071" stroke-width="0.24" pointer-events="none"/>
 <path d="M9.5 127.04L9.5 152.96M10.54537 151.25495L9.5 152.96L8.45463 151.25495" fill="none" stroke="#425c6a" stroke-width="0.24"/>
 <text x="9.5" y="124.39474" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">1</text>
-<text x="9.5" y="156.60526" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">18</text>
-<text x="9.5" y="140.55" font-size="1.4" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.5" stroke-linejoin="round" paint-order="stroke" pointer-events="none" data-stair-note="LÊN · 18 bậc">LÊN · 18 bậc</text>
+<text x="9.5" y="156.60526" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">19</text>
+<text x="9.5" y="140.55" font-size="1.4" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.5" stroke-linejoin="round" paint-order="stroke" pointer-events="none" data-stair-note="LÊN · 19 bậc">LÊN · 19 bậc</text>
 <g transform="translate(1 1) rotate(0)" data-kind="walls" data-id="t1-mat-tien" aria-label="Tường t1-mat-tien">
 <rect x="0" y="-1" width="15" height="2" fill="#172b36" data-highlight="wall"/>
 <rect x="33" y="-1" width="15" height="2" fill="#172b36" data-highlight="wall"/>
@@ -844,8 +844,8 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-2' 1
 <path d="M14.15 122.94737L14.15 124.84211L14.15 126.73684L14.15 128.63158L14.15 130.52632L14.15 132.42105L14.15 134.31579L14.15 136.21053L14.15 138.10526L14.15 140L14.15 141.89474L14.15 143.78947L14.15 145.68421L14.15 147.57895L14.15 149.47368L14.15 151.36842L14.15 153.26316L14.15 155.15789L14.15 157.05263" fill="none" stroke="#425c6a" stroke-width="0.4" data-rail="cau-thang-chinh"/>
 <path d="M9.5 127.04L9.5 152.96M10.54537 151.25495L9.5 152.96L8.45463 151.25495" fill="none" stroke="#425c6a" stroke-width="0.24"/>
 <text x="9.5" y="124.39474" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">1</text>
-<text x="9.5" y="156.60526" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">18</text>
-<text x="9.5" y="140.55" font-size="1.4" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.5" stroke-linejoin="round" paint-order="stroke" pointer-events="none" data-stair-note="XUỐNG · 18 bậc">XUỐNG · 18 bậc</text>
+<text x="9.5" y="156.60526" font-size="1.45" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.45" stroke-linejoin="round" paint-order="stroke" pointer-events="none">19</text>
+<text x="9.5" y="140.55" font-size="1.4" text-anchor="middle" font-weight="700" fill="#186071" stroke="#fff" stroke-width="0.5" stroke-linejoin="round" paint-order="stroke" pointer-events="none" data-stair-note="XUỐNG · 19 bậc">XUỐNG · 19 bậc</text>
 <g transform="translate(1 1) rotate(0)" data-kind="walls" data-id="t2-mat-tien" aria-label="Tường t2-mat-tien">
 <rect x="0" y="-1" width="13" height="2" fill="#172b36" data-highlight="wall"/>
 <rect x="35" y="-1" width="13" height="2" fill="#172b36" data-highlight="wall"/>

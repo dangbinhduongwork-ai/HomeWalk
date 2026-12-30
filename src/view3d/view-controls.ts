@@ -3,6 +3,7 @@ import type { Box3 } from 'three';
 import type { StreetEntry } from '../schema/street-entry';
 import type { Level } from '../schema/house-file';
 import { siteOutline } from '../schema/site';
+import { walkAxes } from './walk/coordinates';
 
 export const viewpoints = {
   perspective: 'Phối cảnh',
@@ -309,7 +310,12 @@ export function bindFlight(
     'pointermove',
     (e) => {
       if (pointer?.id !== e.pointerId) return;
-      lookAround(camera, e.clientX - pointer.x, e.clientY - pointer.y);
+      const [dx, dy] = walkAxes(
+        e.clientX - pointer.x,
+        e.clientY - pointer.y,
+        Boolean(canvas.closest('[data-turned]')),
+      );
+      lookAround(camera, dx, dy);
       pointer.x = e.clientX;
       pointer.y = e.clientY;
       wake();

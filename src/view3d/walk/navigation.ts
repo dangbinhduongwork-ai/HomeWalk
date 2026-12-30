@@ -674,6 +674,7 @@ export function kitchenEntrance(world: WalkWorld, room: Room) {
     );
     if (!wall) continue;
     const length = wallLength(wall);
+    if (length <= GEOMETRY_TOLERANCE) continue;
     const [x, z] = pointOnWall(wall, door.offset);
     const nx = (wall.start[1] - wall.end[1]) / length,
       nz = (wall.end[0] - wall.start[0]) / length;

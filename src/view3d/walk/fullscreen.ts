@@ -12,6 +12,7 @@ export function mountWalkFullscreen(
   hud: HTMLElement,
   canToggle: () => boolean = () => true,
   onSwitchMode?: () => void,
+  isWalking: () => boolean = () => true,
 ) {
   // Keep the native fullscreen element upright. Its child can rotate even
   // when the device or browser refuses to change the screen orientation.
@@ -55,8 +56,8 @@ export function mountWalkFullscreen(
   let immersive = false;
   let locked = false;
   function render() {
-    const turn = immersive && portrait.matches && layout.matches;
-    const hint = portrait.matches && layout.matches;
+    const turn = immersive && portrait.matches && layout.matches && isWalking();
+    const hint = portrait.matches && layout.matches && isWalking();
     preview.toggleAttribute('data-immersive', immersive);
     viewport.toggleAttribute('data-turned', turn);
     label.textContent = immersive
@@ -104,6 +105,7 @@ export function mountWalkFullscreen(
   }
 
   async function enter() {
+    if (!canToggle()) return;
     immersive = true;
     render();
     if (!preview.requestFullscreen || document.fullscreenElement) return;
@@ -193,6 +195,7 @@ export function mountWalkFullscreen(
           return;
         const live = preview.closest('#editor-live');
         if (
+          !immersive &&
           live &&
           !live.contains(document.activeElement) &&
           document.pointerLockElement !== viewport.querySelector('canvas')
@@ -211,6 +214,7 @@ export function mountWalkFullscreen(
     enter,
     exit,
     toggle,
+    sync: render,
     isImmersive: () => immersive,
     bindTrigger,
     state: () => ({ immersive, locked }),

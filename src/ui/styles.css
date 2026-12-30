@@ -221,6 +221,27 @@ body {
   font-size: 0.875rem;
 }
 
+.app-notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 1rem;
+  background: #fdf3dc;
+  border-bottom: 1px solid #e5d09b;
+  color: #5c4310;
+  font-size: 0.875rem;
+}
+.app-notice button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.15rem 0.35rem;
+}
+
 .preview {
   display: grid;
   place-items: center;

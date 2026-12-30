@@ -272,6 +272,19 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
   }
   for (const [index, stair] of house.stairs.entries()) {
     if (
+      !Number.isFinite(stair.width) ||
+      stair.width <= GEOMETRY_TOLERANCE ||
+      !Number.isFinite(stair.length) ||
+      stair.length <= GEOMETRY_TOLERANCE
+    ) {
+      report(
+        'stairs',
+        index,
+        'width',
+        'Kích thước cầu thang phải lớn hơn dung sai hình học.',
+      );
+    }
+    if (
       stair.landing !== undefined &&
       ((stair.style === 'u-shape' &&
         stair.landing >= stair.length - GEOMETRY_TOLERANCE) ||

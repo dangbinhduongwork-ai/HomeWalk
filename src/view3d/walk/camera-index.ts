@@ -62,10 +62,19 @@ export function cameraIndex(building: Object3D) {
   const end = new Vector3(),
     hits: Intersection[] = [];
   let stamp = 0;
+  function isVisibleInTree(node: Object3D): boolean {
+    let cur: Object3D | null = node;
+    while (cur) {
+      if (!cur.visible) return false;
+      cur = cur.parent;
+    }
+    return true;
+  }
   function test(entries: Entry[], ray: Raycaster) {
     for (const entry of entries) {
       if (entry.stamp === stamp) continue;
       entry.stamp = stamp;
+      if (!isVisibleInTree(entry.mesh)) continue;
       if (ray.ray.intersectsBox(entry.box))
         ray.intersectObject(entry.mesh, false, hits);
     }

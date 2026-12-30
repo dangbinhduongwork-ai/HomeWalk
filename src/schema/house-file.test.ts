@@ -337,3 +337,19 @@ it('validates the bundled 5 × 20 m tube house', () => {
     expect(back - front).toBeCloseTo(20);
   }
 });
+
+it('rejects sub-epsilon stair width or length', () => {
+  const parsed = parseHouseFile(
+    JSON.parse(
+      readFileSync(
+        new URL('../../public/samples/nha-ong-5x20.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  );
+  const tiny = {
+    ...parsed,
+    stairs: [{ ...parsed.stairs[0]!, width: 1e-12 }],
+  };
+  expect(houseFileSchema.safeParse(tiny).success).toBe(false);
+});

@@ -70,3 +70,22 @@ it('tracks moving doors across negative cells and includes oversized surfaces', 
   geometry.dispose();
   material.dispose();
 });
+
+it('ignores meshes under hidden ancestor groups', () => {
+  const root = new Group();
+  const hiddenGroup = new Group();
+  hiddenGroup.visible = false;
+  const geometry = new BoxGeometry();
+  const material = new MeshBasicMaterial();
+  const blocker = new Mesh(geometry, material);
+  blocker.position.set(0, 0, 0);
+  hiddenGroup.add(blocker);
+  root.add(hiddenGroup);
+  const index = cameraIndex(root);
+  const ray = new Raycaster(new Vector3(0, 2, 0), new Vector3(0, -1, 0), 0, 5);
+  expect(index.nearest(ray)).toBeUndefined();
+  hiddenGroup.visible = true;
+  expect(index.nearest(ray)).toBeCloseTo(1.5);
+  geometry.dispose();
+  material.dispose();
+});

@@ -166,7 +166,7 @@ export function stairMesh(
     const boxes = data.boxes.map(({ width, height, depth, x, z }) => {
       const thickness = stair.treadThickness
         ? Math.min(stair.treadThickness, height)
-        : height + (stair.startHeight ?? 0);
+        : height + (rise > 0 ? (stair.startHeight ?? 0) : 0);
       return box(width, thickness, depth, x, height - thickness / 2, z);
     });
     return mesh(joinBoxes(boxes), material);

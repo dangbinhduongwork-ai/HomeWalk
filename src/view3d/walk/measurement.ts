@@ -78,7 +78,7 @@ export function mountMeasurement(
   house: HouseScene,
   ground: Object3D,
   tip: Object3D,
-  canStart: () => boolean,
+  canStart: (fromKeyboard?: boolean) => boolean,
   changed: (enabled: boolean) => void,
 ) {
   const events = new AbortController();
@@ -214,8 +214,8 @@ export function mountMeasurement(
     button.setAttribute('aria-keyshortcuts', layer.hidden ? 'M' : 'Escape M');
     button.setAttribute('aria-pressed', String(!layer.hidden));
   }
-  function enable(on: boolean, focus = false) {
-    if (on !== layer.hidden || (on && !canStart())) return;
+  function enable(on: boolean, focus = false, fromKeyboard = false) {
+    if (on !== layer.hidden || (on && !canStart(fromKeyboard))) return;
     layer.hidden = !on;
     hud.toggleAttribute('data-measuring', on);
     label();
@@ -268,9 +268,9 @@ export function mountMeasurement(
         event.target.matches('select,input,textarea,[contenteditable]')
       )
         return;
-      if (layer.hidden && !canStart()) return;
+      if (layer.hidden && !canStart(true)) return;
       event.preventDefault();
-      enable(layer.hidden, true);
+      enable(layer.hidden, true, true);
     },
     { signal },
   );

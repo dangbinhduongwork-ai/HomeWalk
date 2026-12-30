@@ -593,3 +593,55 @@ it('keeps angled-wall opening moves and duplicates inside fractional-mm bounds a
   );
   expect(houseFileSchema.safeParse(slidTransom).success).toBe(true);
 });
+
+it('unsubscribes cleanly and does not pollute undo/redo on no-op commits', () => {
+  const store = new HouseStore(undefined);
+  let calls = 0;
+  const unsub = store.subscribe(() => {
+    calls++;
+  });
+  const updated = {
+    ...store.house,
+    meta: { ...store.house.meta, name: 'Nhà thử' },
+  };
+  expect(store.commit(updated)).toBe(true);
+  expect(calls).toBe(1);
+  // No-op commit while storage is idle/failed must not push duplicate undo entries or clear redo.
+  expect(store.commit(store.house)).toBe(true);
+  expect(store.undo()).toBe(true);
+  expect(store.canUndo).toBe(false);
+  expect(store.canRedo).toBe(true);
+  expect(store.commit(store.house)).toBe(true);
+  expect(store.canRedo).toBe(true);
+  const countBeforeUnsub = calls;
+  unsub();
+  expect(store.redo()).toBe(true);
+  expect(calls).toBe(countBeforeUnsub);
+});
+
+it('duplicates sliding doors only to offsets that preserve sliding clearance', () => {
+  const store = new HouseStore();
+  const base = store.house;
+  const wall = {
+    id: 'w-slide',
+    levelId: 'tang-1',
+    start: [0, 0] as [number, number],
+    end: [4, 0] as [number, number],
+    thickness: 0.2,
+    material: 'gach',
+  };
+  const slider = {
+    id: 's1',
+    wallId: wall.id,
+    type: 'door' as const,
+    doorStyle: 'sliding' as const,
+    offset: 1.5,
+    width: 1.0,
+    height: 2.1,
+    sillHeight: 0,
+  };
+  const h = { ...base, walls: [wall], openings: [slider] };
+  const dup = duplicateSelection(h, { kind: 'openings', id: slider.id });
+  expect(dup).toBeDefined();
+  expect(dup && houseFileSchema.safeParse(dup.house).success).toBe(true);
+});

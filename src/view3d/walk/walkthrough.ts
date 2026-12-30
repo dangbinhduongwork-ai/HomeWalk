@@ -46,6 +46,7 @@ export function mountWalkthrough(
   ground: Object3D,
   wake: () => void,
   onToggleMode?: () => void,
+  hasGeometry: () => boolean = () => true,
 ) {
   const toolbar = document.createElement('div');
   toolbar.className = 'walk-actions';
@@ -138,13 +139,14 @@ export function mountWalkthrough(
     house,
     ground,
     avatar.tip,
-    () =>
+    (fromKeyboard?: boolean) =>
       active &&
       !suspended &&
       visible &&
       !!position &&
       !document.querySelector('dialog[open]') &&
-      (!viewport.closest('#editor-live') ||
+      (!fromKeyboard ||
+        !viewport.closest('#editor-live') ||
         viewport.contains(document.activeElement)),
     (enabled) => {
       if (enabled) {
@@ -160,8 +162,9 @@ export function mountWalkthrough(
   const fullscreen = mountWalkFullscreen(
     viewport,
     hud,
-    () => active && !suspended,
+    () => active && !suspended && hasGeometry(),
     onToggleMode,
+    () => visible,
   );
 
   const mouse = new MouseLook();
@@ -184,11 +187,11 @@ export function mountWalkthrough(
     if (blueprint.hidden || !position || blueprintLevel === position.levelId)
       return;
     const targetLevel = position.levelId;
-    blueprintLevel = targetLevel;
     const request = ++blueprintRequest;
     const level = world.levels.get(targetLevel);
     blueprintTitle.textContent = level?.name ?? 'Bản vẽ';
     if (!level) {
+      blueprintLevel = targetLevel;
       blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
       return;
     }
@@ -206,6 +209,7 @@ export function mountWalkthrough(
           10,
           defaultCut(houseSnapshot),
         );
+        blueprintLevel = targetLevel;
         if (plan) {
           const { left, top, right, bottom } = plan.bounds;
           blueprintContent.innerHTML = svg(
@@ -220,8 +224,10 @@ export function mountWalkthrough(
         } else blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
       })
       .catch(() => {
-        if (request === blueprintRequest)
+        if (request === blueprintRequest) {
+          blueprintLevel = undefined;
           blueprintContent.textContent = 'Không thể tải bản vẽ.';
+        }
       });
   }
 
@@ -486,6 +492,7 @@ export function mountWalkthrough(
   function updateVisibility() {
     hud.hidden = toolbar.hidden = !visible || !position;
     if (!active) fullscreen.exit();
+    else fullscreen.sync();
     avatar.root.visible = visible && third && !!position;
     if (visible) character.view(third);
     avatar.meter.visible = measure.enabled && visible && !!position;
@@ -653,6 +660,7 @@ export function mountWalkthrough(
       return true;
     },
     toggleFullscreen: fullscreen.toggle,
+    exitFullscreen: fullscreen.exit,
     isFullscreen: fullscreen.isImmersive,
     bindFullscreen: fullscreen.bindTrigger,
     invalidateCamera: chase.invalidate,

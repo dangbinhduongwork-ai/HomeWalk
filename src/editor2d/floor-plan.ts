@@ -757,10 +757,12 @@ export function drawPlan(
     label.textContent =
       characters.length <= maxCharacters
         ? room.name
-        : characters
-            .slice(0, maxCharacters - 1)
-            .join('')
-            .trimEnd() + '…';
+        : maxCharacters <= 1
+          ? (maxCharacters === 1 ? (characters[0] ?? '') : '') + '…'
+          : characters
+              .slice(0, maxCharacters - 1)
+              .join('')
+              .trimEnd() + '…';
     label.append(area);
     roomShapes.append(shape);
     roomLabels.append(label);

@@ -55,7 +55,7 @@ describe('sample house drawing set', () => {
     expect(ground?.svg).toContain('data-plan-furniture=');
     expect(ground?.svg).toContain('data-grid-axis="1"');
     expect(ground?.svg).toContain('data-opening-tag="D1"');
-    expect(ground?.svg).toContain('data-stair-note=');
+    expect(ground?.svg).toContain('data-stair-note="LÊN · 19 bậc"');
     expect(ground?.svg).toContain('data-floor-cos=');
     expect(ground?.svg).toContain('Tờ 1/9');
     expect(sheets.find((s) => s.id === 'section-b')?.title).toBe('Mặt cắt B–B');

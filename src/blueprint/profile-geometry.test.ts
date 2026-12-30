@@ -245,3 +245,20 @@ it('projects roof slabs on highest level, glass railings, and visible opening de
     railMid?.bands.some(({ surface }) => surface.finish === 'railing'),
   ).toBe(true);
 });
+
+it('splits visibleRects around a foreground occluder in front of a window', () => {
+  const occludedHouse: HouseFile = {
+    ...house,
+    walls: [
+      wall('front', [0, 0], [4, 0]),
+      wall('column', [1.9, -0.5], [2.1, -0.5]),
+    ],
+  };
+  const proj = projectProfile(
+    occludedHouse,
+    projector([2, 1], [-1, 0])!,
+    false,
+  );
+  expect(proj.openings).toHaveLength(1);
+  expect(proj.openings[0]!.visibleRects.length).toBeGreaterThanOrEqual(2);
+});
