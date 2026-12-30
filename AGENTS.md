@@ -12,8 +12,10 @@ HomeWalk is a browser app for editing a house layout, exploring it in a first-pe
 | `src/editor2d`   | 2D layout editor                             |
 | `src/view3d`     | Three.js scene and walkthrough controls      |
 | `src/blueprint`  | Blueprint generation and presentation        |
+| `src/takeoff`    | Material quantity takeoff, prices, and CSV   |
 | `src/ui`         | App shell, tabs, and shared UI               |
 | `public/samples` | Example house files                          |
+| `scripts`        | Playwright end-to-end smoke checks           |
 | `docs`           | Data format and architecture notes           |
 
 ## Coding rules

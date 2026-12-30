@@ -202,8 +202,12 @@ export const FURNITURE_PRESETS: readonly FurniturePreset[] = [
   },
 ];
 
+export function normalizeFurnitureKind(kind: string): string {
+  return kind.trim().toLowerCase();
+}
+
 export function furniturePreset(kind: string): FurniturePreset {
-  const normalized = kind.trim().toLowerCase();
+  const normalized = normalizeFurnitureKind(kind);
   return (
     FURNITURE_PRESETS.find((preset) => preset.kind === normalized) ?? {
       kind: normalized || 'sofa',

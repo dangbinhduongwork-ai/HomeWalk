@@ -1,9 +1,9 @@
-import { Earcut } from 'three/src/extras/Earcut.js';
+import { triangulatePolygon } from './polygons';
 import {
   footprintBounds,
   stairFootprint,
   subtractFootprint,
-} from '../view3d/geometry';
+} from '../schema/model-geometry';
 import { GEOMETRY_TOLERANCE as EPS, roomArea, stairStart } from './geometry';
 import type { HouseFile, Level, Point2D, Stair } from './house-file';
 
@@ -61,7 +61,7 @@ export function surfacePieces(
 ): Point2D[][] {
   const contour = outline.slice(0, -1);
   if (!holes.length) return [contour];
-  const indices = Earcut.triangulate(contour.flat());
+  const indices = triangulatePolygon(contour);
   let pieces: Point2D[][] = [];
   for (let i = 0; i < indices.length; i += 3)
     pieces.push(indices.slice(i, i + 3).map((j) => contour[j]!));

@@ -212,7 +212,8 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
   for (const collection of entityCollections) {
     const ids = new Set<string>();
     for (const [index, { id }] of (house[collection] ?? []).entries()) {
-      if (ids.has(id)) report(collection, index, 'id', 'Duplicate ID.');
+      if (ids.has(id))
+        report(collection, index, 'id', 'Mã định danh bị trùng.');
       ids.add(id);
     }
   }
@@ -221,7 +222,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
   for (const collection of levelCollections) {
     for (const [index, { levelId }] of (house[collection] ?? []).entries()) {
       if (!levels.has(levelId)) {
-        report(collection, index, 'levelId', 'Unknown level ID.');
+        report(collection, index, 'levelId', 'Mã tầng không tồn tại.');
       }
     }
   }
@@ -329,7 +330,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
       );
     }
     if (!levels.has(stair.toLevelId)) {
-      report('stairs', index, 'toLevelId', 'Unknown destination level ID.');
+      report('stairs', index, 'toLevelId', 'Mã tầng đến không tồn tại.');
     }
   }
 
@@ -351,7 +352,12 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
   for (const [index, wall] of house.walls.entries()) {
     const length = wallLength(wall);
     if (!Number.isFinite(length) || length <= GEOMETRY_TOLERANCE) {
-      report('walls', index, 'end', 'Wall must have a finite, nonzero length.');
+      report(
+        'walls',
+        index,
+        'end',
+        'Tường phải có chiều dài hữu hạn lớn hơn 0.',
+      );
     }
     if (
       house.walls
@@ -376,7 +382,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
   for (const [index, opening] of house.openings.entries()) {
     const wall = walls.get(opening.wallId);
     if (!wall) {
-      report('openings', index, 'wallId', 'Unknown wall ID.');
+      report('openings', index, 'wallId', 'Mã tường không tồn tại.');
       continue;
     }
 
@@ -439,14 +445,14 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'openings',
         index,
         'offset',
-        'Opening extends beyond the wall segment.',
+        'Ô cửa vượt quá chiều dài đoạn tường.',
       );
     }
     if (
       wall.height !== undefined &&
       opening.sillHeight + opening.height - wall.height > GEOMETRY_TOLERANCE
     ) {
-      report('openings', index, 'height', 'Opening extends above the wall.');
+      report('openings', index, 'height', 'Ô cửa vượt quá chiều cao tường.');
     }
   }
 
@@ -460,7 +466,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'rooms',
         index,
         'polygon',
-        'Room polygon must end at its first point.',
+        'Đường bao phòng phải khép kín về điểm đầu.',
       );
       continue;
     }
@@ -471,7 +477,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'rooms',
         index,
         'polygon',
-        'Room polygon must have a finite, nonzero area.',
+        'Đường bao phòng phải có diện tích hữu hạn lớn hơn 0.',
       );
     } else if (!isSimpleRoom(room.polygon)) {
       report(

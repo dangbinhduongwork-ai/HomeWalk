@@ -147,3 +147,88 @@ export function boundsIntersect(
     a.bottom >= b.top
   );
 }
+
+// Pure ear-clipping triangulator for simple 2D open contours (no repeated last vertex).
+// Returns flat triangle vertex-index triples into `contour`.
+export function triangulatePolygon(contour: readonly Point2D[]): number[] {
+  const n = contour.length;
+  if (n < 3) return [];
+  if (n === 3) return [0, 1, 2];
+
+  let signed = 0;
+  for (let i = 0; i < n; i++) {
+    const a = contour[i]!;
+    const b = contour[(i + 1) % n]!;
+    signed += a[0] * b[1] - a[1] * b[0];
+  }
+  if (!Number.isFinite(signed) || Math.abs(signed) <= EPS * EPS) return [];
+
+  const ring = Array.from({ length: n }, (_, i) =>
+    signed < 0 ? n - 1 - i : i,
+  );
+  const triangles: number[] = [];
+
+  // Remove consecutive coincident vertices first.
+  for (let i = ring.length - 1; i >= 0 && ring.length > 3; i--) {
+    const curr = contour[ring[i]!]!;
+    const next = contour[ring[(i + 1) % ring.length]!]!;
+    if (pointsCoincide(curr, next)) ring.splice(i, 1);
+  }
+
+  const inTriangle = (p: Point2D, a: Point2D, b: Point2D, c: Point2D) =>
+    cross(a, b, p) >= -EPS * EPS &&
+    cross(b, c, p) >= -EPS * EPS &&
+    cross(c, a, p) >= -EPS * EPS;
+
+  let guard = ring.length * ring.length + 10;
+  while (ring.length > 3 && guard-- > 0) {
+    const len = ring.length;
+    let clipped = false;
+    for (let i = 0; i < len; i++) {
+      const pi = ring[(i - 1 + len) % len]!;
+      const ci = ring[i]!;
+      const ni = ring[(i + 1) % len]!;
+      const a = contour[pi]!;
+      const b = contour[ci]!;
+      const c = contour[ni]!;
+      if (cross(a, b, c) <= EPS * EPS) continue;
+      let containsVertex = false;
+      for (let j = 0; j < len; j++) {
+        const idx = ring[j]!;
+        if (idx === pi || idx === ci || idx === ni) continue;
+        if (inTriangle(contour[idx]!, a, b, c)) {
+          containsVertex = true;
+          break;
+        }
+      }
+      if (containsVertex) continue;
+      triangles.push(pi, ci, ni);
+      ring.splice(i, 1);
+      clipped = true;
+      break;
+    }
+    if (clipped) continue;
+    // Remove collinear vertices if no strict ear was found due to T/edge stops.
+    for (let i = 0; i < len; i++) {
+      const pi = ring[(i - 1 + len) % len]!;
+      const ci = ring[i]!;
+      const ni = ring[(i + 1) % len]!;
+      const a = contour[pi]!;
+      const b = contour[ci]!;
+      const c = contour[ni]!;
+      if (Math.abs(cross(a, b, c)) <= EPS * EPS) {
+        ring.splice(i, 1);
+        clipped = true;
+        break;
+      }
+    }
+    if (!clipped) break;
+  }
+  if (ring.length === 3) {
+    const [i0, i1, i2] = [ring[0]!, ring[1]!, ring[2]!];
+    if (Math.abs(cross(contour[i0]!, contour[i1]!, contour[i2]!)) > EPS * EPS) {
+      triangles.push(i0, i1, i2);
+    }
+  }
+  return triangles;
+}

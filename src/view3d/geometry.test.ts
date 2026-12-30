@@ -8,7 +8,7 @@ import {
   stairGeometryData,
   stairSteps,
   subtractFootprint,
-} from './geometry';
+} from '../schema/model-geometry';
 import { horizontalGeometry } from './meshes';
 
 it('fits equally sized stair treads to the rise and run in both directions', () => {

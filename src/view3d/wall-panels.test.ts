@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { openingCut, wallPanels } from './wall-panels';
+import { openingCut, wallPanels } from '../schema/wall-panels';
 
 it('builds solid panels around overlapping openings without counting their overlap twice', () => {
   const openings = [
