@@ -22,7 +22,7 @@ import type {
   Object3D,
   Raycaster,
 } from 'three';
-import { detectRooms, doorSwingSign } from '../editor2d/geometry';
+import { detectRooms, doorSwingSign } from '../schema/plan-geometry';
 import {
   GEOMETRY_TOLERANCE,
   slidingTravel,
@@ -41,11 +41,15 @@ import type {
 import type { HouseSelection } from '../schema/house-selection';
 import { railMesh } from './railing';
 import { levelGlassRail } from './glass-rail';
-import { stairWallSides } from './rail-layout';
-import { DEFAULT_RAIL_COLOR, furniturePreset } from '../schema/furniture';
+import { stairWallSides } from '../schema/rail-layout';
+import {
+  DEFAULT_RAIL_COLOR,
+  furniturePreset,
+  normalizeFurnitureKind,
+} from '../schema/furniture';
 import { furnitureMesh } from './furniture-meshes';
 import { holesAt, stairCutouts, type Cutout } from '../schema/surfaces';
-import { wallFootprint } from './geometry';
+import { wallFootprint } from '../schema/model-geometry';
 import {
   createFinishMaterial,
   createMaterials,
@@ -63,7 +67,7 @@ import {
   stairMesh,
 } from './meshes';
 import { createWallAoGroup, wallJunctionOffsets } from './wall-ao';
-import { openingCut, wallPanels } from './wall-panels';
+import { openingCut, wallPanels } from '../schema/wall-panels';
 
 type Part = { group: Group; signature: string };
 type LevelGroup = { group: Group; elevation: number };
@@ -109,6 +113,8 @@ export class HouseScene {
   #exterior = false;
   #isolated?: ReadonlySet<string>;
   #cutaway = false;
+  #stairLevels = new Map<string, readonly [string, string]>();
+  #levelElevations = new Map<string, number>();
   #sliders: {
     panel: Object3D;
     travel: number;
@@ -136,6 +142,12 @@ export class HouseScene {
   update(house: HouseFile): boolean {
     this.#changed = false;
     this.#sliders = [];
+    this.#stairLevels = new Map(
+      house.stairs.map((s) => [s.id, [s.levelId, s.toLevelId] as const]),
+    );
+    this.#levelElevations = new Map(
+      house.levels.map((l) => [l.id, l.elevation]),
+    );
     this.#floorShade.update(house);
     this.#bounce.update(house);
     this.#usedMaterials.clear();
@@ -312,10 +324,13 @@ export class HouseScene {
         wall,
         wallsByLevel.get(wall.levelId) ?? [],
       );
+      const hasCeiling =
+        wall.height === undefined ||
+        height >= level.height - GEOMETRY_TOLERANCE;
       const ao = this.#sync(
         previous,
         `wall-ao:${wall.id}`,
-        [length, height, wall.thickness, cuts, junctions, glazed],
+        [length, height, wall.thickness, cuts, junctions, glazed, hasCeiling],
         (group) => {
           if (glazed) return;
           group.add(
@@ -326,6 +341,7 @@ export class HouseScene {
               cuts,
               junctions,
               this.#materials.aoCrease,
+              hasCeiling,
             ),
           );
         },
@@ -619,10 +635,26 @@ export class HouseScene {
 
   // Preview doors are closed. During a walk, retract a leaf on approach
   // from either side, before the player reaches the clear opening.
-  positionSlidingDoors(walker?: { levelId: string; point: Point2D }) {
+  positionSlidingDoors(walker?: {
+    levelId: string;
+    point: Point2D;
+    stairId?: string;
+    feet?: number;
+  }) {
+    const stairLevels = walker?.stairId
+      ? this.#stairLevels.get(walker.stairId)
+      : undefined;
     for (const door of this.#sliders) {
       let open = 0;
-      if (walker?.levelId === door.levelId) {
+      const sameLevel = walker?.levelId === door.levelId;
+      const onConnectedStair =
+        stairLevels !== undefined &&
+        (stairLevels[0] === door.levelId || stairLevels[1] === door.levelId) &&
+        (walker?.feet === undefined ||
+          Math.abs(
+            walker.feet - (this.#levelElevations.get(door.levelId) ?? 0),
+          ) <= 1.2);
+      if (walker && (sameLevel || onConnectedStair)) {
         const x = walker.point[0] - door.x,
           z = walker.point[1] - door.z;
         const across = Math.max(
@@ -636,25 +668,32 @@ export class HouseScene {
     }
   }
 
-  focusPoint(ray: Raycaster, snapRatio = 0) {
+  focusPointWithDistance(ray: Raycaster, snapRatio = 0) {
     this.model.updateMatrixWorld(true);
-    for (const { object, point } of ray.intersectObject(this.model)) {
+    for (const { object, point, distance } of ray.intersectObject(this.model)) {
       let current: Object3D | null = object;
       while (current?.visible) current = current.parent;
       if (!current) {
         if (snapRatio > 0 && object instanceof Mesh) {
-          const distance = ray.ray.origin.distanceTo(point);
-          return snapToEdge(
-            object.geometry,
-            object.matrixWorld,
-            point,
-            Math.min(0.05, distance * snapRatio),
-          );
+          const hitDistance = ray.ray.origin.distanceTo(point);
+          return {
+            point: snapToEdge(
+              object.geometry,
+              object.matrixWorld,
+              point,
+              Math.min(0.05, hitDistance * snapRatio),
+            ),
+            distance,
+          };
         }
-        return point;
+        return { point, distance };
       }
     }
     return undefined;
+  }
+
+  focusPoint(ray: Raycaster, snapRatio = 0) {
+    return this.focusPointWithDistance(ray, snapRatio)?.point;
   }
 
   pick(ray: Raycaster): HouseSelection | undefined {
@@ -775,7 +814,7 @@ export class HouseScene {
     for (const item of furniture) {
       const parent = this.#levels.get(item.levelId)?.group;
       if (!parent || !levels.has(item.levelId)) continue;
-      const kind = item.kind.trim().toLowerCase();
+      const kind = normalizeFurnitureKind(item.kind);
       const preset = furniturePreset(kind);
       const plant = ['tree', 'shrub', 'planter'].includes(kind);
       const finish = plant

@@ -2,7 +2,7 @@ import { Box3, Mesh, Raycaster, Vector3 } from 'three';
 import { expect, it, vi } from 'vitest';
 import sample from '../../public/samples/nha-ong-5x20.json';
 import { HouseStore } from '../editor2d/house-store';
-import { parseHouseFile } from '../schema/house-file';
+import { parseHouseFile, type HouseFile } from '../schema/house-file';
 import { HouseScene } from './house-scene';
 
 it('picks the visible room or wall and restores the wall finish when selection changes', () => {
@@ -284,5 +284,59 @@ it('shows and picks the finished ceiling beneath a coplanar upper slab', () => {
       new Raycaster(new Vector3(2.5, 4.5, 2.5), new Vector3(0, -1, 0)),
     ),
   ).toEqual({ kind: 'rooms', id: 'ngu-2' });
+  model.dispose();
+});
+
+it('normalizes mixed-case furniture kinds and omits ceiling AO on half-height walls', () => {
+  const simpleHouse: HouseFile = {
+    version: 1,
+    meta: { name: 'AO test', northAngleDeg: 90 },
+    levels: [
+      { id: 'l1', name: 'T1', elevation: 0, height: 3, floorThickness: 0.2 },
+    ],
+    walls: [
+      {
+        id: 'parapet',
+        levelId: 'l1',
+        start: [0, 0],
+        end: [4, 0],
+        thickness: 0.2,
+        height: 1.0,
+        material: 'gach',
+      },
+    ],
+    openings: [],
+    rooms: [],
+    stairs: [],
+    furniture: [
+      {
+        id: 'upper-fridge',
+        levelId: 'l1',
+        kind: ' Fridge ',
+        position: [1, 1],
+        rotationDeg: 0,
+        size: [0.78, 0.72, 1.85],
+      },
+    ],
+  };
+  const model = new HouseScene(simpleHouse);
+  const fullModel = new HouseScene({
+    ...simpleHouse,
+    walls: [{ ...simpleHouse.walls[0]!, height: 3 }],
+  });
+  const vertexCount = (scene: HouseScene) => {
+    let count = 0;
+    scene.scene.getObjectByName('wall-ao:parapet')?.traverse((node) => {
+      if (node instanceof Mesh)
+        count += node.geometry.getAttribute('position').count;
+    });
+    return count;
+  };
+  // Full wall has 2 floor + 2 ceiling AO quads (16 vertices); parapet has only 2 floor quads (8 vertices).
+  expect(vertexCount(fullModel)).toBe(16);
+  expect(vertexCount(model)).toBe(8);
+  fullModel.dispose();
+  const fridge = model.scene.getObjectByName('furniture:upper-fridge');
+  expect(fridge).toBeDefined();
   model.dispose();
 });

@@ -106,9 +106,19 @@ describe('walkthrough laser meter', () => {
     const ground = new Mesh(new PlaneGeometry(4, 4), new MeshBasicMaterial());
     ground.position.z = -2;
     const target = { focusPoint: () => new Vector3(0, 0, -3) };
+    const snapped = {
+      focusPoint: () => new Vector3(0, 0, -3.02),
+      focusPointWithDistance: () => ({
+        point: new Vector3(0, 0, -3.02),
+        distance: 2,
+      }),
+    };
     const empty = { focusPoint: () => undefined };
     try {
       expect(surfacePoint(camera, target, ground, rect, 535, 466)?.z).toBe(-2);
+      expect(
+        surfacePoint(camera, snapped, ground, rect, 535, 466, true)?.z,
+      ).toBeCloseTo(-3.02, 5);
       ground.position.z = -5;
       expect(surfacePoint(camera, target, ground, rect, 535, 466)?.z).toBe(-3);
       ground.visible = false;

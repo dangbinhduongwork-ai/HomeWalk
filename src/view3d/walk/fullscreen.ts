@@ -87,6 +87,7 @@ export function mountWalkFullscreen(viewport: HTMLElement, hud: HTMLElement) {
     () => {
       if (immersive) exit();
       else void enter();
+      viewport.querySelector('canvas')?.focus({ preventScroll: true });
     },
     { signal },
   );

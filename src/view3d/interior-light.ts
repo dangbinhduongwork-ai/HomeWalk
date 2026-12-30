@@ -7,7 +7,7 @@ import {
 } from 'three';
 import type { HouseFile, Wall, Point2D } from '../schema/house-file';
 import { wallLength } from '../schema/geometry';
-import { containsPoint } from '../editor2d/geometry';
+import { containsPoint } from '../schema/plan-geometry';
 import { furnitureFootprint } from '../schema/furniture';
 
 const W = 96,

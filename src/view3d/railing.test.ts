@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { Box3, Mesh, MeshBasicMaterial, Vector3, Raycaster } from 'three';
 import { createMaterials, disposeMaterials } from './materials';
-import { stairTransform } from './stair-layout';
+import { stairTransform } from '../schema/stair-layout';
 import { applyColorToLevelWalls } from '../editor2d/edits';
 import source from '../../public/samples/nha-6x20-loi-vao-tang-2.json';
 import { parseHouseFile } from '../schema/house-file';
 import { railMesh, railPaths } from './railing';
-import { stairWallSides } from './rail-layout';
+import { stairWallSides } from '../schema/rail-layout';
 import { landingRail } from './turned-wood';
 import { HouseScene } from './house-scene';
 const house = parseHouseFile(source);

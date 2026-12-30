@@ -1,6 +1,6 @@
 import { CylinderGeometry, Group, type Material } from 'three';
 import type { Point2D } from '../schema/house-file';
-import { footprintBounds } from './geometry';
+import { footprintBounds } from '../schema/model-geometry';
 import { box, joinBoxes, mesh } from './meshes';
 
 // Only span rectangular rooms. An edited L-shaped space keeps its own

@@ -44,7 +44,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import type { HouseFile } from '../schema/house-file';
 import { selectionLevel } from '../schema/house-selection';
 import type { HouseSelection } from '../schema/house-selection';
-import { roomLabelLayout, planBounds } from '../editor2d/geometry';
+import { roomLabelLayout, planBounds } from '../schema/plan-geometry';
 import { stripAxes } from '../schema/site';
 import { streetEntry } from '../schema/street-entry';
 import { groundLayout, lawnGeometry, LandscapeScene } from './landscape';
@@ -648,7 +648,7 @@ function buildPreview(
     controls.hidden = cameraHint.hidden = walking || isEmpty;
     angles.disabled = isEmpty;
     reset.disabled = isEmpty;
-    snapshot.disabled = isEmpty;
+    snapshot.disabled = isEmpty || contextLost;
     if (isEmpty) {
       needsFit = true;
       return;
@@ -903,6 +903,7 @@ function buildPreview(
       : undefined;
     street.hidden = !next.site?.some((s) => s.kind === 'road');
     applyGroundColor();
+    litRoom = undefined;
     const signature = JSON.stringify(
       next.levels.map(({ id, name, elevation }) => [id, name, elevation]),
     );
@@ -1022,7 +1023,6 @@ function buildPreview(
     setMode(false);
   });
   street.addEventListener('click', () => {
-    framedPreset = undefined;
     const roads = currentHouse.site?.filter((s) => s.kind === 'road');
     const entry = streetEntry(currentHouse);
     const road = entry?.road ?? roads?.find((s) => s.frontage) ?? roads?.[0];
@@ -1031,6 +1031,8 @@ function buildPreview(
     levels.value = '';
     lastPreset = 'perspective';
     setMode(false);
+    framedPreset = undefined;
+    needsFit = false;
     const level = currentHouse.levels.find((l) => l.id === road.levelId)!;
     const building = planBounds(currentHouse, level.id, false, false);
     const axes = stripAxes(road);
@@ -1084,11 +1086,12 @@ function buildPreview(
     requestRender();
   });
   garden.addEventListener('click', () => {
-    framedPreset = undefined;
     isolated = undefined;
     levels.value = '';
     lastPreset = 'perspective';
     setMode(false);
+    framedPreset = undefined;
+    needsFit = false;
     if (bounds.isEmpty()) return;
     const framed = visibleBounds();
     const size = framed.getSize(new Vector3()),
@@ -1107,12 +1110,12 @@ function buildPreview(
     setNight(night.getAttribute('aria-pressed') !== 'true'),
   );
   snapshot.addEventListener('click', () => {
-    if (bounds.isEmpty()) return;
+    if (bounds.isEmpty() || contextLost) return;
     drawFrame();
     snapshot.disabled = true;
     snapshot.textContent = 'Đang tạo ảnh…';
     canvas.toBlob((blob) => {
-      snapshot.disabled = bounds.isEmpty();
+      snapshot.disabled = bounds.isEmpty() || contextLost;
       snapshot.textContent = 'Chụp ảnh 3D';
       if (!blob) {
         snapshot.textContent = 'Chụp lại ảnh';

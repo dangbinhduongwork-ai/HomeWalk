@@ -9,6 +9,7 @@ import {
   type Material,
   type BoxGeometry,
 } from 'three';
+import { normalizeFurnitureKind } from '../schema/furniture';
 import type { FurnitureItem } from '../schema/house-file';
 import type { createMaterials } from './materials';
 import { shelfObjects } from './living-details';
@@ -19,7 +20,7 @@ type Materials = ReturnType<typeof createMaterials>;
 export function cabinetry(item: FurnitureItem, m: Materials, finish: Material) {
   const group = new Group();
   const [w, d, h] = item.size;
-  const kind = item.kind;
+  const kind = normalizeFurnitureKind(item.kind);
   const unit = Math.min(1, w / 0.35, d / 0.22, h / 0.35);
   const front = d / 2,
     gap = 0.004 * unit;

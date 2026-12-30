@@ -1,11 +1,11 @@
 import { Group, Mesh, PlaneGeometry } from 'three';
 import type { Material } from 'three';
 import { joinBoxes } from './meshes';
-import { projectOntoWall } from '../editor2d/geometry';
+import { projectOntoWall } from '../schema/plan-geometry';
 import { GEOMETRY_TOLERANCE, wallLength } from '../schema/geometry';
 import type { Wall } from '../schema/house-file';
-import { wallPanels } from './wall-panels';
-import type { WallPanel } from './wall-panels';
+import { wallPanels } from '../schema/wall-panels';
+import type { WallPanel } from '../schema/wall-panels';
 
 const VERTICAL_WIDTH = 0.22;
 const HORIZONTAL_HEIGHT = 0.16;
@@ -90,6 +90,7 @@ export function createWallAoGroup(
   cuts: readonly WallPanel[],
   junctions: readonly Joint[],
   aoMaterial: Material,
+  hasCeiling = true,
 ): Group {
   const group = new Group();
   const strips: PlaneGeometry[] = [];
@@ -116,7 +117,7 @@ export function createWallAoGroup(
           Math.PI / 2,
         );
       }
-      if (height - high <= GEOMETRY_TOLERANCE) {
+      if (hasCeiling && height - high <= GEOMETRY_TOLERANCE) {
         // PlaneGeometry rotated -90 deg puts u=0 (dark seam) at the top (+y)
         addAoStrip(
           strips,

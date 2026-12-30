@@ -13,6 +13,7 @@ import {
   isSafePosition,
   movePlayer,
   roomDestination,
+  stairApproach,
 } from './navigation';
 import type { WalkPosition, WalkWorld } from './navigation';
 
@@ -225,8 +226,8 @@ it('accelerates and decelerates smoothly, with normalized diagonal running speed
   expect(Math.hypot(...braking)).toBeCloseTo(3.4 - 14 * WALK_STEP);
 });
 
-import { stairGeometryData } from '../geometry';
-import { stairTransform, stairTravel } from '../stair-layout';
+import { stairGeometryData } from '../../schema/model-geometry';
+import { stairTransform, stairTravel } from '../../schema/stair-layout';
 import { stairDefaultSize } from '../../editor2d/edits';
 it.each([
   ['straight', {}],
@@ -302,4 +303,46 @@ it('retains the local walking position after a house move and undo', () => {
   const original = followRoomMove(nextWorld, house, moved);
   expect(original.point[0]).toBeCloseTo(current.point[0], 9);
   expect(original.point[1]).toBeCloseTo(current.point[1], 9);
+});
+
+it('allows entering stacked stairs on an intermediate floor without blocking the upper flight', () => {
+  const threeLevel: HouseFile = {
+    version: 1,
+    meta: { name: 'Three', northAngleDeg: 90 },
+    levels: [
+      { id: 'l1', name: 'T1', elevation: 0, height: 3, floorThickness: 0.2 },
+      { id: 'l2', name: 'T2', elevation: 3, height: 3, floorThickness: 0.2 },
+      { id: 'l3', name: 'T3', elevation: 6, height: 3, floorThickness: 0.2 },
+    ],
+    walls: [],
+    openings: [],
+    rooms: [],
+    furniture: [],
+    stairs: [
+      {
+        id: 's1',
+        levelId: 'l1',
+        toLevelId: 'l2',
+        position: [2, 3],
+        rotationDeg: 0,
+        width: 1,
+        length: 3,
+      },
+      {
+        id: 's2',
+        levelId: 'l2',
+        toLevelId: 'l3',
+        position: [2, 3],
+        rotationDeg: 0,
+        width: 1,
+        length: 3,
+      },
+    ],
+  };
+  const world = createWalkWorld(threeLevel);
+  const flight2 = world.stairs.find((s) => s.stair.id === 's2')!;
+  const approach = stairApproach(world, flight2, true);
+  expect(approach).toBeDefined();
+  const entered = walkTo(world, approach!.position, [2, 1.6]);
+  expect(entered.stairId).toBe('s2');
 });

@@ -1,7 +1,9 @@
-import { drawPlan, levelPlan, svgElement } from '../../editor2d/floor-plan';
-import { planBounds } from '../../editor2d/geometry';
+import { drawPlan } from '../../editor2d/floor-plan';
+import { levelPlan } from '../../schema/level-plan';
+import { svgElement } from '../../ui/svg';
+import { planBounds } from '../../schema/plan-geometry';
 import type { HouseFile, Point2D } from '../../schema/house-file';
-import { footprintBounds, stairFootprint } from '../geometry';
+import { footprintBounds, stairFootprint } from '../../schema/model-geometry';
 
 export function createMinimap() {
   const map = svgElement('svg', {

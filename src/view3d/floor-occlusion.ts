@@ -1,7 +1,8 @@
 import { DataTexture, LinearFilter, RedFormat } from 'three';
 import type { HouseFile, Point2D } from '../schema/house-file';
+import { normalizeFurnitureKind } from '../schema/furniture';
 import { wallLength } from '../schema/geometry';
-import { footprintBounds } from './geometry';
+import { footprintBounds } from '../schema/model-geometry';
 
 type Block = {
   center: Point2D;
@@ -45,20 +46,21 @@ export function blockers(house: HouseFile, levelId: string): Block[] {
     add(length);
   }
   for (const item of house.furniture) {
+    const kind = normalizeFurnitureKind(item.kind);
     if (
       item.levelId !== levelId ||
-      item.kind === 'person' ||
+      kind === 'person' ||
       (item.elevation ?? 0) > 0.1
     )
       continue;
-    const airy = ['desk', 'dining-table'].includes(item.kind);
+    const airy = ['desk', 'dining-table'].includes(kind);
     blocks.push({
       center: item.position,
       width: item.size[0],
       depth: item.size[1],
       radians: (item.rotationDeg * Math.PI) / 180,
       softness: airy ? 0.26 : 0.18,
-      strength: item.kind === 'glass-railing' ? 0.1 : airy ? 0.38 : 0.8,
+      strength: kind === 'glass-railing' ? 0.1 : airy ? 0.38 : 0.8,
     });
   }
   return blocks;

@@ -11,7 +11,7 @@ import { utilityMesh } from './utility-meshes';
 import { plant } from './vegetation';
 import { landingRail } from './turned-wood';
 import { levelGlassRail } from './glass-rail';
-import { sofaSeats } from '../schema/furniture';
+import { normalizeFurnitureKind, sofaSeats } from '../schema/furniture';
 import type { FurnitureItem } from '../schema/house-file';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { box, joinBoxes, mesh, scaleBoxUVs } from './meshes';
@@ -442,7 +442,7 @@ export function furnitureMesh(
     case 'shrub':
     case 'planter': {
       const group = plant(
-        item.kind,
+        normalizeFurnitureKind(item.kind),
         customMaterial ?? materials.leaves,
         materials.wood,
         materials.ceramic,
@@ -458,7 +458,7 @@ export function furnitureMesh(
       const group = new Group();
       group.add(
         mesh(
-          item.kind === 'cylinder'
+          normalizeFurnitureKind(item.kind) === 'cylinder'
             ? cylinder(size)
             : cushion(compact, size[0], size[2], size[1], 0, size[2] / 2, 0),
           customMaterial ?? materials.wood,

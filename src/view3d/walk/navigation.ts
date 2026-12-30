@@ -3,7 +3,7 @@ import {
   detectRooms,
   roomLabelLayout,
   smallestRoomAt,
-} from '../../editor2d/geometry';
+} from '../../schema/plan-geometry';
 import {
   GEOMETRY_TOLERANCE,
   pointOnWall,
@@ -18,10 +18,10 @@ import type {
   Stair,
 } from '../../schema/house-file';
 import { gardenSite, gardenTrees } from '../garden-layout';
-import { stairTravel } from '../stair-layout';
+import { stairTravel } from '../../schema/stair-layout';
 import { siteAt } from '../../schema/site';
 import { streetEntry } from '../../schema/street-entry';
-import { footprintBounds, wallFootprint } from '../geometry';
+import { footprintBounds, wallFootprint } from '../../schema/model-geometry';
 import {
   isBlocked,
   barrierIndex,
@@ -189,6 +189,7 @@ function floorAt(
   point: Point2D,
   height: number,
 ): WalkPosition | undefined {
+  let blockedByStair = false;
   for (const flight of world.stairs) {
     const { stair, start, end, travel } = flight;
     const active = position.stairId === stair.id;
@@ -212,8 +213,10 @@ function floorAt(
       position.levelId === start.id &&
       position.feet < bottom - GEOMETRY_TOLERANCE &&
       travel.inside(travel.local(point))
-    )
-      return;
+    ) {
+      blockedByStair = true;
+      continue;
+    }
     if (
       !active &&
       (position.feet < bottom - GEOMETRY_TOLERANCE ||
@@ -231,12 +234,18 @@ function floorAt(
         const exit = outdoorFloor(world, start.id, point);
         return Math.abs(exit.feet - start.elevation) <= 0.25 ? exit : undefined;
       }
-      if (previousIndex === last && travel.atGate(next, false))
-        return fromFloor(end, point);
+      if (previousIndex === last && travel.atGate(next, false)) {
+        const exit = outdoorFloor(world, end.id, point);
+        return Math.abs(exit.feet - end.elevation) <= 0.25 ? exit : undefined;
+      }
       return;
     }
     const index = travel.indexAt(next);
-    if (index < 0) return;
+    if (index < 0) {
+      if (active) return;
+      blockedByStair = true;
+      continue;
+    }
     const previous = travel.local(position.point);
     if (active) {
       if (Math.abs(index - travel.indexAt(previous)) > 1) return;
@@ -248,9 +257,13 @@ function floorAt(
         travel.atGate(previous, true);
       const enterEnd =
         position.levelId === end.id &&
+        Math.abs(position.feet - end.elevation) <= 0.25 &&
         index === last &&
         travel.atGate(previous, false);
-      if (!enterStart && !enterEnd) return;
+      if (!enterStart && !enterEnd) {
+        blockedByStair = true;
+        continue;
+      }
     }
     return {
       point,
@@ -259,6 +272,7 @@ function floorAt(
       stairId: stair.id,
     };
   }
+  if (blockedByStair) return;
   const next = outdoorFloor(world, position.levelId, point);
   // A ramp can be traversed in either direction. Avoid teleporting over a
   // large vertical edge when approaching a raised road from the side.

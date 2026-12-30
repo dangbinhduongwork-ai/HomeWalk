@@ -13,7 +13,8 @@ import { localPointer } from './coordinates';
 // actual model and terrain surfaces are targets, never the player or sky.
 export function surfacePoint(
   camera: PerspectiveCamera,
-  house: Pick<HouseScene, 'focusPoint'>,
+  house: Pick<HouseScene, 'focusPoint'> &
+    Partial<Pick<HouseScene, 'focusPointWithDistance'>>,
   ground: Object3D,
   rect: Pick<DOMRect, 'width' | 'height' | 'left' | 'top'>,
   clientX: number,
@@ -34,15 +35,22 @@ export function surfacePoint(
   const snapRatio = snapping
     ? (12 * Math.tan((camera.getEffectiveFOV() * Math.PI) / 360)) / rect.height
     : 0;
-  const hit = house.focusPoint(ray, snapRatio);
-  if (!ground.visible) return hit;
+  const hit = house.focusPointWithDistance
+    ? house.focusPointWithDistance(ray, snapRatio)
+    : (() => {
+        const point = house.focusPoint(ray, snapRatio);
+        return point
+          ? { point, distance: ray.ray.origin.distanceTo(point) }
+          : undefined;
+      })();
+  if (!ground.visible) return hit?.point;
   ground.updateWorldMatrix(true, false);
-  if (hit) ray.far = ray.ray.origin.distanceTo(hit);
+  if (hit) ray.far = Math.max(ray.near, hit.distance - 1e-4);
   // Intersect the lawn at design grade, preserving cutouts and the exact
   // screen position of the marker without moving the rendered mesh.
   ray.ray.origin.y -= LAWN_DROP;
   const lawn = ray.intersectObject(ground, false)[0]?.point;
-  if (!lawn) return hit;
+  if (!lawn) return hit?.point;
   lawn.y += LAWN_DROP;
   return lawn;
 }

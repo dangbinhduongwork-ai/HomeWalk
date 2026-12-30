@@ -10,7 +10,7 @@ import sample from '../../public/samples/nha-6x20-loi-vao-tang-2.json';
 import { parseHouseFile, houseFileSchema } from '../schema/house-file';
 import { siteOutline } from '../schema/site';
 import { streetEntry } from '../schema/street-entry';
-import { planBounds } from '../editor2d/geometry';
+import { planBounds } from '../schema/plan-geometry';
 import {
   gardenSite,
   gardenTrees,

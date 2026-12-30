@@ -1,9 +1,7 @@
 import type { PerspectiveCamera, Object3D } from 'three';
-import { defaultCut, drawFloorPlan } from '../../blueprint/plan';
-import { ink, svg } from '../../blueprint/svg';
 import type { HouseFile } from '../../schema/house-file';
-import { containsPoint } from '../../editor2d/geometry';
-import { footprintBounds } from '../geometry';
+import { containsPoint } from '../../schema/plan-geometry';
+import { footprintBounds } from '../../schema/model-geometry';
 import { createAvatar } from './avatar';
 import { createChaseCamera } from './chase-camera';
 import { mountCharacterControls, type WalkAction } from './character-controls';
@@ -123,6 +121,7 @@ export function mountWalkthrough(
   const character = mountCharacterControls(hud, canvas, action);
   let lastTime = 0;
   let remainingTime = 0;
+  let viewDt = 0;
   let mapLevel: string | undefined;
   let blueprintLevel: string | undefined;
   let destinations = new Map<string, WalkPosition>();
@@ -140,6 +139,7 @@ export function mountWalkthrough(
     avatar.tip,
     () =>
       active &&
+      !suspended &&
       visible &&
       !!position &&
       !document.querySelector('dialog[open]') &&
@@ -170,28 +170,53 @@ export function mountWalkthrough(
     player.gait = 0;
     lastTime = 0;
     remainingTime = 0;
+    viewDt = 0;
   }
 
+  let blueprintRequest = 0;
   function updateBlueprint() {
     if (blueprint.hidden || !position || blueprintLevel === position.levelId)
       return;
-    blueprintLevel = position.levelId;
-    const level = world.levels.get(blueprintLevel);
+    const targetLevel = position.levelId;
+    blueprintLevel = targetLevel;
+    const request = ++blueprintRequest;
+    const level = world.levels.get(targetLevel);
     blueprintTitle.textContent = level?.name ?? 'Bản vẽ';
-    const plan =
-      level && drawFloorPlan(world.house, level, 10, defaultCut(world.house));
-    if (plan) {
-      const { left, top, right, bottom } = plan.bounds;
-      blueprintContent.innerHTML = svg(
-        'svg',
-        {
-          viewBox: `${left} ${top} ${right - left} ${bottom - top}`,
-          'aria-label': `Mặt bằng ${level.name}`,
-          fill: ink,
-        },
-        plan.content,
-      );
-    } else blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
+    if (!level) {
+      blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
+      return;
+    }
+    const houseSnapshot = world.house;
+    blueprintContent.textContent = 'Đang tải…';
+    void Promise.all([
+      import('../../blueprint/plan'),
+      import('../../blueprint/svg'),
+    ])
+      .then(([{ defaultCut, drawFloorPlan }, { ink, svg }]) => {
+        if (request !== blueprintRequest || blueprint.hidden) return;
+        const plan = drawFloorPlan(
+          houseSnapshot,
+          level,
+          10,
+          defaultCut(houseSnapshot),
+        );
+        if (plan) {
+          const { left, top, right, bottom } = plan.bounds;
+          blueprintContent.innerHTML = svg(
+            'svg',
+            {
+              viewBox: `${left} ${top} ${right - left} ${bottom - top}`,
+              'aria-label': `Mặt bằng ${level.name}`,
+              fill: ink,
+            },
+            plan.content,
+          );
+        } else blueprintContent.textContent = 'Tầng này chưa có mặt bằng.';
+      })
+      .catch(() => {
+        if (request === blueprintRequest)
+          blueprintContent.textContent = 'Không thể tải bản vẽ.';
+      });
   }
 
   function setBlueprint(open: boolean) {
@@ -559,7 +584,8 @@ export function mountWalkthrough(
     },
     setSuspended(next: boolean) {
       suspended = next;
-      lastTime = remainingTime = 0;
+      if (next) measure.cancel();
+      lastTime = remainingTime = viewDt = 0;
       updateVisibility();
       if (!next && active && visible) updateView();
     },
@@ -599,20 +625,24 @@ export function mountWalkthrough(
       }
 
       remainingTime += dt;
+      viewDt += dt;
       lastTime = time;
-      if (remainingTime >= WALK_STEP) {
-        while (remainingTime >= WALK_STEP) {
-          position = stepPlayer(
-            player,
-            world,
-            position,
-            yaw,
-            direction,
-            input.running(),
-          );
-          remainingTime -= WALK_STEP;
-        }
-        updateView(dt);
+      let stepped = false;
+      while (remainingTime >= WALK_STEP) {
+        position = stepPlayer(
+          player,
+          world,
+          position,
+          yaw,
+          direction,
+          input.running(),
+        );
+        remainingTime -= WALK_STEP;
+        stepped = true;
+      }
+      if (stepped || aimDirty || chase.settling) {
+        updateView(viewDt);
+        viewDt = 0;
       }
       return true;
     },

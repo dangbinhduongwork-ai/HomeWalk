@@ -1,9 +1,12 @@
-import { furnitureFootprint } from '../../schema/furniture';
+import {
+  furnitureFootprint,
+  normalizeFurnitureKind,
+} from '../../schema/furniture';
 import {
   containsPoint,
   doorSwingSign,
   projectOntoWall,
-} from '../../editor2d/geometry';
+} from '../../schema/plan-geometry';
 import {
   GEOMETRY_TOLERANCE,
   pointOnWall,
@@ -15,7 +18,7 @@ import {
   openingCut,
   openingFrameRail,
   wallPanels,
-} from '../wall-panels';
+} from '../../schema/wall-panels';
 
 export const EYE_HEIGHT = 1.5;
 export const PLAYER_RADIUS = 0.2;
@@ -103,16 +106,17 @@ export function furnitureBarriers(house: HouseFile): Barrier[] {
   const levels = new Map(house.levels.map((l) => [l.id, l]));
   const objects = house.furniture.flatMap((item) => {
     const floor = levels.get(item.levelId);
+    const kind = normalizeFurnitureKind(item.kind);
     if (
       !floor ||
-      item.kind === 'person' ||
-      (item.kind === 'paver' && item.size[2] <= 0.08 && !item.elevation)
+      kind === 'person' ||
+      (kind === 'paver' && item.size[2] <= 0.08 && !item.elevation)
     )
       return [];
     const bottom = floor.elevation + (item.elevation ?? 0);
     // The shower head projects over a walkable area. Block the controls
     // at the wall and keep the high outlet as an overhead obstacle.
-    if (item.kind === 'shower') {
+    if (kind === 'shower') {
       const [width, depth, height] = item.size;
       const base = furnitureFootprint(item);
       return [

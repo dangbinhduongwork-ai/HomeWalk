@@ -14,9 +14,9 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLIDER_OFFSET } from '../schema/geometry';
 import type { Opening, Point2D, Stair } from '../schema/house-file';
 import { surfacePieces } from '../schema/surfaces';
-import { stairGeometryData } from './geometry';
+import { stairGeometryData } from '../schema/model-geometry';
 import type { createMaterials } from './materials';
-import { doorLeafDimensions, openingFrameRail } from './wall-panels';
+import { doorLeafDimensions, openingFrameRail } from '../schema/wall-panels';
 
 export function mesh(
   geometry: BufferGeometry,

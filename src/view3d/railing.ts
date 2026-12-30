@@ -1,10 +1,10 @@
 import { CylinderGeometry, Quaternion, Vector3, type Material } from 'three';
 import type { Stair } from '../schema/house-file';
-import { stairGeometryData } from './geometry';
+import { stairGeometryData } from '../schema/model-geometry';
 import { turnedRail } from './turned-wood';
 import { glassRail, type Hardware } from './glass-rail';
 import { joinBoxes, mesh } from './meshes';
-import { railLayout, type stairWallSides } from './rail-layout';
+import { railLayout, type stairWallSides } from '../schema/rail-layout';
 
 type WallSides = ReturnType<typeof stairWallSides>;
 export function railPaths(stair: Stair, rise: number, sides: WallSides = []) {

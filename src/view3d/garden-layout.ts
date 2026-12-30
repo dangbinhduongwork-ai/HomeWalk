@@ -1,4 +1,4 @@
-import { planBounds } from '../editor2d/geometry';
+import { planBounds } from '../schema/plan-geometry';
 import { landscapeOptions } from '../schema/landscape';
 import { siteOutline, stripAxes } from '../schema/site';
 import { streetEntry } from '../schema/street-entry';
