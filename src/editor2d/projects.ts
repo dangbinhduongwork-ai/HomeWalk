@@ -1,9 +1,15 @@
 import type { Selection } from './edits';
-import { houseFileSchema } from '../schema/house-file';
-import { emptyHouse, type HouseStore } from './house-store';
+import { emptyHouse, encodeHouse, type HouseStore } from './house-store';
 import './projects.css';
 
-type Design = { id: string; name: string; date: number; json: string };
+type Design = {
+  id: string;
+  name: string;
+  date: number;
+  json: string;
+  levels?: number;
+  rooms?: number;
+};
 
 async function access<T>(
   mode: IDBTransactionMode,
@@ -38,8 +44,39 @@ function isDesign(value: unknown): value is Design {
     'date' in value &&
     typeof value.date === 'number' &&
     'json' in value &&
-    typeof value.json === 'string'
+    typeof value.json === 'string' &&
+    (!('levels' in value) ||
+      value.levels === undefined ||
+      typeof value.levels === 'number') &&
+    (!('rooms' in value) ||
+      value.rooms === undefined ||
+      typeof value.rooms === 'number')
   );
+}
+
+function summarizeHouseJson(
+  json: string,
+): { name?: string; levels: number; rooms: number } | undefined {
+  try {
+    const raw: unknown = JSON.parse(json);
+    if (typeof raw !== 'object' || raw === null) return undefined;
+    const record = raw as Record<string, unknown>;
+    if (
+      !Array.isArray(record.levels) ||
+      !Array.isArray(record.rooms) ||
+      typeof record.meta !== 'object' ||
+      record.meta === null
+    )
+      return undefined;
+    const meta = record.meta as Record<string, unknown>;
+    return {
+      name: typeof meta.name === 'string' ? meta.name : undefined,
+      levels: record.levels.length,
+      rooms: record.rooms.length,
+    };
+  } catch {
+    return undefined;
+  }
 }
 export function downloadJson(json: string, name = 'house.json') {
   const url = URL.createObjectURL(
@@ -103,33 +140,31 @@ export function mountProjects(
     const info = document.createElement('div');
     const title = document.createElement('strong');
     const meta = document.createElement('small');
-    let raw: unknown;
-    try {
-      raw = JSON.parse(json);
-    } catch {
-      raw = undefined;
-    }
-    const parsed = houseFileSchema.safeParse(raw);
-    title.textContent =
-      design?.name ??
-      (parsed.success ? parsed.data.meta.name : 'Bản cần kiểm tra');
+    const summary =
+      design?.levels !== undefined && design?.rooms !== undefined
+        ? { name: design.name, levels: design.levels, rooms: design.rooms }
+        : summarizeHouseJson(json);
+    title.textContent = design?.name ?? summary?.name ?? 'Bản cần kiểm tra';
     meta.textContent =
       new Date(date).toLocaleString('vi-VN') +
-      (parsed.success
-        ? ' · ' +
-          parsed.data.levels.length +
-          ' tầng · ' +
-          parsed.data.rooms.length +
-          ' phòng'
+      (summary
+        ? ' · ' + summary.levels + ' tầng · ' + summary.rooms + ' phòng'
         : ' · Dữ liệu không hợp lệ');
     info.append(title, meta);
     entry.append(
       info,
       action('JSON', () => downloadJson(json)),
     );
-    if (parsed.success)
+    if (summary)
       entry.append(
-        action(design ? 'Mở' : 'Khôi phục', () => replace(parsed.data)),
+        action(design ? 'Mở' : 'Khôi phục', () => {
+          try {
+            replace(JSON.parse(json));
+          } catch {
+            output.textContent =
+              'Bản lưu không hợp lệ. Có thể tải JSON về để kiểm tra.';
+          }
+        }),
       );
     if (design) {
       const remove = action('Xóa', async () => {
@@ -143,6 +178,17 @@ export function mountProjects(
         } catch {
           output.textContent = 'Không xóa được bản lưu.';
         }
+      });
+      remove.classList.add('editor-danger');
+      entry.append(remove);
+    } else if (json !== store.invalidSource) {
+      const remove = action('Xóa', () => {
+        if (remove.textContent !== 'Xác nhận xóa') {
+          remove.textContent = 'Xác nhận xóa';
+          return;
+        }
+        if (store.removeRecovery(date, json)) void refresh();
+        else output.textContent = 'Không xóa được bản khôi phục.';
       });
       remove.classList.add('editor-danger');
       entry.append(remove);
@@ -210,9 +256,7 @@ export function mountProjects(
     .addEventListener('click', () => dialog.close());
   dialog
     .querySelector('[data-export]')!
-    .addEventListener('click', () =>
-      downloadJson(JSON.stringify(store.house, null, 2)),
-    );
+    .addEventListener('click', () => downloadJson(encodeHouse(store.house)));
   dialog
     .querySelector('[data-new]')!
     .addEventListener('click', () => replace(emptyHouse()));
@@ -234,6 +278,8 @@ export function mountProjects(
         name,
         date: Date.now(),
         json: JSON.stringify(store.house),
+        levels: store.house.levels.length,
+        rooms: store.house.rooms.length,
       };
       await access('readwrite', (s) => s.add(design));
       output.textContent = 'Đã lưu “' + name + '”.';
@@ -244,4 +290,9 @@ export function mountProjects(
       button.disabled = false;
     }
   });
+  return {
+    dispose() {
+      dialog.remove();
+    },
+  };
 }

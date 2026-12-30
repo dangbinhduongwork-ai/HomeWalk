@@ -80,6 +80,22 @@ describe('Design inspection and 2D edits', () => {
         i.message.includes('tường kín'),
       ),
     ).toBe(true);
+    // Multiple furniture items obstructing the same doorway are all reported.
+    const twoBlockers = {
+      ...house,
+      furniture: [
+        ...house.furniture,
+        {
+          ...house.furniture.find((f) => f.id === 't2-giay')!,
+          id: 'blocker-2',
+          name: 'Chậu cây chặn',
+          position: [4.75, 0.4] as Point2D,
+        },
+      ],
+    };
+    const doorFindings = checkDesign(twoBlockers);
+    expect(doorFindings.some((i) => i.target?.id === 't2-giay')).toBe(true);
+    expect(doorFindings.some((i) => i.target?.id === 'blocker-2')).toBe(true);
   });
   it('selects an opening ahead of its wall, snaps the draft, and leaves history unchanged until release', () => {
     const plan = levelPlan(sample, 'tang-2');

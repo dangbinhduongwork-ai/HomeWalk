@@ -1,7 +1,9 @@
-import { openingFrameRail } from '../view3d/wall-panels';
+import { openingFrameRail } from '../schema/wall-panels';
+import { stairTravel } from '../schema/stair-layout';
 import {
   GEOMETRY_TOLERANCE as EPS,
   pointOnWall,
+  stairStart,
   wallLength,
 } from '../schema/geometry';
 import { furnitureFootprint } from '../schema/furniture';
@@ -62,9 +64,21 @@ export function checkDesign(house: HouseFile): Finding[] {
           !(f.kind === 'paver' && f.size[2] <= 0.08),
       )
       .map((item) => ({ ...region(closed(furnitureFootprint(item))), item }));
-    const access: Point2D[] = house.stairs
-      .filter((s) => s.levelId === level.id || s.toLevelId === level.id)
-      .map((s) => s.position);
+    const levelMap = new Map(house.levels.map((l) => [l.id, l]));
+    const access: Point2D[] = house.stairs.flatMap((s) => {
+      if (s.levelId !== level.id && s.toLevelId !== level.id) return [];
+      const from = levelMap.get(s.levelId);
+      const to = levelMap.get(s.toLevelId);
+      if (!from || !to) return [s.position];
+      const rise = to.elevation - stairStart(s, from).elevation;
+      const travel = stairTravel(s, rise);
+      if (travel.heights.length === 0) return [s.position];
+      return [
+        s.position,
+        ...(s.levelId === level.id ? [travel.landing(true, 0.25)] : []),
+        ...(s.toLevelId === level.id ? [travel.landing(false, 0.25)] : []),
+      ];
+    });
     const wallMap = new Map(walls.map((w) => [w.id, w]));
     for (const door of house.openings) {
       const wall = wallMap.get(door.wallId);
@@ -87,8 +101,7 @@ export function checkDesign(house: HouseFile): Finding[] {
           point(-reach, half),
         ]),
       );
-      const obstruction = objects.find((o) => intersects(o, zone));
-      if (obstruction)
+      for (const obstruction of objects.filter((o) => intersects(o, zone)))
         findings.push({
           message:
             level.name +

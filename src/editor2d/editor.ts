@@ -1,3 +1,4 @@
+import { renderEditorOverlay } from './editor-overlay';
 import { polygonBounds } from '../schema/polygons';
 import {
   wallAt,
@@ -13,7 +14,7 @@ import {
   type MoveScope,
 } from './plan-move';
 import { showMovePanel } from './move-panel';
-import { drawStairHandle } from './stair-handle';
+import { sitePanel, type SiteMode } from './site-panel';
 import {
   draggedAngle,
   rotateStair,
@@ -21,18 +22,13 @@ import {
   stairPivotPoint,
   type StairPivot,
 } from './stair-rotation';
-import { sitePanel, type SiteMode } from './site-panel';
 import { makeStrip } from './site-layout';
 import { siteAt, siteCaption } from '../schema/site';
 import { createActionButton } from './property-form';
 import { bindPinch, pinchView } from './touch-zoom';
 import { kitchenForm } from './design-fields';
 import { defaultKitchen, kitchenLayout, kitchenSets } from './kitchen';
-import {
-  FURNITURE_PRESETS,
-  furnitureFootprint,
-  furniturePreset,
-} from '../schema/furniture';
+import { FURNITURE_PRESETS, furniturePreset } from '../schema/furniture';
 import { pointsCoincide, wallLength } from '../schema/geometry';
 import type {
   FurnitureItem,
@@ -40,7 +36,6 @@ import type {
   Point2D,
   Wall,
 } from '../schema/house-file';
-import { stairFootprint } from '../view3d/geometry';
 import { mountEditorUI, tools } from './editor-ui';
 import type { Tool } from './editor-ui';
 import {
@@ -64,14 +59,7 @@ import {
   splitWall,
 } from './edits';
 import type { Selection } from './edits';
-import {
-  drawPlan,
-  siteSymbol,
-  formatMeters,
-  levelPlan,
-  line,
-  svgElement,
-} from './floor-plan';
+import { drawPlan, formatMeters, levelPlan, svgElement } from './floor-plan';
 import { mountTraceImage } from './trace-image';
 import type { DrawPlanOptions } from './floor-plan';
 import {
@@ -89,6 +77,7 @@ import { encodeHouse, HouseStore } from './house-store';
 import { renderInspector, STAIR_STYLES } from './inspector';
 import type { EditorDefaults } from './inspector';
 import './editor.css';
+import './mobile.css';
 
 const BASE_SCALE = 56;
 
@@ -440,257 +429,32 @@ export function mountEditor(
       return stair;
   }
   function drawOverlay(): void {
-    overlay.replaceChildren();
-    if (boxDrag?.kind === 'marquee' && boxDrag.end) {
-      const area = regionBetween(boxDrag.startWorld, boxDrag.end);
-      overlay.append(
-        svgElement('rect', {
-          class: 'plan-marquee',
-          x: area.left,
-          y: area.top,
-          width: area.width,
-          height: area.height,
-        }),
-      );
-      return;
-    }
-    if (moveScope) {
-      const area = planFrame;
-      if (!area) return;
-      const [dx, dy] = boxDrag?.offset ?? [0, 0];
-      const pad = 6 / scale;
-      const x = area.left + dx - pad,
-        y = area.top + dy - pad;
-      const mid = x + area.width / 2 + pad;
-      overlay.append(
-        svgElement('rect', {
-          class: 'plan-move-frame',
-          x,
-          y,
-          width: area.width + 2 * pad,
-          height: area.height + 2 * pad,
-          rx: 4 / scale,
-        }),
-      );
-      const title =
-        moveScope === 'house'
-          ? 'Cả nhà · ' + store.house.levels.length + ' tầng'
-          : 'Tầng này';
-      const label = svgElement('text', {
-        x: mid,
-        y: y - 8 / scale,
-        'font-size': 12 / scale,
-        class: 'plan-move-label',
-      });
-      label.textContent = title;
-      overlay.append(
-        svgElement('rect', {
-          x: mid - 57 / scale,
-          y: y - 23 / scale,
-          width: 114 / scale,
-          height: 21 / scale,
-          rx: 5 / scale,
-          fill: '#087b67',
-        }),
-        label,
-      );
-      return;
-    }
-    if (pan || space || !levelId) return;
-    if (!drag || drag.kind === 'stair-turn' || drag.kind === 'stairs') {
-      const stair = selectedStair();
-      if (stair) {
-        const current =
-          drag?.draft?.stairs.find((s) => s.id === stair.id) ?? stair;
-        const rotating = drag?.kind === 'stair-turn';
-        drawStairHandle(
-          overlay,
-          current,
-          drag?.kind === 'stair-turn'
-            ? drag.originPos
-            : stairPivotPoint(current, stairPivot, plan.levels),
-          scale,
-          rotating,
-        );
-        return;
-      }
-    }
-    if (drag?.active) return;
-
-    if (tool === 'site' && siteMode !== 'front' && pointer) {
-      const point = sitePoint(pointer);
-      if (start && !pointsCoincide(start, point)) {
-        const strip = siteSymbol(
-          makeStrip(store.house, levelId, siteMode, start, point),
-          1 / scale,
-          true,
-        );
-        strip.setAttribute('opacity', '0.74');
-        overlay.append(strip);
-      } else
-        overlay.append(
-          svgElement('circle', {
-            cx: point[0],
-            cy: point[1],
-            r: 5 / scale,
-            fill: '#128271',
-          }),
-        );
-      return;
-    }
-    if (tool === 'measure') {
-      const target =
-        measureEnd ??
-        (pointer
-          ? snapPoint(pointer, snapWallCandidates(), 11 / scale, gridStep)
-          : undefined);
-      if (pointer && !measureEnd && target) {
-        overlay.append(
-          svgElement('circle', {
-            cx: target[0],
-            cy: target[1],
-            r: 4.5 / scale,
-            'stroke-width': 1.5 / scale,
-            class: 'editor-snap-point',
-          }),
-        );
-      }
-      if (start && target && !pointsCoincide(start, target)) {
-        overlay.append(
-          line(start, target, 'editor-measure-line', 2 / scale),
-          svgElement('circle', {
-            cx: start[0],
-            cy: start[1],
-            r: 4 / scale,
-            class: 'plan-wall-end',
-          }),
-          svgElement('circle', {
-            cx: target[0],
-            cy: target[1],
-            r: 4 / scale,
-            class: 'plan-wall-end',
-          }),
-        );
-        const dist = wallLength({ start, end: target });
-        const text = svgElement('text', {
-          x: (start[0] + target[0]) / 2,
-          y: (start[1] + target[1]) / 2 - 12 / scale,
-          class: 'editor-live-length',
-          'font-size': 13 / scale,
-          'stroke-width': 5 / scale,
-        });
-        text.textContent = formatMeters(dist);
-        overlay.append(text);
-      }
-      return;
-    }
-
-    if (!pointer) return;
-    const snapWalls = snapWallCandidates();
-    if (tool === 'box') {
-      const point = snapPoint(pointer, snapWalls, 11 / scale, gridStep);
-      overlay.append(
-        svgElement('circle', {
-          cx: point[0],
-          cy: point[1],
-          r: 4.5 / scale,
-          'stroke-width': 1.5 / scale,
-          class: 'editor-snap-point',
-        }),
-      );
-      if (start && !pointsCoincide(start, point)) {
-        const left = Math.min(start[0], point[0]);
-        const top = Math.min(start[1], point[1]);
-        const width = Math.abs(point[0] - start[0]);
-        const height = Math.abs(point[1] - start[1]);
-        if (width > 0.01 && height > 0.01) {
-          overlay.prepend(
-            svgElement('rect', {
-              x: left,
-              y: top,
-              width,
-              height,
-              class: 'editor-box-preview',
-              'stroke-width': 2 / scale,
-            }),
-          );
-          const text = svgElement('text', {
-            x: left + width / 2,
-            y: top + height / 2,
-            class: 'editor-live-length',
-            'font-size': 13 / scale,
-            'stroke-width': 5 / scale,
-          });
-          text.textContent = `${formatMeters(width)} × ${formatMeters(height)}`;
-          overlay.append(text);
-        }
-      }
-      return;
-    }
-
-    if (tool === 'stair') {
-      const point = snapPoint(pointer, snapWalls, 11 / scale, gridStep);
-      const preview = newStair(store.house, levelId, point, {
-        style: defaults.stairStyle,
-        ...(defaults.stairColor ? { color: defaults.stairColor } : {}),
-      });
-      if (preview) {
-        overlay.append(
-          svgElement('polygon', {
-            points: stairFootprint(preview)
-              .map((vertex) => vertex.join(','))
-              .join(' '),
-            class: 'editor-stair-preview',
-            'stroke-width': 1.5 / scale,
-          }),
-        );
-      }
-      return;
-    }
-    if (
-      tool === 'furniture' ||
-      tool === 'person' ||
-      tool === 'garden' ||
-      tool === 'kitchen'
-    ) {
-      const point = snapPoint(pointer, snapWalls, 11 / scale, gridStep);
-      for (const preview of placement(point))
-        overlay.append(
-          svgElement('polygon', {
-            points: furnitureFootprint(preview)
-              .map((vertex) => vertex.join(','))
-              .join(' '),
-            class: 'editor-stair-preview',
-            'stroke-width': 1.5 / scale,
-          }),
-        );
-      return;
-    }
-    if (tool !== 'wall') return;
-    const { point, guides } = wallSnapPoint(pointer, start);
-    for (const [a, b] of guides) {
-      overlay.append(line(a, b, 'editor-guide-line', 1.2 / scale));
-    }
-    overlay.append(
-      svgElement('circle', {
-        cx: point[0],
-        cy: point[1],
-        r: 4.5 / scale,
-        'stroke-width': 1.5 / scale,
-        class: 'editor-snap-point',
-      }),
-    );
-    if (!start || pointsCoincide(start, point)) return;
-    overlay.prepend(line(start, point, 'editor-wall-preview', 2 / scale));
-    const text = svgElement('text', {
-      x: (start[0] + point[0]) / 2,
-      y: (start[1] + point[1]) / 2 - 12 / scale,
-      class: 'editor-live-length',
-      'font-size': 13 / scale,
-      'stroke-width': 5 / scale,
+    renderEditorOverlay({
+      overlay,
+      house: store.house,
+      levelId,
+      levels: plan.levels,
+      tool,
+      siteMode,
+      scale,
+      gridStep,
+      pan: Boolean(pan),
+      space,
+      pointer,
+      start,
+      measureEnd,
+      moveScope,
+      planFrame,
+      boxDrag,
+      drag,
+      stairPivot,
+      selectedStair: selectedStair(),
+      defaults,
+      snapWalls: snapWallCandidates,
+      sitePoint,
+      wallSnapPoint,
+      placement,
     });
-    text.textContent = formatMeters(wallLength({ start, end: point }));
-    overlay.append(text);
   }
 
   function updateTransform(): void {
@@ -1019,8 +783,9 @@ export function mountEditor(
           onSplitWall: (wallId) => {
             const res = splitWall(store.house, wallId);
             if (res) {
+              const before = store.house;
               edit(res.house, { kind: 'walls', id: res.wallIds[0] });
-              notify('Đã chia đôi đoạn tường.');
+              if (store.house !== before) notify('Đã chia đôi đoạn tường.');
             } else {
               notify('Không thể chia đôi tường tại vị trí các ô cửa.');
             }
@@ -1526,6 +1291,7 @@ export function mountEditor(
       if (!target && event.pointerType === 'touch') {
         surface.setPointerCapture(event.pointerId);
         pan = { pointerId: event.pointerId, at, origin };
+        return;
       }
       const ids = selectedIds(selection);
       if (target?.kind === 'furniture' && (event.shiftKey || multi)) {
@@ -1607,9 +1373,9 @@ export function mountEditor(
   }
 
   let draftFrame = 0;
-  type Motion = { worldPoint: Point2D; free: boolean };
+  type Motion = { worldPoint: Point2D; free: boolean; shiftKey: boolean };
   let motion: Motion | undefined;
-  function applyMotion({ worldPoint, free }: Motion) {
+  function applyMotion({ worldPoint, free, shiftKey }: Motion) {
     if (!drag) return;
     const next = planDraft({
       house: store.house,
@@ -1620,7 +1386,7 @@ export function mountEditor(
       free,
       scale,
       gridStep,
-      lock: orthoLock || shiftDown,
+      lock: orthoLock || shiftDown || shiftKey,
       snapWalls: snapWallCandidates,
     });
     drag.draft = next.draft;
@@ -1669,7 +1435,7 @@ export function mountEditor(
       drag.active = true;
       updateCursor();
       const worldPoint = toWorld(at);
-      queueDraft({ worldPoint, free: event.altKey });
+      queueDraft({ worldPoint, free: event.altKey, shiftKey: event.shiftKey });
       return;
     }
     pointer = toWorld(at);
@@ -1784,6 +1550,7 @@ export function mountEditor(
       applyMotion({
         worldPoint: toWorld(localPoint(event)),
         free: event.altKey,
+        shiftKey: event.shiftKey,
       });
     finishDrag(event.pointerId);
   });
@@ -1794,7 +1561,10 @@ export function mountEditor(
       drag?.pointerId === event.pointerId
     )
       cancelDrag();
-    if (pan?.pointerId === event.pointerId) pan = undefined;
+    if (pan?.pointerId === event.pointerId) {
+      pan = undefined;
+      drawOverlay();
+    }
     updateCursor();
   });
   surface.addEventListener('pointerleave', () => {
@@ -1882,97 +1652,105 @@ export function mountEditor(
     surface.focus({ preventScroll: true });
   });
 
-  document.addEventListener('keydown', (event) => {
-    const panel = root.closest('[role=tabpanel]');
-    const target = event.target;
-    if (
-      (panel instanceof HTMLElement && panel.hidden) ||
-      document.querySelector('dialog[open]') ||
-      (target instanceof Element && target.closest('#editor-live'))
-    )
-      return;
-    if (
-      target instanceof Element &&
-      target.closest('input, select, textarea, [contenteditable=true]')
-    )
-      return;
-    const key = event.key.toLowerCase();
-    if ((drag || boxDrag || pan) && key !== 'escape') return;
-    if (event.key === 'Shift' && !shiftDown) {
-      shiftDown = true;
-      orthoButton.setAttribute('aria-pressed', 'true');
-      drawOverlay();
-    }
-    if (event.ctrlKey || event.metaKey) {
-      if (key === 'a' && !selectAllButton.disabled) {
-        event.preventDefault();
-        selectModel('house');
-      } else if (
-        (key === 'c' || key === 'x') &&
-        selection?.kind === 'furniture'
+  const globalEvents = new AbortController();
+  document.addEventListener(
+    'keydown',
+    (event) => {
+      const panel = root.closest('[role=tabpanel]');
+      const target = event.target;
+      if (
+        (panel instanceof HTMLElement && panel.hidden) ||
+        document.querySelector('dialog[open]') ||
+        (target instanceof Element && target.closest('#editor-live'))
+      )
+        return;
+      if (
+        target instanceof Element &&
+        target.closest('input, select, textarea, [contenteditable=true]')
+      )
+        return;
+      const key = event.key.toLowerCase();
+      if (event.key === 'Shift' && !shiftDown) {
+        shiftDown = true;
+        orthoButton.setAttribute('aria-pressed', 'true');
+        drawOverlay();
+      }
+      if ((drag || boxDrag || pan) && key !== 'escape') return;
+      if (event.ctrlKey || event.metaKey) {
+        if (key === 'a' && !selectAllButton.disabled) {
+          event.preventDefault();
+          selectModel('house');
+        } else if (
+          (key === 'c' || key === 'x') &&
+          selection?.kind === 'furniture'
+        ) {
+          event.preventDefault();
+          copySelected(key === 'x');
+        } else if (key === 'v' && clipboard.length && levelId) {
+          event.preventDefault();
+          pasteSelected();
+        } else if (key === 'z' || key === 'y') {
+          event.preventDefault();
+          history(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+        } else if (key === 'd' && selection) {
+          event.preventDefault();
+          const dup = duplicateSelection(store.house, selection);
+          if (dup) edit(dup.house, dup.selection);
+          else notify('Không đủ chỗ để nhân bản đối tượng này.');
+        }
+        return;
+      }
+      if (event.altKey) return;
+      if (
+        (selection?.kind === 'furniture' || moveScope) &&
+        target === surface
+      ) {
+        const steps: Record<string, Point2D> = {
+          arrowleft: [-gridStep, 0],
+          arrowright: [gridStep, 0],
+          arrowup: [0, -gridStep],
+          arrowdown: [0, gridStep],
+        };
+        const step = steps[key];
+        if (step) {
+          event.preventDefault();
+          if (moveScope) edit(movePlan(store.house, levelId, moveScope, step));
+          else if (selection)
+            edit(translateFurniture(store.house, selection, step), selection);
+          return;
+        }
+      }
+      if (
+        event.code === 'Space' &&
+        !(target instanceof Element && target.closest('button, summary, a'))
       ) {
         event.preventDefault();
-        copySelected(key === 'x');
-      } else if (key === 'v' && clipboard.length && levelId) {
-        event.preventDefault();
-        pasteSelected();
-      } else if (key === 'z' || key === 'y') {
-        event.preventDefault();
-        history(key === 'y' || event.shiftKey ? 'redo' : 'undo');
-      } else if (key === 'd' && selection) {
-        event.preventDefault();
-        const dup = duplicateSelection(store.house, selection);
-        if (dup) edit(dup.house, dup.selection);
-        else notify('Không đủ chỗ để nhân bản đối tượng này.');
-      }
-      return;
-    }
-    if (event.altKey) return;
-    if ((selection?.kind === 'furniture' || moveScope) && target === surface) {
-      const steps: Record<string, Point2D> = {
-        arrowleft: [-gridStep, 0],
-        arrowright: [gridStep, 0],
-        arrowup: [0, -gridStep],
-        arrowdown: [0, gridStep],
-      };
-      const step = steps[key];
-      if (step) {
-        event.preventDefault();
-        if (moveScope) edit(movePlan(store.house, levelId, moveScope, step));
-        else if (selection)
-          edit(translateFurniture(store.house, selection, step), selection);
-        return;
-      }
-    }
-    if (
-      event.code === 'Space' &&
-      !(target instanceof Element && target.closest('button, summary, a'))
-    ) {
-      event.preventDefault();
-      space = true;
-      updateCursor();
-      drawOverlay();
-    } else if (key === 'escape') {
-      if (boxDrag || pan) {
+        space = true;
+        updateCursor();
+        drawOverlay();
+      } else if (key === 'escape') {
+        if (boxDrag || pan) {
+          cancelDrag();
+          return;
+        }
+        if (!drag) selection = undefined;
         cancelDrag();
-        return;
-      }
-      if (!drag) selection = undefined;
-      cancelDrag();
-      chooseTool('select');
-    } else if (key === 'delete' && selection) {
-      event.preventDefault();
-      edit(removeSelection(store.house, selection));
-    } else if (!event.repeat) {
-      const next = toolEntries.find(
-        ([, value]) => value.key.toLowerCase() === key,
-      );
-      if (next && levelId) {
+        chooseTool('select');
+      } else if (key === 'delete' && selection) {
         event.preventDefault();
-        chooseTool(next[0]);
+        edit(removeSelection(store.house, selection));
+      } else if (!event.repeat) {
+        const next = toolEntries.find(
+          ([, value]) => value.key.toLowerCase() === key,
+        );
+        if (next && levelId) {
+          event.preventDefault();
+          chooseTool(next[0]);
+        }
       }
-    }
-  });
+    },
+    { signal: globalEvents.signal },
+  );
 
   function releaseModifiers(): void {
     let changed = false;
@@ -1990,21 +1768,29 @@ export function mountEditor(
       drawOverlay();
     }
   }
-  document.addEventListener('keyup', (event) => {
-    if (event.code === 'Space') {
-      space = false;
-      updateCursor();
-      drawOverlay();
-    } else if (event.key === 'Shift') {
-      shiftDown = false;
-      orthoButton.setAttribute('aria-pressed', String(orthoLock));
-      drawOverlay();
-    }
-  });
-  window.addEventListener('blur', () => {
-    if (drag || boxDrag || pan || pendingTouch !== undefined) cancelDrag();
-    releaseModifiers();
-  });
+  document.addEventListener(
+    'keyup',
+    (event) => {
+      if (event.code === 'Space') {
+        space = false;
+        updateCursor();
+        drawOverlay();
+      } else if (event.key === 'Shift') {
+        shiftDown = false;
+        orthoButton.setAttribute('aria-pressed', String(orthoLock));
+        drawOverlay();
+      }
+    },
+    { signal: globalEvents.signal },
+  );
+  window.addEventListener(
+    'blur',
+    () => {
+      if (drag || boxDrag || pan || pendingTouch !== undefined) cancelDrag();
+      releaseModifiers();
+    },
+    { signal: globalEvents.signal },
+  );
   selectAllButton.addEventListener('click', () =>
     selectModel(moveScope === 'house' ? undefined : 'house'),
   );
@@ -2143,7 +1929,7 @@ export function mountEditor(
     readStore();
     if (change) fit();
   }
-  mountProjects(
+  const projects = mountProjects(
     get('projects'),
     store,
     () => {
@@ -2200,7 +1986,7 @@ export function mountEditor(
     notify('Đã xuất house.json.');
   });
 
-  new ResizeObserver(() => {
+  const resizeObserver = new ResizeObserver(() => {
     const next: Point2D = [surface.clientWidth, surface.clientHeight];
     if (!next[0] || !next[1]) return;
     origin = [
@@ -2210,7 +1996,8 @@ export function mountEditor(
     size = next;
     if (needsFit || (mobile.layout.matches && fitted)) fit();
     else drawScene();
-  }).observe(surface);
+  });
+  resizeObserver.observe(surface);
   store.subscribe((change) => {
     if (change === 'replace') {
       multi = false;
@@ -2233,5 +2020,13 @@ export function mountEditor(
     fit,
     browseSamples,
     selectObject,
+    dispose() {
+      clearDraft();
+      globalEvents.abort();
+      resizeObserver.disconnect();
+      mobile.layout.removeEventListener('change', updateHint);
+      projects.dispose();
+      browseSamples.dispose();
+    },
   };
 }

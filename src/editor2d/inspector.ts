@@ -27,7 +27,7 @@ import { placementPanel } from './placement-panel';
 import { roomMeasurements } from '../schema/surfaces';
 import { stairStart, wallLength } from '../schema/geometry';
 import type { HouseFile, StairStyle } from '../schema/house-file';
-import { stairGeometryData } from '../view3d/geometry';
+import { stairGeometryData } from '../schema/model-geometry';
 import { DEFAULT_FINISH_COLORS, finishFor } from '../schema/finishes';
 import {
   changeWalls,
@@ -703,10 +703,17 @@ export function renderInspector(
       const visibility = () => {
         for (const key of ['railHeight', 'railSide', 'railColor']) {
           const control = form.elements.namedItem(key);
-          if (control instanceof HTMLElement)
-            control.closest('label')!.hidden =
+          if (control instanceof HTMLElement) {
+            const hidden =
               !rails.value ||
               (key === 'railColor' && rails.value !== 'traditional');
+            control.closest('label')!.hidden = hidden;
+            if (
+              control instanceof HTMLInputElement ||
+              control instanceof HTMLSelectElement
+            )
+              control.disabled = hidden;
+          }
         }
       };
       rails.addEventListener('change', visibility);
@@ -728,7 +735,7 @@ export function renderInspector(
         },
       });
       body.replaceChildren(
-        ...placementPanel(house, selection, commit),
+        ...placementPanel(house, selection, commit, context.levelId),
         form,
         colorPanel,
       );

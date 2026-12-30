@@ -1,4 +1,7 @@
-import { roomMeasurements } from '../schema/surfaces';
+import { levelPlan } from '../schema/level-plan';
+import { svgElement } from '../ui/svg';
+export { levelPlan } from '../schema/level-plan';
+export { svgElement } from '../ui/svg';
 import {
   siteOutline,
   siteMaterials,
@@ -6,8 +9,8 @@ import {
   stripAxes,
 } from '../schema/site';
 import type { SiteStrip } from '../schema/house-file';
-import { railLayout, stairWallSides } from '../view3d/rail-layout';
-import { stairTransform } from '../view3d/stair-layout';
+import { railLayout, stairWallSides } from '../schema/rail-layout';
+import { stairTransform } from '../schema/stair-layout';
 import {
   DEFAULT_RAIL_COLOR,
   furniturePreset,
@@ -22,7 +25,6 @@ import {
 } from '../schema/geometry';
 import type {
   FurnitureItem,
-  HouseFile,
   Level,
   Opening,
   Point2D,
@@ -30,7 +32,7 @@ import type {
   Stair,
   Wall,
 } from '../schema/house-file';
-import { stairFootprint, stairGeometryData } from '../view3d/geometry';
+import { stairFootprint, stairGeometryData } from '../schema/model-geometry';
 import type { Selection } from './edits';
 import { doorSwingSign, roomLabelLayout } from './geometry';
 
@@ -42,17 +44,6 @@ export function formatMeters(value: number): string {
 
 export function formatArea(value: number): string {
   return `${meters.format(value)} m²`;
-}
-
-export function svgElement<K extends keyof SVGElementTagNameMap>(
-  tag: K,
-  attributes: Record<string, string | number> = {},
-): SVGElementTagNameMap[K] {
-  const element = document.createElementNS('http://www.w3.org/2000/svg', tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    element.setAttribute(name, String(value));
-  }
-  return element;
 }
 
 export function line(
@@ -69,25 +60,6 @@ export function line(
     class: className,
     'stroke-width': width,
   });
-}
-
-export function levelPlan(house: HouseFile, levelId: string) {
-  const walls = house.walls.filter((wall) => wall.levelId === levelId);
-  const wallById = new Map(walls.map((wall) => [wall.id, wall]));
-  return {
-    walls,
-    wallById,
-    stairWalls: house.walls,
-    site: (house.site ?? []).filter((s) => s.levelId === levelId),
-    measurements: roomMeasurements(house),
-    rooms: house.rooms.filter((room) => room.levelId === levelId),
-    openings: house.openings.filter((opening) => wallById.has(opening.wallId)),
-    stairs: house.stairs.filter(
-      (stair) => stair.levelId === levelId || stair.toLevelId === levelId,
-    ),
-    furniture: house.furniture.filter((item) => item.levelId === levelId),
-    levels: house.levels,
-  };
 }
 
 export function siteSymbol(s: SiteStrip, pixel: number, selected = false) {
@@ -757,11 +729,15 @@ export function drawPlan(
       width,
     } = roomLabelLayout(room.polygon);
     const areaValue = plan.measurements.get(room.id)!.floorArea;
-    const fontSize = Math.min(
-      pixel * 13,
-      options?.compact ? 0.7 : 0.42,
-      Math.sqrt(areaValue) / 4,
-      width / 5,
+    const labelArea = Math.max(areaValue, roomArea(room));
+    const fontSize = Math.max(
+      0.06,
+      Math.min(
+        pixel * 13,
+        options?.compact ? 0.7 : 0.42,
+        Math.sqrt(labelArea) / 4,
+        width / 5,
+      ),
     );
     const label = svgElement('text', {
       x,

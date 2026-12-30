@@ -162,3 +162,32 @@ it('rotates just the stair footprint and rejects a run longer than the chosen ed
   expect(next.furniture).toBe(house.furniture);
   expect(fitToEdge(pieces, { ...options, offset: 3.01 }).fits).toBe(false);
 });
+
+it('filters stair alignment edges by the active editor level', () => {
+  const upperRoom: Room = {
+    ...room,
+    id: 'r2',
+    levelId: empty.levels[1]!.id,
+    name: 'Tầng 2',
+  };
+  const stair = {
+    id: 's1',
+    levelId,
+    toLevelId: empty.levels[1]!.id,
+    width: 1,
+    length: 3,
+    position: [1, 1] as [number, number],
+    rotationDeg: 0,
+    steps: 19,
+  };
+  const house = {
+    ...empty,
+    stairs: [stair],
+    rooms: [room, upperRoom],
+  };
+  const pieces = placementPieces(house, { kind: 'stairs', id: stair.id });
+  expect(
+    roomEdges(house.rooms, pieces[0]!, empty.levels[1]!.id)[0]?.room.id,
+  ).toBe('r2');
+  expect(roomEdges(house.rooms, pieces[0]!, levelId)[0]?.room.id).toBe('r');
+});

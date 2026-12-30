@@ -8,11 +8,11 @@ import {
   type Point2D,
 } from '../schema/house-file';
 import { slidingTravel, wallLength } from '../schema/geometry';
-import { openingFrameRail } from '../view3d/wall-panels';
+import { openingFrameRail } from '../schema/wall-panels';
 import { roomMeasurements } from '../schema/surfaces';
 import { roomFaces } from './room-topology';
 import { siteOutline } from '../schema/site';
-import { stairSolids } from '../view3d/stair-layout';
+import { stairSolids } from '../schema/stair-layout';
 import { changeStreetHeight, streetEntry } from '../schema/street-entry';
 import { generateSheets } from '../blueprint/sheets';
 import { defaultCut } from '../blueprint/plan';

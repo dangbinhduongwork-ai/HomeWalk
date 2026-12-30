@@ -15,10 +15,11 @@ export function placementPanel(
   house: HouseFile,
   selection: Selection,
   commit: (h: HouseFile) => boolean,
+  activeLevelId?: string,
 ) {
   const pieces = placementPieces(house, selection);
   if (!pieces.length) return [];
-  const edges = roomEdges(house.rooms, pieces[0]!);
+  const edges = roomEdges(house.rooms, pieces[0]!, activeLevelId);
   if (!edges.length) return [];
   const panel = document.createElement('details');
   panel.className = 'editor-placement';

@@ -36,8 +36,12 @@ export function placementPieces(
 }
 
 // Keep A -> B oriented so that local +Y (the cabinet front) faces into the room.
-export function roomEdges(rooms: Room[], primary: Piece): Edge[] {
-  const sameLevel = rooms.filter((r) => r.levelId === primary.levelId);
+export function roomEdges(
+  rooms: Room[],
+  primary: Piece,
+  levelId = primary.levelId,
+): Edge[] {
+  const sameLevel = rooms.filter((r) => r.levelId === levelId);
   const current = smallestRoomAt(sameLevel, primary.position);
   const edges = sameLevel.flatMap((room) => {
     const points = room.polygon;

@@ -1,6 +1,6 @@
 import type { HouseFile, Point2D } from '../schema/house-file';
 import { furnitureFootprint } from '../schema/furniture';
-import { stairFootprint } from '../view3d/geometry';
+import { stairFootprint } from '../schema/model-geometry';
 import { planBounds } from './geometry';
 import { furnitureCoord, furnitureSelection, type Selection } from './edits';
 

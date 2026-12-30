@@ -15,7 +15,7 @@ self.onmessage = async ({ data }: MessageEvent<File>) => {
       ? { house: parsed.data }
       : {
           error:
-            problem?.code === 'custom' && /[À-ỹ]/u.test(problem.message)
+            problem?.code === 'custom'
               ? problem.message
               : 'Tệp không đúng cấu trúc house.json phiên bản 1.',
         };

@@ -629,6 +629,24 @@ export function moveWallEndpoint(
   );
 }
 
+function openingsOverlapVertically(a: Opening, b: Opening): boolean {
+  return (
+    Math.min(a.sillHeight + a.height, b.sillHeight + b.height) -
+      Math.max(a.sillHeight, b.sillHeight) >
+    GEOMETRY_TOLERANCE
+  );
+}
+
+function roundOffsetInward(value: number, min: number, max: number): number {
+  const clamped = Math.max(min, Math.min(max, value));
+  const minMm = Math.ceil((min - GEOMETRY_TOLERANCE) * 1000) / 1000;
+  const maxMm = Math.floor((max + GEOMETRY_TOLERANCE) * 1000) / 1000;
+  if (minMm <= maxMm) {
+    return Math.max(minMm, Math.min(maxMm, roundMm(clamped)));
+  }
+  return clamped;
+}
+
 export function relocateWall(
   house: HouseFile,
   target: Wall,
@@ -679,6 +697,14 @@ export function relocateWall(
           end: attachment(w.end),
         }),
   );
+  if (
+    updated.some(
+      (w) =>
+        w.levelId === target.levelId && wallLength(w) <= GEOMETRY_TOLERANCE,
+    )
+  ) {
+    return house;
+  }
   return changeWalls(house, updated, target.levelId);
 }
 
@@ -703,7 +729,12 @@ export function moveOpeningOnWall(
   let minOffset = half;
   let maxOffset = length - half;
   for (const sibling of house.openings) {
-    if (sibling.wallId !== wall.id || sibling.id === opening.id) continue;
+    if (
+      sibling.wallId !== wall.id ||
+      sibling.id === opening.id ||
+      !openingsOverlapVertically(opening, sibling)
+    )
+      continue;
     if (sibling.offset <= opening.offset) {
       minOffset = Math.max(
         minOffset,
@@ -717,9 +748,7 @@ export function moveOpeningOnWall(
     }
   }
   if (minOffset > maxOffset + GEOMETRY_TOLERANCE) return house;
-  const clamped = Math.max(minOffset, Math.min(maxOffset, rawOffset));
-  const nextOffset =
-    Math.round(Math.max(minOffset, Math.min(maxOffset, clamped)) * 1000) / 1000;
+  const nextOffset = roundOffsetInward(rawOffset, minOffset, maxOffset);
   return {
     ...house,
     openings: house.openings.map((item) =>
@@ -839,8 +868,12 @@ export function duplicateSelection(
     const wall = house.walls.find(({ id }) => id === opening.wallId);
     if (!wall) return undefined;
     const length = wallLength(wall);
+    const half = opening.width / 2;
     const siblings = house.openings
-      .filter((entry) => entry.wallId === wall.id)
+      .filter(
+        (entry) =>
+          entry.wallId === wall.id && openingsOverlapVertically(opening, entry),
+      )
       .sort((a, b) => a.offset - b.offset);
 
     const candidates: number[] = [];
@@ -849,19 +882,23 @@ export function duplicateSelection(
       const left = entry.offset - entry.width / 2;
       const right = entry.offset + entry.width / 2;
       if (left - cursor >= opening.width - GEOMETRY_TOLERANCE) {
-        candidates.push(cursor + opening.width / 2);
-        candidates.push(left - opening.width / 2);
+        const min = cursor + half;
+        const max = left - half;
+        candidates.push(roundOffsetInward(min, min, max));
+        candidates.push(roundOffsetInward(max, min, max));
       }
       cursor = Math.max(cursor, right);
     }
     if (length - cursor >= opening.width - GEOMETRY_TOLERANCE) {
-      candidates.push(cursor + opening.width / 2);
+      const min = cursor + half;
+      const max = length - half;
+      candidates.push(roundOffsetInward(min, min, max));
     }
     if (!candidates.length) return undefined;
     candidates.sort(
       (a, b) => Math.abs(a - opening.offset) - Math.abs(b - opening.offset),
     );
-    const nextOffset = roundMm(candidates[0]!);
+    const nextOffset = candidates[0]!;
     const copy: Opening = {
       ...opening,
       id: nextId(house.openings, 'cua'),

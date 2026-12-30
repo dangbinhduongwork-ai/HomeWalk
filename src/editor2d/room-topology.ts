@@ -83,22 +83,40 @@ function insetSides(start: Point2D, end: Point2D, walls: Wall[]) {
   return sides;
 }
 
+function signedArea(polygon: Point2D[]): number {
+  let area = 0;
+  for (let i = 0; i < polygon.length - 1; i++) {
+    const [x1, y1] = polygon[i]!;
+    const [x2, y2] = polygon[i + 1]!;
+    area += x1 * y2 - y1 * x2;
+  }
+  return area / 2;
+}
+
 // Faces are traversed with the room to the left of each oriented wall.
 function interior(center: Point2D[], walls: Wall[]): Point2D[] {
   const sides = center
     .slice(0, -1)
     .flatMap((a, i) => insetSides(a, center[i + 1]!, walls));
   const points: Point2D[] = [];
+  const startIdx: number[] = [];
+  const endIdx: number[] = [];
   for (const [i, side] of sides.entries()) {
-    const last = sides.at(i - 1)!;
+    const prev = (i - 1 + sides.length) % sides.length;
+    const last = sides[prev]!;
     const det = last.dx * side.dy - last.dy * side.dx;
     if (Math.abs(det) < EPS) {
-      points.push(last.end, side.start);
+      endIdx[prev] = points.length;
+      points.push(last.end);
+      startIdx[i] = points.length;
+      points.push(side.start);
       continue;
     }
     const x = side.start[0] - last.end[0],
       y = side.start[1] - last.end[1];
     const offset = (x * side.dy - y * side.dx) / det;
+    endIdx[prev] = points.length;
+    startIdx[i] = points.length;
     points.push([
       last.end[0] + offset * last.dx,
       last.end[1] + offset * last.dy,
@@ -108,14 +126,13 @@ function interior(center: Point2D[], walls: Wall[]): Point2D[] {
   points.push(points[0]!);
   if (!isSimpleRoom(points)) return [];
   // Reject collapsed or inverted strips when wall thickness exceeds the room.
+  if (signedArea(points) <= EPS) return [];
   if (
-    sides.length === points.length - 1 &&
-    sides.some(
-      ({ dx, dy }, i) =>
-        (points[i + 1]![0] - points[i]![0]) * dx +
-          (points[i + 1]![1] - points[i]![1]) * dy <=
-        EPS,
-    )
+    sides.some(({ dx, dy }, i) => {
+      const a = points[startIdx[i]!]!;
+      const b = points[endIdx[i]!]!;
+      return (b[0] - a[0]) * dx + (b[1] - a[1]) * dy <= EPS;
+    })
   )
     return [];
   return points;

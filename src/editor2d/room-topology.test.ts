@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import sample from '../../public/samples/nha-ong-5x20.json';
+import type { Wall } from '../schema/house-file';
 import { parseHouseFile, houseFileSchema } from '../schema/house-file';
 import { roomArea, wallLength } from '../schema/geometry';
 import { sharedSpan, overlapArea } from '../schema/polygons';
@@ -10,6 +11,7 @@ import {
   removeSelection,
   moveWall,
 } from './edits';
+import { roomFaces } from './room-topology';
 import { emptyHouse } from './house-store';
 import { measureHouse } from '../takeoff/quantities';
 const level = 'tang-1';
@@ -141,4 +143,50 @@ it('does not create a redundant segment or a box with no clear floor', () => {
     end: [1, 0] as [number, number],
   };
   expect(changeWalls(h, [...h.walls, duplicate], level)).toEqual(h);
+});
+
+it('rejects collapsed or inverted room polygons with stepped wall thicknesses', () => {
+  const walls: Wall[] = [
+    {
+      id: 't1',
+      levelId: level,
+      start: [0, 0],
+      end: [2, 0],
+      thickness: 0.5,
+      material: 'gach',
+    },
+    {
+      id: 't2',
+      levelId: level,
+      start: [2, 0],
+      end: [4, 0],
+      thickness: 0.6,
+      material: 'gach',
+    },
+    {
+      id: 'r',
+      levelId: level,
+      start: [4, 0],
+      end: [4, 0.3],
+      thickness: 0.2,
+      material: 'gach',
+    },
+    {
+      id: 'b',
+      levelId: level,
+      start: [4, 0.3],
+      end: [0, 0.3],
+      thickness: 0.3,
+      material: 'gach',
+    },
+    {
+      id: 'l',
+      levelId: level,
+      start: [0, 0.3],
+      end: [0, 0],
+      thickness: 0.2,
+      material: 'gach',
+    },
+  ];
+  expect(roomFaces(walls)).toEqual([]);
 });

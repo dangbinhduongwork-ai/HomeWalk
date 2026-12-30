@@ -18,9 +18,9 @@ import {
 } from './edits';
 import { kitchenLayout, kitchenSets } from './kitchen';
 import { furnitureFootprint } from '../schema/furniture';
-import { stairGeometryData } from '../view3d/geometry';
+import { stairGeometryData } from '../schema/model-geometry';
 import { railPaths } from '../view3d/railing';
-import { stairSolids, stairTravel } from '../view3d/stair-layout';
+import { stairSolids, stairTravel } from '../schema/stair-layout';
 import { planting } from '../view3d/landscape';
 import { HouseScene } from '../view3d/house-scene';
 import { furnitureBarriers, isBlocked } from '../view3d/walk/collision';

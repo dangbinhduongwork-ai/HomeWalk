@@ -1,6 +1,6 @@
 import type { Level, Point2D, Stair } from '../schema/house-file';
 import { stairStart, GEOMETRY_TOLERANCE } from '../schema/geometry';
-import { stairTransform, stairTravel } from '../view3d/stair-layout';
+import { stairTransform, stairTravel } from '../schema/stair-layout';
 
 export type StairPivot = 'center' | 'from' | 'to';
 

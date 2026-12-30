@@ -67,11 +67,13 @@ type Change = 'edit' | 'replace' | 'history';
 
 export class HouseStore {
   #house: HouseFile;
+  #encoded: string;
   #initialized = false;
   #past: HouseFile[] = [];
   #future: HouseFile[] = [];
   #listeners = new Set<(change: Change) => void>();
   #storage?: Storage;
+  #storageBlocked = false;
   #saveStatus: 'idle' | 'saved' | 'failed' | 'conflict' = 'idle';
   #lastRaw: string | null = null;
   #invalidSource = false;
@@ -84,6 +86,18 @@ export class HouseStore {
       return readRecovery(this.#storage?.getItem(RECOVERY_KEY) ?? null);
     } catch {
       return [];
+    }
+  }
+  removeRecovery(date: number, json: string): boolean {
+    if (!this.#storage || this.#storageBlocked) return false;
+    try {
+      const next = this.recovery.filter(
+        (entry) => !(entry.date === date && entry.json === json),
+      );
+      this.#storage.setItem(RECOVERY_KEY, JSON.stringify(next));
+      return true;
+    } catch {
+      return false;
     }
   }
   get invalidSource() {
@@ -102,9 +116,11 @@ export class HouseStore {
         this.#saveStatus = 'saved';
       }
     } catch {
-      this.#invalidSource = this.#lastRaw !== null;
+      if (this.#lastRaw !== null) this.#invalidSource = true;
+      else this.#storageBlocked = true;
       this.#saveStatus = 'failed';
     }
+    this.#encoded = encodeHouse(this.#house);
     freeze(this.#house);
   }
 
@@ -146,8 +162,7 @@ export class HouseStore {
     this.#lastError = '';
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
-      if (issue?.code === 'custom' && /[À-ỹ]/u.test(issue.message))
-        this.#lastError = issue.message;
+      if (issue?.code === 'custom') this.#lastError = issue.message;
       return false;
     }
     return this.#accept(parsed.data, change);
@@ -185,13 +200,19 @@ export class HouseStore {
   }
 
   #accept(house: HouseFile, change: 'replace' | 'edit') {
-    if (encodeHouse(house) === encodeHouse(this.#house)) return true;
+    const nextEncoded = encodeHouse(house);
+    if (
+      nextEncoded === this.#encoded &&
+      !this.#invalidSource &&
+      (!this.#storage || this.#storageBlocked || this.#saveStatus === 'saved')
+    )
+      return true;
 
     if (change === 'replace' && !this.#backup()) return false;
     this.#past.push(this.#house);
     if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
     this.#future = [];
-    this.#publish(house, change);
+    this.#publish(house, change, nextEncoded);
     return true;
   }
 
@@ -214,41 +235,58 @@ export class HouseStore {
   #backup(): boolean {
     if (
       !this.#storage ||
-      (!this.#invalidSource &&
-        encodeHouse(this.#house) === encodeHouse(emptyHouse()))
+      this.#storageBlocked ||
+      (!this.#invalidSource && this.#encoded === encodeHouse(emptyHouse()))
     )
       return true;
+    const json = this.invalidSource ?? JSON.stringify(this.#house);
+    let previous: Recovery[];
     try {
-      const json = this.invalidSource ?? JSON.stringify(this.#house);
-      const previous = readRecovery(this.#storage.getItem(RECOVERY_KEY));
-      const next = [
-        { date: Date.now(), json },
-        ...previous.filter((entry) => entry.json !== json),
-      ].slice(0, RECOVERY_LIMIT);
-      this.#storage.setItem(RECOVERY_KEY, JSON.stringify(next));
-      this.#invalidSource = false;
-      return true;
+      previous = readRecovery(this.#storage.getItem(RECOVERY_KEY));
     } catch {
-      this.#lastError =
-        'Không thể sao lưu bản hiện tại. Hãy xuất JSON rồi kiểm tra dung lượng trình duyệt.';
-      return false;
+      previous = [];
     }
+    const candidates = [
+      { date: Date.now(), json },
+      ...previous.filter((entry) => entry.json !== json),
+    ].slice(0, RECOVERY_LIMIT);
+    for (let keep = candidates.length; keep >= 1; keep--) {
+      try {
+        this.#storage.setItem(
+          RECOVERY_KEY,
+          JSON.stringify(candidates.slice(0, keep)),
+        );
+        this.#invalidSource = false;
+        return true;
+      } catch {
+        // Retry by evicting the oldest recovery entries when quota is tight.
+      }
+    }
+    this.#lastError =
+      'Không thể sao lưu bản hiện tại. Hãy xuất JSON rồi kiểm tra dung lượng trình duyệt.';
+    return false;
   }
 
-  #publish(house: HouseFile, change: Change): void {
+  #publish(
+    house: HouseFile,
+    change: Change,
+    encoded: string = encodeHouse(house),
+  ): void {
     this.#initialized = true;
     freeze(house);
     this.#house = house;
+    this.#encoded = encoded;
     try {
-      if (
+      if (this.#storageBlocked) {
+        this.#saveStatus = 'failed';
+      } else if (
         this.#storage &&
         this.#storage.getItem(AUTOSAVE_KEY) !== this.#lastRaw
       ) {
         this.#saveStatus = 'conflict';
       } else if (this.#storage && (!this.#invalidSource || this.#backup())) {
-        const json = encodeHouse(house);
-        this.#storage.setItem(AUTOSAVE_KEY, json);
-        this.#lastRaw = json;
+        this.#storage.setItem(AUTOSAVE_KEY, encoded);
+        this.#lastRaw = encoded;
         this.#saveStatus = 'saved';
       } else this.#saveStatus = 'failed';
     } catch {

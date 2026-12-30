@@ -28,11 +28,16 @@ import {
 } from './edits';
 import { AUTOSAVE_KEY, encodeHouse, HouseStore } from './house-store';
 
-function createStorage() {
+function createStorage(): {
+  getItem: (key: string) => string | null;
+  setItem: (key: string, value: string) => void;
+} {
   const data = new Map<string, string>();
   return {
     getItem: (key: string) => data.get(key) ?? null,
-    setItem: (key: string, value: string) => data.set(key, value),
+    setItem: (key: string, value: string) => {
+      data.set(key, value);
+    },
   };
 }
 
@@ -476,4 +481,115 @@ it('keeps the ten newest distinct automatic backups after reloading', () => {
   expect(saved).toHaveLength(10);
   expect(JSON.parse(saved[0]!.json).meta.name).toBe('A11');
   expect(JSON.parse(saved[9]!.json).meta.name).toBe('A2');
+});
+
+it('recovers from corrupted recovery storage and evicts old backups under quota pressure', () => {
+  const storage = createStorage();
+  storage.setItem('homewalk.recovery.v1', '{not-json');
+  const store = new HouseStore(storage);
+  const first = { ...store.house, meta: { ...store.house.meta, name: 'A' } };
+  expect(store.commit(first)).toBe(true);
+  const second = { ...first, meta: { ...first.meta, name: 'B' } };
+  expect(store.commit(second, 'replace')).toBe(true);
+  expect(store.recovery).toHaveLength(1);
+  expect(JSON.parse(store.recovery[0]!.json).meta.name).toBe('A');
+
+  // Seed more backups, then impose a tight quota that fits fewer entries.
+  const third = { ...second, meta: { ...second.meta, name: 'C' } };
+  expect(store.commit(third, 'replace')).toBe(true);
+  expect(store.recovery).toHaveLength(2);
+  const originalSet = storage.setItem;
+  let quotaBytes = 0;
+  storage.setItem = (key: string, value: string) => {
+    if (key === 'homewalk.recovery.v1' && value.length > quotaBytes) {
+      throw new Error('QuotaExceededError');
+    }
+    originalSet(key, value);
+  };
+  const singleEntrySize = JSON.stringify([store.recovery[0]]).length + 60;
+  quotaBytes = singleEntrySize;
+  const fourth = { ...third, meta: { ...third.meta, name: 'D' } };
+  expect(store.commit(fourth, 'replace')).toBe(true);
+  expect(store.house.meta.name).toBe('D');
+  expect(store.recovery).toHaveLength(1);
+  expect(JSON.parse(store.recovery[0]!.json).meta.name).toBe('C');
+  const entry = store.recovery[0]!;
+  expect(store.removeRecovery(entry.date, entry.json)).toBe(true);
+  expect(store.recovery).toHaveLength(0);
+});
+
+it('allows replacements when storage access is blocked and clears corrupt autosave with an empty house', () => {
+  const blocked = {
+    getItem: () => {
+      throw new Error('SecurityError');
+    },
+    setItem: () => {
+      throw new Error('SecurityError');
+    },
+  };
+  const blockedStore = new HouseStore(blocked);
+  expect(blockedStore.saveStatus).toBe('failed');
+  expect(
+    blockedStore.commit(
+      {
+        ...blockedStore.house,
+        meta: { ...blockedStore.house.meta, name: 'X' },
+      },
+      'replace',
+    ),
+  ).toBe(true);
+  expect(blockedStore.house.meta.name).toBe('X');
+
+  const storage = createStorage();
+  storage.setItem(AUTOSAVE_KEY, '{broken');
+  const store = new HouseStore(storage);
+  expect(store.invalidSource).toBe('{broken');
+  expect(store.saveStatus).toBe('failed');
+  expect(store.commit(store.house, 'replace')).toBe(true);
+  expect(store.invalidSource).toBeNull();
+  expect(store.saveStatus).toBe('saved');
+  expect(store.recovery[0]?.json).toBe('{broken');
+});
+
+it('keeps angled-wall opening moves and duplicates inside fractional-mm bounds and supports stacked openings', () => {
+  const base = new HouseStore().house;
+  const wall: Wall = {
+    id: 'w-angle',
+    levelId: 'tang-1',
+    start: [0, 0],
+    end: [2, 3],
+    thickness: 0.2,
+    material: 'gach',
+  };
+  const door = {
+    id: 'd1',
+    wallId: wall.id,
+    type: 'door' as const,
+    offset: 1.5,
+    width: 0.9,
+    height: 2.0,
+    sillHeight: 0,
+    doorSwing: 'inward' as const,
+    doorStyle: 'solid' as const,
+  };
+  const transom = {
+    id: 'w1',
+    wallId: wall.id,
+    type: 'window' as const,
+    offset: 1.5,
+    width: 0.9,
+    height: 0.6,
+    sillHeight: 2.2,
+  };
+  const h = { ...base, walls: [wall], openings: [door, transom] };
+  const movedDoor = moveOpeningOnWall(h, door.id, 100);
+  expect(houseFileSchema.safeParse(movedDoor).success).toBe(true);
+  const dup = duplicateSelection(movedDoor, { kind: 'openings', id: door.id });
+  expect(dup && houseFileSchema.safeParse(dup.house).success).toBe(true);
+  // Moving the stacked transom horizontally over the door succeeds because heights do not overlap.
+  const slidTransom = moveOpeningOnWall(h, transom.id, 1.8);
+  expect(slidTransom.openings.find((o) => o.id === transom.id)?.offset).toBe(
+    1.8,
+  );
+  expect(houseFileSchema.safeParse(slidTransom).success).toBe(true);
 });
