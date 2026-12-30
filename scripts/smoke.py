@@ -23,6 +23,12 @@ class StaticApp(SimpleHTTPRequestHandler):
             self.path = self.path[len("/HomeWalk"):]
         super().do_GET()
 
+    def copyfile(self, source, outputfile):
+        try:
+            super().copyfile(source, outputfile)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def log_message(self, *args):
         pass
 
@@ -276,7 +282,22 @@ def mobile(browser, base):
     expect(quality).to_have_value('medium')
     previous = page.locator('.walk-location').text_content()
     page.tap(".walk-fullscreen")
-    page.set_viewport_size({"width": 844, "height": 390})
+    try:
+        page.set_viewport_size({"width": 844, "height": 390})
+    except Exception as err:
+        if "setWindowBounds" not in str(err):
+            raise
+        cdp = context.new_cdp_session(page)
+        cdp.send(
+            "Emulation.setDeviceMetricsOverride",
+            {
+                "width": 844,
+                "height": 390,
+                "deviceScaleFactor": 2,
+                "mobile": True,
+                "screenOrientation": {"type": "landscapePrimary", "angle": 90},
+            },
+        )
     expect(page.locator(".walk-fullscreen")).to_contain_text("Thoát")
     page.evaluate("""() => {
         const gl=document.querySelector('#walk canvas').getContext('webgl2');
