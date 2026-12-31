@@ -36,6 +36,7 @@ export function bindPinch(
   point: (event: PointerEvent) => Point2D,
   cancel: () => void,
   change: (prev: Pair, next: Pair) => void,
+  signal?: AbortSignal,
 ) {
   const fingers = new Map<number, Point2D>();
   let pinching = false;
@@ -57,7 +58,7 @@ export function bindPinch(
         cancel();
       }
     },
-    true,
+    { capture: true, signal },
   );
   surface.addEventListener(
     'pointermove',
@@ -69,7 +70,7 @@ export function bindPinch(
       event.stopImmediatePropagation();
       if (previous) change(previous, pair());
     },
-    true,
+    { capture: true, signal },
   );
   function release(event: PointerEvent) {
     if (!fingers.delete(event.pointerId) || !pinching) return;
@@ -81,5 +82,5 @@ export function bindPinch(
     'pointercancel',
     'lostpointercapture',
   ] as const)
-    surface.addEventListener(type, release, true);
+    surface.addEventListener(type, release, { capture: true, signal });
 }

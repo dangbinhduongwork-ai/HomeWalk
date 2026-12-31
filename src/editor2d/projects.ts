@@ -2,7 +2,7 @@ import type { Selection } from './edits';
 import { emptyHouse, encodeHouse, type HouseStore } from './house-store';
 import './projects.css';
 
-type Design = {
+export type Design = {
   id: string;
   name: string;
   date: number;
@@ -11,29 +11,59 @@ type Design = {
   rooms?: number;
 };
 
-async function access<T>(
+export async function accessProjectsDb<T>(
   mode: IDBTransactionMode,
   operation: (store: IDBObjectStore) => IDBRequest<T>,
-) {
+  factory: IDBFactory | undefined = globalThis.indexedDB,
+): Promise<T> {
+  if (!factory) throw new Error('IndexedDB is unavailable');
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('homewalk.projects', 1);
-    request.onupgradeneeded = () =>
-      request.result.createObjectStore('designs', { keyPath: 'id' });
+    const request = factory.open('homewalk.projects', 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains('designs')) {
+        request.result.createObjectStore('designs', { keyPath: 'id' });
+      }
+    };
     request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    request.onerror = () =>
+      reject(request.error ?? new Error('Failed to open IndexedDB'));
+    request.onblocked = () =>
+      reject(new Error('IndexedDB upgrade blocked by another tab'));
   });
   try {
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction('designs', mode);
-      const request = operation(tx.objectStore('designs'));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onabort = () => reject(tx.error);
+      let request: IDBRequest<T> | undefined;
+      tx.oncomplete = () => resolve(request!.result);
+      tx.onabort = () =>
+        reject(
+          tx.error ??
+            request?.error ??
+            new Error('IndexedDB transaction aborted'),
+        );
+      tx.onerror = () =>
+        reject(
+          tx.error ??
+            request?.error ??
+            new Error('IndexedDB transaction failed'),
+        );
+      try {
+        request = operation(tx.objectStore('designs'));
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      request.onerror = () =>
+        reject(
+          request?.error ?? tx.error ?? new Error('IndexedDB request failed'),
+        );
     });
   } finally {
     db.close();
   }
 }
-function isDesign(value: unknown): value is Design {
+
+export function isDesign(value: unknown): value is Design {
   return (
     typeof value === 'object' &&
     value !== null &&
@@ -54,7 +84,7 @@ function isDesign(value: unknown): value is Design {
   );
 }
 
-function summarizeHouseJson(
+export function summarizeHouseJson(
   json: string,
 ): { name?: string; levels: number; rooms: number } | undefined {
   try {
@@ -173,7 +203,7 @@ export function mountProjects(
           return;
         }
         try {
-          await access('readwrite', (s) => s.delete(design.id));
+          await accessProjectsDb('readwrite', (s) => s.delete(design.id));
           await refresh();
         } catch {
           output.textContent = 'Không xóa được bản lưu.';
@@ -202,7 +232,9 @@ export function mountProjects(
     if (!backups.childElementCount)
       backups.textContent = 'Chưa có bản sao tự động.';
     try {
-      const entries: unknown[] = await access('readonly', (s) => s.getAll());
+      const entries: unknown[] = await accessProjectsDb('readonly', (s) =>
+        s.getAll(),
+      );
       const designs = entries.filter(isDesign).sort((a, b) => b.date - a.date);
       list.replaceChildren(...designs.map((d) => row(d.json, d.date, d)));
       if (!designs.length) list.textContent = 'Chưa có bản lưu riêng.';
@@ -281,7 +313,7 @@ export function mountProjects(
         levels: store.house.levels.length,
         rooms: store.house.rooms.length,
       };
-      await access('readwrite', (s) => s.add(design));
+      await accessProjectsDb('readwrite', (s) => s.add(design));
       output.textContent = 'Đã lưu “' + name + '”.';
       await refresh();
     } catch {

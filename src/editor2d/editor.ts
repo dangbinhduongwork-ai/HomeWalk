@@ -1,82 +1,53 @@
-import { renderEditorOverlay } from './editor-overlay';
-import { bindEditorShortcuts } from './editor-shortcuts';
 import { polygonBounds } from '../schema/polygons';
 import {
-  wallAt,
-  targetAt,
-  planDraft,
-  type PlanDrag,
-} from './plan-interactions';
-import {
-  boxSelection,
-  inside,
-  movePlan,
-  regionBetween,
-  type MoveScope,
-} from './plan-move';
-import { showMovePanel } from './move-panel';
-import { sitePanel, type SiteMode } from './site-panel';
-import {
-  draggedAngle,
-  rotateStair,
-  rotationHandle,
-  stairPivotPoint,
-  type StairPivot,
-} from './stair-rotation';
-import { makeStrip } from './site-layout';
-import { siteAt, siteCaption } from '../schema/site';
-import { createActionButton } from './property-form';
-import { bindPinch, pinchView } from './touch-zoom';
-import { kitchenForm } from './design-fields';
-import { defaultKitchen, kitchenLayout, kitchenSets } from './kitchen';
-import { FURNITURE_PRESETS, furniturePreset } from '../schema/furniture';
-import { pointsCoincide, wallLength } from '../schema/geometry';
+  alignmentGuides,
+  constrainAngle,
+  planBounds,
+  roundToGrid,
+  snapPoint,
+} from './geometry';
+import { wallAt } from './plan-interactions';
+import { inside, movePlan, type MoveScope } from './plan-move';
+import { rotationHandle, type StairPivot } from './stair-rotation';
+import { defaultKitchen } from './kitchen';
 import type {
   FurnitureItem,
   HouseFile,
   Point2D,
   Wall,
 } from '../schema/house-file';
+import { handlePlanClick } from './editor-click';
+import { syncEditorInspector } from './editor-inspector-sync';
+import { renderEditorOverlay } from './editor-overlay';
+import { bindEditorPointer } from './editor-pointer';
+import { bindEditorShortcuts } from './editor-shortcuts';
+import {
+  computeEditorHint,
+  placementItems,
+  placementKind,
+  renderEditorToolOptions,
+} from './editor-tool-options';
 import { mountEditorUI, tools } from './editor-ui';
 import type { Tool } from './editor-ui';
 import {
   addLevel,
-  addRoomBox,
-  attachFurniture,
-  changeWalls,
   duplicateLevel,
   duplicateSelection,
-  selectedIds,
   furnitureSelection,
-  translateFurniture,
   pasteFurniture,
-  newFurniture,
-  newOpening,
-  newRoom,
-  newStair,
-  nextId,
-  removeLevel,
   removeSelection,
-  splitWall,
+  selectedIds,
+  translateFurniture,
 } from './edits';
 import type { Selection } from './edits';
 import { drawPlan, formatMeters, levelPlan, svgElement } from './floor-plan';
-import { mountTraceImage } from './trace-image';
 import type { DrawPlanOptions } from './floor-plan';
-import {
-  alignmentGuides,
-  constrainAngle,
-  planBounds,
-  smallestRoomAt,
-  snapPoint,
-  roundToGrid,
-} from './geometry';
-import { roomFaces } from './room-topology';
-import { mountProjects, downloadJson } from './projects';
-import { mountSamples } from './samples';
 import { encodeHouse, HouseStore } from './house-store';
-import { renderInspector, STAIR_STYLES } from './inspector';
 import type { EditorDefaults } from './inspector';
+import { downloadJson, mountProjects } from './projects';
+import { mountSamples } from './samples';
+import type { SiteMode } from './site-panel';
+import { mountTraceImage } from './trace-image';
 import './editor.css';
 import './mobile.css';
 
@@ -187,7 +158,6 @@ export function mountEditor(
     .addEventListener('click', () => get('export').click());
   let fitHouseOnly = false;
   let fitted = true;
-  let pendingTouch: number | undefined;
   let space = false;
   let shiftDown = false;
   let showDimensions = true;
@@ -202,19 +172,7 @@ export function mountEditor(
     drawScene,
     notify,
   );
-  let pan: { pointerId: number; at: Point2D; origin: Point2D } | undefined;
   let moveScope: MoveScope | undefined;
-  let boxDrag:
-    | {
-        kind: 'marquee' | 'move';
-        pointerId: number;
-        startWorld: Point2D;
-        startScreen: Point2D;
-        end?: Point2D;
-        offset?: Point2D;
-      }
-    | undefined;
-  let drag: PlanDrag | undefined;
   let defaults: EditorDefaults = {
     wallThickness: 0.2,
     wallMaterial: 'gach',
@@ -237,7 +195,6 @@ export function mountEditor(
     moveScope = undefined;
     multi = false;
     tool = next;
-    pendingTouch = undefined;
     toolOptions.scrollLeft = 0;
     if (next === 'site') siteMode = 'front';
     if (
@@ -289,21 +246,16 @@ export function mountEditor(
     return { point: snapped, guides };
   }
 
-  function placementKind() {
-    return tool === 'kitchen'
-      ? kitchenKind
-      : tool === 'garden'
-        ? gardenKind
-        : tool === 'person'
-          ? 'person'
-          : defaults.furnitureKind;
-  }
   function placement(point: Point2D) {
-    const kind = placementKind();
-    return kitchenSets.some((set) => set.kind === kind)
-      ? kitchenLayout(store.house, levelId, kind, point, kitchenDimensions)
-      : [newFurniture(store.house, levelId, kind, point)];
+    const kind = placementKind(
+      tool,
+      kitchenKind,
+      gardenKind,
+      defaults.furnitureKind,
+    );
+    return placementItems(store.house, levelId, kind, point, kitchenDimensions);
   }
+
   function sitePoint(point: Point2D): Point2D {
     const snapped: Point2D = [
       roundToGrid(point[0], gridStep),
@@ -313,115 +265,50 @@ export function mountEditor(
       ? constrainAngle(start, snapped, 45, gridStep)
       : snapped;
   }
-  function renderToolOptions(): void {
-    if (tool === 'site' && levelId) {
-      toolOptions.hidden = false;
-      const modes = [
-        ['front', 'Đường trước nhà'],
-        ['road', 'Vẽ đường'],
-        ['yard', 'Vẽ nền sân'],
-        ['ramp', 'Vẽ dốc'],
-      ] as const;
-      toolOptions.replaceChildren(
-        ...modes.map(([mode, title]) => {
-          const button = createActionButton(title, 'editor-pill', () => {
-            siteMode = mode;
-            selection = start = pointer = undefined;
-            message = '';
-            render();
-            surface.focus({ preventScroll: true });
-          });
-          button.setAttribute('aria-pressed', String(mode === siteMode));
-          return button;
-        }),
-      );
-      const help = document.createElement('span');
-      help.className = 'editor-subbar-label';
-      help.textContent =
-        siteMode === 'front'
-          ? 'Chỉnh cao độ tại Thuộc tính'
-          : 'Bấm hai điểm trên đường tim · Shift gióng góc';
-      toolOptions.append(help);
-      return;
-    }
-    if (
-      !levelId ||
-      !['stair', 'furniture', 'kitchen', 'garden'].includes(tool)
-    ) {
-      toolOptions.hidden = true;
-      toolOptions.replaceChildren();
-      return;
-    }
-    toolOptions.hidden = false;
-    const label = document.createElement('span');
-    label.className = 'editor-subbar-label';
-    const pills: HTMLElement[] = [label];
-    if (tool === 'stair') {
-      label.textContent = 'Kiểu cầu thang:';
-      for (const { value, label: text } of STAIR_STYLES) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'editor-pill';
-        btn.textContent = text;
-        btn.setAttribute('aria-pressed', String(defaults.stairStyle === value));
-        btn.addEventListener('click', () => {
-          defaults = { ...defaults, stairStyle: value };
-          renderToolOptions();
-          drawOverlay();
-        });
-        pills.push(btn);
-      }
-    } else {
-      label.textContent =
-        tool === 'kitchen'
-          ? 'Nhà bếp'
-          : tool === 'garden'
-            ? 'Sân vườn'
-            : 'Đồ nội thất';
-      const category =
-        tool === 'kitchen' || tool === 'garden' ? tool : undefined;
-      const catalogue = FURNITURE_PRESETS.filter(
-        (p) => p.kind !== 'person' && p.category === category,
-      );
-      for (const { kind, label: text } of tool === 'kitchen'
-        ? [...kitchenSets, ...catalogue]
-        : catalogue) {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'editor-pill';
-        btn.textContent = text;
-        btn.setAttribute('aria-pressed', String(placementKind() === kind));
-        btn.addEventListener('click', () => {
-          if (tool === 'kitchen') kitchenKind = kind;
-          else if (tool === 'garden') gardenKind = kind;
-          else defaults = { ...defaults, furnitureKind: kind };
-          if (tool === 'kitchen') {
-            render();
-            return;
-          }
-          renderToolOptions();
-          drawOverlay();
-        });
-        pills.push(btn);
-      }
-    }
-    toolOptions.replaceChildren(...pills);
-  }
 
-  // Move the existing SVG layers while dragging. Rebuild geometry and store
-  // a single history entry on release. A trace image stays fixed for alignment.
-  function previewShift() {
-    if (!boxDrag?.offset) return;
-    const transform = 'translate(' + boxDrag.offset.join(' ') + ')';
-    layers.content.setAttribute('transform', transform);
-    if (moveScope === 'house')
-      layers.underlayLayer.setAttribute('transform', transform);
+  function renderToolOptions(): void {
+    renderEditorToolOptions({
+      toolOptions,
+      surface,
+      levelId,
+      tool,
+      siteMode,
+      kitchenKind,
+      gardenKind,
+      defaults,
+      onSelectSiteMode(mode) {
+        siteMode = mode;
+        selection = start = pointer = undefined;
+        message = '';
+        render();
+      },
+      onSelectStairStyle(style) {
+        defaults = { ...defaults, stairStyle: style };
+        renderToolOptions();
+        drawOverlay();
+      },
+      onSelectKitchenKind(kind) {
+        kitchenKind = kind;
+        render();
+      },
+      onSelectGardenKind(kind) {
+        gardenKind = kind;
+        renderToolOptions();
+        drawOverlay();
+      },
+      onSelectFurnitureKind(kind) {
+        defaults = { ...defaults, furnitureKind: kind };
+        renderToolOptions();
+        drawOverlay();
+      },
+    });
   }
 
   function selectedStair() {
     if (tool !== 'select' || selection?.kind !== 'stairs') return;
     return plan.stairs.find((s) => s.id === selection?.id);
   }
+
   function rotationHit(point: Point2D, touch = false) {
     const stair = selectedStair();
     if (!stair) return;
@@ -429,6 +316,130 @@ export function mountEditor(
     if (Math.hypot(point[0] - x, point[1] - y) * scale <= (touch ? 22 : 16))
       return stair;
   }
+
+  function clickPlan(point: Point2D): void {
+    handlePlanClick(point, {
+      store,
+      levelId,
+      tool,
+      siteMode,
+      scale,
+      gridStep,
+      plan,
+      defaults,
+      getStart: () => start,
+      setStart: (next) => {
+        start = next;
+      },
+      getMeasureEnd: () => measureEnd,
+      setMeasureEnd: (next) => {
+        measureEnd = next;
+      },
+      setTool: (next) => {
+        tool = next;
+      },
+      setSelection: (next) => {
+        selection = next;
+      },
+      setMessage: (text) => {
+        message = text;
+      },
+      chooseTool,
+      snapWalls: snapWallCandidates,
+      sitePoint,
+      wallSnapPoint,
+      placement,
+      edit,
+      fit,
+      render,
+      notify,
+      updateHint,
+      drawOverlay,
+    });
+  }
+
+  function toggleFurniture(id: string) {
+    const ids = selectedIds(selection);
+    selection = furnitureSelection(
+      ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id],
+    );
+    message = '';
+    render();
+  }
+
+  const pointerCtrl = bindEditorPointer({
+    surface,
+    hint,
+    store,
+    isMobile: () => mobile.layout.matches,
+    getLevelId: () => levelId,
+    getPlan: () => plan,
+    getPlanFrame: () => planFrame,
+    getTool: () => tool,
+    getSelection: () => selection,
+    setSelection: (next) => {
+      selection = next;
+    },
+    getMoveScope: () => moveScope,
+    setMoveScope: (next) => {
+      moveScope = next;
+    },
+    getStairPivot: () => stairPivot,
+    getMulti: () => multi,
+    setMulti: (next) => {
+      multi = next;
+    },
+    getSpace: () => space,
+    getOrthoLock: () => orthoLock,
+    getShiftDown: () => shiftDown,
+    getGridStep: () => gridStep,
+    getScale: () => scale,
+    getOrigin: () => origin,
+    setView: (nextScale, nextOrigin) => {
+      scale = nextScale;
+      origin = nextOrigin;
+    },
+    setFitted: (next) => {
+      fitted = next;
+    },
+    setPointer: (next) => {
+      pointer = next;
+    },
+    setMessage: (text) => {
+      message = text;
+    },
+    localPoint,
+    toWorld,
+    snapWalls: snapWallCandidates,
+    selectedStair,
+    rotationHit,
+    highlightWall: (id) => layers.highlightWall(id),
+    updateTransform,
+    previewShift,
+    drawScene,
+    drawOverlay,
+    updateHint,
+    updateCursor,
+    render,
+    notify,
+    clickPlan,
+    edit,
+    selectModel,
+    toggleFurniture,
+    zoom,
+  });
+
+  // Move the existing SVG layers while dragging. Rebuild geometry and store
+  // a single history entry on release. A trace image stays fixed for alignment.
+  function previewShift() {
+    const boxDrag = pointerCtrl.getBoxDrag();
+    if (!boxDrag?.offset) return;
+    const transform = 'translate(' + boxDrag.offset.join(' ') + ')';
+    layers.content.setAttribute('transform', transform);
+    if (moveScope === 'house')
+      layers.underlayLayer.setAttribute('transform', transform);
+  }
+
   function drawOverlay(): void {
     renderEditorOverlay({
       overlay,
@@ -439,15 +450,15 @@ export function mountEditor(
       siteMode,
       scale,
       gridStep,
-      pan: Boolean(pan),
+      pan: Boolean(pointerCtrl.getPan()),
       space,
       pointer,
       start,
       measureEnd,
       moveScope,
       planFrame,
-      boxDrag,
-      drag,
+      boxDrag: pointerCtrl.getBoxDrag(),
+      drag: pointerCtrl.getDrag(),
       stairPivot,
       selectedStair: selectedStair(),
       defaults,
@@ -500,53 +511,24 @@ export function mountEditor(
   }
 
   function updateHint(): void {
-    if (mobile.layout.matches && levelId && !message) {
-      if (moveScope)
-        hint.textContent = 'Kéo trong khung để di chuyển mặt bằng.';
-      else if (selectedStair())
-        hint.textContent = 'Kéo nút ↻ để xoay cầu thang.';
-      else if (tool === 'select')
-        hint.textContent = selection
-          ? 'Chọn Thuộc tính để chỉnh chi tiết.'
-          : 'Kéo vùng trống để dịch · Chụm để thu phóng';
-      else if (tool === 'kitchen')
-        hint.textContent = 'Chọn mẫu, chỉnh Thuộc tính rồi chạm để đặt bếp.';
-      else if (tool === 'site')
-        hint.textContent =
-          siteMode === 'front'
-            ? 'Mở Thuộc tính để thiết kế đường và sân.'
-            : 'Chạm hai điểm để vẽ đường tim.';
-      else if (tool === 'wall')
-        hint.textContent = start
-          ? 'Chạm điểm cuối của tường.'
-          : 'Chạm điểm đầu của tường · Tùy chọn để gióng góc';
-      else if (tool === 'box' && start)
-        hint.textContent = 'Chạm góc đối diện để tạo phòng.';
-      else if (tool === 'measure' && start && !measureEnd)
-        hint.textContent = 'Chạm điểm thứ hai để đo.';
-      else hint.textContent = tools[tool].hint;
-      return;
-    }
-    hint.textContent =
-      message ||
-      (moveScope
-        ? 'Kéo trong khung để di chuyển · Alt bỏ bắt lưới · Esc bỏ chọn · Ctrl+Z hoàn tác'
-        : '') ||
-      (selectedStair()
-        ? 'Kéo nút ↻ để xoay · Shift theo nấc 15° · Esc hủy · Ctrl+Z hoàn tác'
-        : '') ||
-      (!levelId
-        ? 'Tệp này không có tầng. Hãy tải nhà mẫu hoặc nhập tệp có tầng.'
-        : start && tool === 'wall'
-          ? 'Bấm để đặt điểm cuối (giữ Shift khóa góc 45°/90°). Nhấn Esc để hủy.'
-          : start && tool === 'box'
-            ? 'Bấm góc đối diện để tạo phòng. Nhấn Esc để hủy.'
-            : start && tool === 'measure' && !measureEnd
-              ? 'Bấm điểm thứ hai để ghim thước đo. Nhấn Esc để hủy.'
-              : tools[tool].hint);
+    hint.textContent = computeEditorHint({
+      mobile: mobile.layout.matches,
+      levelId,
+      message,
+      moveScope,
+      hasSelectedStair: Boolean(selectedStair()),
+      hasSelection: Boolean(selection),
+      tool,
+      siteMode,
+      start,
+      measureEnd,
+    });
   }
 
   function updateCursor(): void {
+    const pan = pointerCtrl.getPan();
+    const boxDrag = pointerCtrl.getBoxDrag();
+    const drag = pointerCtrl.getDrag();
     const area = moveScope && planFrame;
     if (
       drag?.kind === 'stair-turn' ||
@@ -579,6 +561,7 @@ export function mountEditor(
     render();
     surface.focus({ preventScroll: true });
   }
+
   function render(): void {
     const frame = planFrame;
     if (selection || tool !== 'select' || !frame) moveScope = undefined;
@@ -649,171 +632,52 @@ export function mountEditor(
       mobile.properties.body.scrollTop = 0;
       if (inspector.parentElement) inspector.parentElement.scrollTop = 0;
     }
-    const options = [
-      new Option(
-        multi
-          ? 'Thêm / bỏ món (' + selectedIds(selection).length + ' đã chọn)'
-          : 'Đồ vật & cầu thang (' +
-              (plan.furniture.length + plan.stairs.length) +
-              ')',
-        '',
-      ),
-    ];
-    for (const stair of plan.stairs)
-      options.push(new Option('Cầu thang · ' + stair.id, 'stairs:' + stair.id));
-    const chosen = new Set(selectedIds(selection));
-    for (const [i, item] of plan.furniture.entries())
-      options.push(
-        new Option(
-          (multi && chosen.has(item.id) ? '✓ ' : '') +
-            (i + 1) +
-            '. ' +
-            (item.name ?? furniturePreset(item.kind).label) +
-            ' · ' +
-            (item.elevation ?? 0) +
-            ' m',
-          'furniture:' + item.id,
-        ),
-      );
-    for (const item of plan.site)
-      options.push(new Option(siteCaption(item), 'site:' + item.id));
-    objects.replaceChildren(...options);
-    objects.hidden = options.length === 1 || tool === 'site';
-    isolate.hidden =
-      selection?.kind !== 'stairs' && selection?.kind !== 'furniture';
-    if (
-      selection?.kind === 'stairs' ||
-      (!multi && selection?.kind === 'furniture' && !selection.others?.length)
-    )
-      objects.value = selection.kind + ':' + selection.id;
-    if (selection?.kind === 'site') objects.value = 'site:' + selection.id;
-    if (activeLevel && (tool === 'site' || selection?.kind === 'site')) {
-      const selected =
-        selection?.kind === 'site'
-          ? plan.site.find((s) => s.id === selection?.id)
-          : undefined;
-      sitePanel(
-        inspector,
-        store.house,
-        activeLevel,
-        siteMode,
-        selected,
-        (next, id, refit) => {
-          const previous = selection;
-          const oldTool = tool;
-          selection = id ? { kind: 'site', id } : undefined;
-          tool = 'select';
-          const before = store.house;
-          if (!store.commit(next)) {
-            selection = previous;
-            tool = oldTool;
-            notify(store.lastError || 'Không thể cập nhật đường và nền.');
-            return false;
-          }
-          if (before === store.house) refreshPlan();
-          if (refit) fit();
-          notify(
-            id
-              ? 'Đã cập nhật đường và nền. Chọn Xem 3D để kiểm tra độ chênh.'
-              : 'Đã xóa. Ctrl+Z để hoàn tác.',
-          );
-          return true;
-        },
-      );
-    } else if (moveScope && activeLevel && frame) {
-      const scope = moveScope;
-      showMovePanel(
-        inspector,
-        scope,
-        activeLevel.name,
-        store.house.levels.length,
-        frame,
-        selectModel,
-        (offset) => store.commit(movePlan(store.house, levelId, scope, offset)),
-      );
-    } else
-      renderInspector(
-        inspector,
-        store.house,
-        selection,
-        (house) => store.commit(house),
-        {
-          levelId,
-          defaults,
-          stairPivot,
-          setStairPivot: (next) => {
-            stairPivot = next;
-            drawOverlay();
-          },
-          garden: tool === 'garden',
-          kitchen:
-            tool === 'kitchen'
-              ? kitchenForm(kitchenKind, kitchenDimensions, (dims) => {
-                  kitchenDimensions = dims;
-                  drawOverlay();
-                  notify(
-                    'Mẫu ' + dims.width + ' m · Bấm trên mặt bằng để đặt bếp.',
-                  );
-                })
-              : undefined,
-          selectGroup: (ids) => {
-            selection = furnitureSelection(ids);
-            chooseTool('select');
-            surface.focus({ preventScroll: true });
-          },
-          onAttach: (where) => {
-            if (selection?.kind !== 'furniture') return;
-            const item = plan.furniture.find((i) => i.id === selection?.id);
-            if (!item) return;
-            const result = attachFurniture(store.house, item, where);
-            if (result) edit(result.house, result.selection);
-          },
-          onChangeDefaults: (next) => {
-            defaults = next;
-            render();
-          },
-          onDeleteSelection: () => {
-            if (selection) edit(removeSelection(store.house, selection));
-          },
-          onDuplicateSelection: () => {
-            if (!selection) return;
-            const dup = duplicateSelection(store.house, selection);
-            if (dup) edit(dup.house, dup.selection);
-            else notify('Không đủ chỗ để nhân bản đối tượng này.');
-          },
-          onSplitWall: (wallId) => {
-            const res = splitWall(store.house, wallId);
-            if (res) {
-              const before = store.house;
-              edit(res.house, { kind: 'walls', id: res.wallIds[0] });
-              if (store.house !== before) notify('Đã chia đôi đoạn tường.');
-            } else {
-              notify('Không thể chia đôi tường tại vị trí các ô cửa.');
-            }
-          },
-          onRemoveLevel: (targetId) => {
-            if (store.house.levels.length <= 1) return;
-            selection = undefined;
-            edit(removeLevel(store.house, targetId));
-          },
-          onDuplicateLevel: (sourceId) => {
-            const res = duplicateLevel(store.house, sourceId);
-            if (!res) return;
-            const prevLevel = levelId;
-            const prevSel = selection;
-            levelId = res.level.id;
-            selection = undefined;
-            if (store.commit(res.house)) {
-              fit();
-              notify(`Đã nhân bản thành ${res.level.name}.`);
-            } else {
-              levelId = prevLevel;
-              selection = prevSel;
-              notify('Không thể nhân bản tầng.');
-            }
-          },
-        },
-      );
+    syncEditorInspector({
+      store,
+      surface,
+      inspector,
+      objects,
+      isolate,
+      levelId,
+      activeLevel,
+      plan,
+      frame,
+      tool,
+      siteMode,
+      kitchenKind,
+      kitchenDimensions,
+      moveScope,
+      multi,
+      selection,
+      defaults,
+      stairPivot,
+      setStairPivot: (next) => {
+        stairPivot = next;
+      },
+      setKitchenDimensions: (dims) => {
+        kitchenDimensions = dims;
+      },
+      setSelection: (next) => {
+        selection = next;
+      },
+      setTool: (next) => {
+        tool = next;
+      },
+      setLevelId: (next) => {
+        levelId = next;
+      },
+      setDefaults: (next) => {
+        defaults = next;
+      },
+      chooseTool,
+      selectModel,
+      edit,
+      refreshPlan,
+      fit,
+      render,
+      notify,
+      drawOverlay,
+    });
     updateHint();
     updateCursor();
     drawScene();
@@ -942,658 +806,6 @@ export function mountEditor(
     return true;
   }
 
-  function clickPlan(point: Point2D): void {
-    const house = store.house;
-    if (!levelId) return;
-    message = '';
-    if (tool === 'site') {
-      if (siteMode === 'front') {
-        const hit = siteAt(plan.site, point)?.strip;
-        if (hit) {
-          selection = { kind: 'site', id: hit.id };
-          chooseTool('select');
-        } else
-          notify(
-            'Nhập thông số trong Thuộc tính hoặc chọn Vẽ đường, Vẽ nền sân, Vẽ dốc.',
-          );
-        return;
-      }
-      const snapped = sitePoint(point);
-      if (!start) {
-        start = snapped;
-        notify('Chọn điểm B để hoàn tất.');
-        drawOverlay();
-        return;
-      }
-      if (pointsCoincide(start, snapped)) {
-        notify('Chọn hai điểm khác nhau.');
-        return;
-      }
-      const item = makeStrip(house, levelId, siteMode, start, snapped);
-      start = undefined;
-      tool = 'select';
-      edit(
-        { ...house, site: [...(house.site ?? []), item] },
-        { kind: 'site', id: item.id },
-      );
-      if (store.house === house) {
-        tool = 'site';
-        render();
-      } else fit();
-      return;
-    }
-    if (tool === 'wall') {
-      const { point: pointOnGrid } = wallSnapPoint(point, start);
-      if (!start) {
-        start = pointOnGrid;
-        updateHint();
-        drawOverlay();
-        return;
-      }
-      if (pointsCoincide(start, pointOnGrid)) {
-        notify('Chọn điểm cuối khác điểm đầu.');
-        return;
-      }
-      const wall: Wall = {
-        id: nextId(house.walls, 'tuong'),
-        levelId,
-        start,
-        end: pointOnGrid,
-        thickness: defaults.wallThickness,
-        material: defaults.wallMaterial,
-        ...(defaults.wallColor ? { color: defaults.wallColor } : {}),
-      };
-      const next = changeWalls(
-        house,
-        [...house.walls, wall],
-        levelId,
-        defaults,
-      );
-      if (next.walls.length === house.walls.length) {
-        notify('Đoạn tường này đã tồn tại.');
-        return;
-      }
-      start = undefined;
-      edit(next, {
-        kind: 'walls',
-        id: wall.id,
-      });
-      return;
-    }
-
-    if (tool === 'box') {
-      const snapped = snapPoint(
-        point,
-        snapWallCandidates(),
-        11 / scale,
-        gridStep,
-      );
-      if (!start) {
-        start = snapped;
-        updateHint();
-        drawOverlay();
-        return;
-      }
-      const created = addRoomBox(house, levelId, start, snapped, defaults);
-      if (!created) {
-        notify(
-          'Khung phòng trùng tường cũ hoặc quá hẹp. Hãy chọn lại góc thứ hai.',
-        );
-        return;
-      }
-      start = undefined;
-      edit(
-        created.house,
-        created.roomId ? { kind: 'rooms', id: created.roomId } : undefined,
-      );
-      return;
-    }
-
-    if (tool === 'measure') {
-      const snapped = snapPoint(
-        point,
-        snapWallCandidates(),
-        11 / scale,
-        gridStep,
-      );
-      if (!start || measureEnd) {
-        start = snapped;
-        measureEnd = undefined;
-        updateHint();
-        drawOverlay();
-        return;
-      }
-      if (pointsCoincide(start, snapped)) {
-        notify('Chọn điểm thứ hai khác điểm đầu.');
-        return;
-      }
-      measureEnd = snapped;
-      const dist = wallLength({ start, end: snapped });
-      const dx = Math.abs(snapped[0] - start[0]);
-      const dy = Math.abs(snapped[1] - start[1]);
-      notify(
-        `Đo được ${formatMeters(dist)} (ΔX: ${formatMeters(dx)}, ΔY: ${formatMeters(dy)}).`,
-      );
-      drawOverlay();
-      return;
-    }
-
-    if (tool === 'door' || tool === 'window') {
-      const hit = wallAt(plan.walls, point, 1 / scale);
-      if (!hit) {
-        notify('Hãy bấm vào một đoạn tường.');
-        return;
-      }
-      const opening = newOpening(house, hit.wall, tool, hit.offset);
-      if (!opening) {
-        notify('Vị trí này không đủ chỗ để đặt ô cửa.');
-        return;
-      }
-      edit(
-        { ...house, openings: [...house.openings, opening] },
-        { kind: 'openings', id: opening.id },
-      );
-      return;
-    }
-
-    if (tool === 'room') {
-      const existing = smallestRoomAt(plan.rooms, point);
-      if (existing) {
-        selection = { kind: 'rooms', id: existing.id };
-        render();
-        return;
-      }
-      const detected = smallestRoomAt(roomFaces(plan.walls), point);
-      if (!detected) {
-        notify('Điểm này chưa nằm trong một vùng tường khép kín.');
-        return;
-      }
-      const room = newRoom(house.rooms, levelId, detected.polygon, defaults);
-      edit(
-        { ...house, rooms: [...house.rooms, room] },
-        { kind: 'rooms', id: room.id },
-      );
-      return;
-    }
-
-    if (tool === 'stair') {
-      if (house.levels.length < 2) {
-        notify('Cần ít nhất 2 tầng để đặt cầu thang. Hãy bấm "+ Tầng" trước.');
-        return;
-      }
-      const snapped = snapPoint(
-        point,
-        snapWallCandidates(),
-        11 / scale,
-        gridStep,
-      );
-      const stair = newStair(house, levelId, snapped, {
-        style: defaults.stairStyle,
-        ...(defaults.stairColor ? { color: defaults.stairColor } : {}),
-      });
-      if (!stair) {
-        notify('Không thể đặt cầu thang trên tầng này.');
-        return;
-      }
-      if (
-        edit(
-          { ...house, stairs: [...house.stairs, stair] },
-          { kind: 'stairs', id: stair.id },
-        )
-      ) {
-        tool = 'select';
-        render();
-      }
-      return;
-    }
-
-    if (
-      tool === 'furniture' ||
-      tool === 'person' ||
-      tool === 'garden' ||
-      tool === 'kitchen'
-    ) {
-      const snapped = snapPoint(
-        point,
-        snapWallCandidates(),
-        11 / scale,
-        gridStep,
-      );
-      const result = pasteFurniture(house, levelId, placement(snapped), 0);
-      if (result && edit(result.house, result.selection)) {
-        tool = 'select';
-        render();
-      }
-      return;
-    }
-
-    const target = targetAt(plan, point, scale);
-    if (tool === 'delete' && target) edit(removeSelection(house, target));
-    else {
-      selection = target;
-      render();
-    }
-  }
-
-  let pinchFrame = 0;
-  bindPinch(
-    surface,
-    localPoint,
-    () => {
-      pendingTouch = undefined;
-      boxDrag = undefined;
-      drag = undefined;
-      pan = undefined;
-      pointer = undefined;
-      updateHint();
-      updateCursor();
-      drawScene();
-    },
-    (previous, next) => {
-      fitted = false;
-      ({ scale, origin } = pinchView({ scale, origin }, previous, next));
-      // Move the SVG immediately. Refresh dimension text and line widths once per frame.
-      updateTransform();
-      if (!pinchFrame)
-        pinchFrame = requestAnimationFrame(() => {
-          pinchFrame = 0;
-          drawScene();
-        });
-    },
-  );
-  surface.addEventListener('contextmenu', (event) => event.preventDefault());
-  surface.addEventListener('pointerdown', (event) => {
-    if (event.pointerType === 'touch' && !event.isPrimary) return;
-    if (event.button > 2 || pan || drag || boxDrag) return;
-    event.preventDefault();
-    surface.focus({ preventScroll: true });
-    const at = localPoint(event);
-    if (event.button !== 0 || space) {
-      surface.setPointerCapture(event.pointerId);
-      pan = { pointerId: event.pointerId, at, origin };
-      pointer = undefined;
-      updateCursor();
-      drawScene();
-      return;
-    }
-    pointer = toWorld(at);
-    // A second finger may turn a tap into a pinch. Never edit the house before release.
-    if (event.pointerType === 'touch' && tool !== 'select') {
-      pendingTouch = event.pointerId;
-      drawOverlay();
-      return;
-    }
-    if (tool === 'select' && levelId) {
-      const area = moveScope && planFrame;
-      if (area && inside(area, pointer, 6 / scale)) {
-        surface.setPointerCapture(event.pointerId);
-        boxDrag = {
-          kind: 'move',
-          pointerId: event.pointerId,
-          startWorld: pointer,
-          startScreen: at,
-        };
-        updateCursor();
-        return;
-      }
-      const rotating = rotationHit(pointer, event.pointerType === 'touch');
-      if (rotating) {
-        surface.setPointerCapture(event.pointerId);
-        message = '';
-        drag = {
-          kind: 'stair-turn',
-          pointerId: event.pointerId,
-          active: false,
-          id: rotating.id,
-          startScreen: at,
-          startWorld: pointer,
-          originPos: stairPivotPoint(rotating, stairPivot, plan.levels),
-        };
-        updateCursor();
-        drawOverlay();
-        return;
-      }
-      if (selection?.kind === 'walls') {
-        const wall = plan.walls.find(({ id }) => id === selection?.id);
-        if (wall) {
-          const hitRadius = 10 / scale;
-          const which =
-            wallLength({ start: pointer, end: wall.start }) <= hitRadius
-              ? 'start'
-              : wallLength({ start: pointer, end: wall.end }) <= hitRadius
-                ? 'end'
-                : undefined;
-          if (which) {
-            surface.setPointerCapture(event.pointerId);
-            drag = {
-              pointerId: event.pointerId,
-              startScreen: at,
-              active: false,
-              kind: 'wall-end',
-              id: wall.id,
-              which,
-              startWorld: pointer,
-              originPos: [...wall[which]],
-            };
-            return;
-          }
-        }
-      }
-      const target = targetAt(plan, pointer, scale);
-      if (target?.kind !== 'furniture') multi = false;
-      if (
-        (!target || target.kind === 'rooms') &&
-        event.pointerType !== 'touch'
-      ) {
-        surface.setPointerCapture(event.pointerId);
-        boxDrag = {
-          kind: 'marquee',
-          pointerId: event.pointerId,
-          startWorld: pointer,
-          startScreen: at,
-        };
-        return;
-      }
-      const hadMoveScope = Boolean(moveScope);
-      moveScope = undefined;
-      if (!target && event.pointerType === 'touch') {
-        if (hadMoveScope) render();
-        surface.setPointerCapture(event.pointerId);
-        pan = { pointerId: event.pointerId, at, origin };
-        return;
-      }
-      const ids = selectedIds(selection);
-      if (target?.kind === 'furniture' && (event.shiftKey || multi)) {
-        toggleFurniture(target.id);
-        return;
-      }
-      if (
-        target &&
-        (target.kind === 'walls' ||
-          target.kind === 'site' ||
-          target.kind === 'furniture' ||
-          target.kind === 'stairs' ||
-          target.kind === 'openings')
-      ) {
-        if (target.kind !== 'furniture' || !ids.includes(target.id))
-          selection = target;
-        message = '';
-        render();
-        const originPos: Point2D =
-          target.kind === 'furniture'
-            ? [
-                ...(plan.furniture.find(({ id }) => id === target.id)
-                  ?.position ?? [0, 0]),
-              ]
-            : target.kind === 'stairs'
-              ? [
-                  ...(plan.stairs.find(({ id }) => id === target.id)
-                    ?.position ?? [0, 0]),
-                ]
-              : [
-                  plan.openings.find(({ id }) => id === target.id)?.offset ?? 0,
-                  0,
-                ];
-        surface.setPointerCapture(event.pointerId);
-        drag = {
-          pointerId: event.pointerId,
-          startScreen: at,
-          active: false,
-          kind: target.kind,
-          id: target.id,
-          startWorld: pointer,
-          originPos,
-        };
-        return;
-      }
-    }
-    clickPlan(pointer);
-  });
-  function turnStair(event: PointerEvent) {
-    const stair = selectedStair();
-    if (!stair || drag?.kind !== 'stair-turn') return;
-    const at = localPoint(event);
-    if (
-      !drag.active &&
-      Math.hypot(at[0] - drag.startScreen[0], at[1] - drag.startScreen[1]) < 3
-    )
-      return;
-    drag.active = true;
-    pointer = toWorld(at);
-    const angle = draggedAngle(
-      stair.rotationDeg,
-      drag.originPos,
-      drag.startWorld,
-      pointer,
-      event.shiftKey ? 15 : orthoLock ? 45 : 0.1,
-    );
-    const rotated = rotateStair(stair, angle, drag.originPos);
-    drag.draft = {
-      ...store.house,
-      stairs: store.house.stairs.map((s) => (s.id === stair.id ? rotated : s)),
-    };
-    hint.textContent =
-      'Góc xoay ' +
-      angle.toLocaleString('vi-VN') +
-      (mobile.layout.matches
-        ? '°'
-        : '° · Giữ Shift để xoay từng 15° · Esc hủy');
-    queueDraft();
-  }
-
-  let draftFrame = 0;
-  type Motion = { worldPoint: Point2D; free: boolean; shiftKey: boolean };
-  let motion: Motion | undefined;
-  function applyMotion({ worldPoint, free, shiftKey }: Motion) {
-    if (!drag) return;
-    const next = planDraft({
-      house: store.house,
-      plan,
-      drag,
-      selection,
-      worldPoint,
-      free,
-      scale,
-      gridStep,
-      lock: orthoLock || shiftDown || shiftKey,
-      snapWalls: snapWallCandidates,
-    });
-    drag.draft = next.draft;
-    hint.textContent = next.hint;
-  }
-  function clearDraft() {
-    cancelAnimationFrame(draftFrame);
-    draftFrame = 0;
-    motion = undefined;
-  }
-  function queueDraft(next?: Motion) {
-    motion = next;
-    if (draftFrame) return;
-    draftFrame = requestAnimationFrame(() => {
-      draftFrame = 0;
-      if (motion) applyMotion(motion);
-      if (drag?.draft) drawScene(drag.draft);
-    });
-  }
-  surface.addEventListener('pointermove', (event) => {
-    const at = localPoint(event);
-    if (pan?.pointerId === event.pointerId) {
-      fitted = false;
-      origin = [
-        pan.origin[0] + at[0] - pan.at[0],
-        pan.origin[1] + at[1] - pan.at[1],
-      ];
-      updateTransform();
-      return;
-    }
-    if (boxDrag?.pointerId === event.pointerId) {
-      updateBoxDrag(at, event.altKey);
-      return;
-    }
-    if (drag?.pointerId === event.pointerId) {
-      if (drag.kind === 'stair-turn') {
-        turnStair(event);
-        return;
-      }
-      if (
-        !drag.active &&
-        Math.hypot(at[0] - drag.startScreen[0], at[1] - drag.startScreen[1]) < 4
-      ) {
-        return;
-      }
-      drag.active = true;
-      updateCursor();
-      const worldPoint = toWorld(at);
-      queueDraft({ worldPoint, free: event.altKey, shiftKey: event.shiftKey });
-      return;
-    }
-    pointer = toWorld(at);
-    if (moveScope || selectedStair()) {
-      updateCursor();
-      return;
-    }
-    if (tool === 'door' || tool === 'window')
-      layers.highlightWall(wallAt(plan.walls, pointer, 1 / scale)?.wall.id);
-    drawOverlay();
-  });
-  function updateBoxDrag(at: Point2D, free: boolean) {
-    if (!boxDrag) return;
-    const { startScreen, startWorld, kind } = boxDrag;
-    if (
-      !boxDrag.end &&
-      Math.hypot(at[0] - startScreen[0], at[1] - startScreen[1]) < 4
-    )
-      return;
-    const end = toWorld(at);
-    pointer = boxDrag.end = end;
-    updateCursor();
-    if (kind === 'marquee') {
-      const area = regionBetween(startWorld, end);
-      hint.textContent =
-        'Khoanh chọn · ' +
-        formatMeters(area.width) +
-        ' × ' +
-        formatMeters(area.height);
-      drawOverlay();
-    } else if (moveScope) {
-      const step = free ? 0.001 : gridStep;
-      const dx = roundToGrid(end[0] - startWorld[0], step),
-        dy = roundToGrid(end[1] - startWorld[1], step);
-      if (boxDrag.offset?.[0] === dx && boxDrag.offset[1] === dy) return;
-      boxDrag.offset = [dx, dy];
-      hint.textContent =
-        (moveScope === 'house' ? 'Dịch cả nhà' : 'Dịch tầng') +
-        ' · ΔX ' +
-        formatMeters(dx) +
-        ' · ΔY ' +
-        formatMeters(dy);
-      previewShift();
-      drawOverlay();
-    }
-  }
-  function finishBoxDrag(event: PointerEvent) {
-    if (boxDrag?.pointerId !== event.pointerId) return;
-    updateBoxDrag(localPoint(event), event.altKey);
-    const { kind, startWorld, end, offset } = boxDrag;
-    boxDrag = undefined;
-    message = '';
-    if (kind === 'move') {
-      if (moveScope && offset)
-        edit(movePlan(store.house, levelId, moveScope, offset));
-      else render();
-      return;
-    }
-    moveScope = undefined;
-    if (!end) {
-      clickPlan(startWorld);
-      return;
-    }
-    const result = boxSelection(
-      store.house,
-      levelId,
-      regionBetween(startWorld, end),
-      2 / scale,
-    );
-    if (result === 'house') selectModel('house');
-    else {
-      selection = result;
-      render();
-      if (!result) notify('Kéo khung bao trọn mặt bằng hoặc bấm Chọn cả nhà.');
-    }
-  }
-  function finishDrag(pointerId: number): void {
-    if (drag?.pointerId !== pointerId) return;
-    clearDraft();
-    const finished = drag;
-    drag = undefined;
-    updateCursor();
-    if (finished.active && finished.draft) {
-      edit(finished.draft, selection);
-    } else {
-      updateHint();
-      drawScene();
-    }
-  }
-  function cancelDrag() {
-    clearDraft();
-    pendingTouch = undefined;
-    const id = drag?.pointerId ?? boxDrag?.pointerId ?? pan?.pointerId;
-    drag = boxDrag = pan = undefined;
-    if (id !== undefined && surface.hasPointerCapture(id))
-      surface.releasePointerCapture(id);
-    updateCursor();
-    updateHint();
-    drawScene();
-  }
-  surface.addEventListener('pointercancel', cancelDrag);
-  surface.addEventListener('pointerup', (event) => {
-    if (pendingTouch === event.pointerId) {
-      pendingTouch = undefined;
-      clickPlan(toWorld(localPoint(event)));
-      return;
-    }
-    finishBoxDrag(event);
-    if (drag?.pointerId === event.pointerId && drag.kind === 'stair-turn')
-      turnStair(event);
-    else if (drag?.pointerId === event.pointerId && drag.active)
-      applyMotion({
-        worldPoint: toWorld(localPoint(event)),
-        free: event.altKey,
-        shiftKey: event.shiftKey,
-      });
-    finishDrag(event.pointerId);
-  });
-  surface.addEventListener('lostpointercapture', (event) => {
-    if (pendingTouch === event.pointerId) pendingTouch = undefined;
-    if (
-      boxDrag?.pointerId === event.pointerId ||
-      drag?.pointerId === event.pointerId
-    )
-      cancelDrag();
-    if (pan?.pointerId === event.pointerId) {
-      pan = undefined;
-      drawOverlay();
-    }
-    updateCursor();
-  });
-  surface.addEventListener('pointerleave', () => {
-    if (drag || boxDrag || pan) return;
-    pointer = undefined;
-    drawScene();
-  });
-  surface.addEventListener(
-    'wheel',
-    (event) => {
-      event.preventDefault();
-      if (drag || boxDrag || pan) return;
-      const at = localPoint(event);
-      pointer = toWorld(at);
-      const delta = event.deltaY * (event.deltaMode === 0 ? 1 : 16);
-      zoom(Math.exp(Math.max(-0.7, Math.min(0.7, -delta * 0.002))), at);
-    },
-    { passive: false },
-  );
-
   function history(action: 'undo' | 'redo'): void {
     start = undefined;
     message = '';
@@ -1689,8 +901,8 @@ export function mountEditor(
     isFurnitureSelection: () => selection?.kind === 'furniture',
     hasClipboard: () => clipboard.length > 0,
     hasMoveScope: () => Boolean(moveScope),
-    isDragging: () => Boolean(drag || boxDrag || pan),
-    isBoxOrPan: () => Boolean(boxDrag || pan),
+    isDragging: () => pointerCtrl.isDragging(),
+    isBoxOrPan: () => pointerCtrl.isBoxOrPan(),
     toolForKey: (key) =>
       toolEntries.find(([, value]) => value.key.toLowerCase() === key)?.[0],
     onShiftDown() {
@@ -1731,12 +943,12 @@ export function mountEditor(
         edit(translateFurniture(store.house, selection, step), selection);
     },
     onEscape() {
-      if (boxDrag || pan) {
-        cancelDrag();
+      if (pointerCtrl.isBoxOrPan()) {
+        pointerCtrl.cancelDrag();
         return;
       }
-      if (!drag) selection = undefined;
-      cancelDrag();
+      if (!pointerCtrl.getDrag()) selection = undefined;
+      pointerCtrl.cancelDrag();
       chooseTool('select');
     },
     onDelete() {
@@ -1744,7 +956,8 @@ export function mountEditor(
     },
     onChooseTool: (next) => chooseTool(next),
     onBlur() {
-      if (drag || boxDrag || pan || pendingTouch !== undefined) cancelDrag();
+      if (pointerCtrl.isDragging() || pointerCtrl.hasPendingTouch())
+        pointerCtrl.cancelDrag();
       releaseModifiers();
     },
   });
@@ -1760,7 +973,7 @@ export function mountEditor(
     });
   }
   get('cancel').addEventListener('click', () => {
-    cancelDrag();
+    pointerCtrl.cancelDrag();
     selection = undefined;
     chooseTool('select');
   });
@@ -1828,14 +1041,6 @@ export function mountEditor(
     render();
   });
   open3DButton.addEventListener('click', () => onOpen3D?.());
-  function toggleFurniture(id: string) {
-    const ids = selectedIds(selection);
-    selection = furnitureSelection(
-      ids.includes(id) ? ids.filter((entry) => entry !== id) : [...ids, id],
-    );
-    message = '';
-    render();
-  }
   objects.addEventListener('change', () => {
     const value = objects.value;
     const kind = value.startsWith('site:')
@@ -1962,8 +1167,8 @@ export function mountEditor(
       pasteCounts.clear();
       fitHouseOnly = false;
       trace.clear();
-      moveScope = boxDrag = pan = undefined;
-      drag = undefined;
+      moveScope = undefined;
+      pointerCtrl.reset();
       selection = undefined;
       start = undefined;
       pointer = undefined;
@@ -1978,11 +1183,7 @@ export function mountEditor(
     browseSamples,
     selectObject,
     dispose() {
-      clearDraft();
-      if (pinchFrame) {
-        cancelAnimationFrame(pinchFrame);
-        pinchFrame = 0;
-      }
+      pointerCtrl.dispose();
       unsubscribe();
       trace.clear();
       globalEvents.abort();
