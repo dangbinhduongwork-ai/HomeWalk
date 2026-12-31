@@ -5,7 +5,7 @@ import type { HouseFile } from '../schema/house-file';
 import {
   buildAreaSummary,
   buildOpeningCatalog,
-  drawScheduleSheet,
+  drawScheduleSheets,
 } from './schedules';
 
 const house = parseHouseFile(sample);
@@ -56,7 +56,7 @@ describe('blueprint schedules', () => {
   });
 
   it('renders a compact schedule sheet that fits A4 landscape', () => {
-    const drawing = drawScheduleSheet(house);
+    const drawing = drawScheduleSheets(house)[0]!;
     const w = drawing.bounds.right - drawing.bounds.left;
     const h = drawing.bounds.bottom - drawing.bounds.top;
     expect(w).toBeLessThanOrEqual(275);
@@ -65,8 +65,8 @@ describe('blueprint schedules', () => {
     expect(drawing.content).toContain('data-schedule="areas"');
     expect(drawing.content).toContain('data-schedule="legend"');
     expect(drawing.content).toContain('D1');
-    expect(drawing.content).toContain('>T1</text>');
-    expect(drawing.content).toContain('>T2</text>');
+    expect(drawing.content).toContain('>Tầng 1</text>');
+    expect(drawing.content).toContain('>Tầng 2</text>');
     expect(drawing.content).toContain('>Tổng</text>');
   });
 
@@ -81,14 +81,14 @@ describe('blueprint schedules', () => {
       stairs: [],
       furniture: [],
     };
-    const drawing = drawScheduleSheet(empty);
+    const drawing = drawScheduleSheets(empty)[0]!;
     expect(drawing.content).toContain('Chưa có cửa');
     expect(drawing.content).toContain('Chưa có phòng');
   });
 
-  it('keeps the legend below the opening schedule when there are 32 opening types', () => {
+  it('continues long schedules on more sheets that still fit A4', () => {
     const wall = house.walls[0]!;
-    const manyOpenings: HouseFile = {
+    const large: HouseFile = {
       ...house,
       openings: Array.from({ length: 32 }, (_, i) => ({
         id: `op-${i}`,
@@ -99,14 +99,52 @@ describe('blueprint schedules', () => {
         height: 1.0,
         sillHeight: 0.9,
       })),
+      rooms: Array.from({ length: 80 }, (_, i) => ({
+        ...house.rooms[0]!,
+        id: `room-${i}`,
+        name: `Phòng số ${i}.`,
+      })),
     };
-    const drawing = drawScheduleSheet(manyOpenings);
-    const legendMatch = drawing.content.match(
-      /data-schedule="legend"[^>]*>.*?y="([\d.]+)"/,
+    const pages = drawScheduleSheets(large);
+    expect(pages).toHaveLength(3);
+    for (const { bounds } of pages) {
+      expect(bounds.right - bounds.left).toBeLessThanOrEqual(275);
+      expect(bounds.bottom - bounds.top).toBeLessThanOrEqual(156);
+    }
+    const all = pages.map((p) => p.content).join('');
+    for (const { code } of buildOpeningCatalog(large).rows)
+      expect(all.split(`>${code}</text>`)).toHaveLength(2);
+    for (const { name } of large.rooms)
+      expect(all.split(`>${name}</text>`)).toHaveLength(2);
+    expect(all.split('data-schedule="legend"')).toHaveLength(2);
+    expect(all.split('data-total-area')).toHaveLength(2);
+    expect(pages[1]!.content).toContain('(tiếp)');
+
+    const legendY = Number(
+      pages[0]!.content.match(
+        /data-schedule="legend"[^>]*>.*?y="([\d.]+)"/,
+      )![1],
     );
-    expect(legendMatch).toBeTruthy();
-    const legendY = Number(legendMatch![1]);
-    expect(legendY).toBeGreaterThanOrEqual(11.4 + 32 * 3.6 + 6 - 0.1);
-    expect(drawing.bounds.bottom).toBeGreaterThan(legendY);
+    const drawn = pages[0]!.content.match(/>[SW]\d+<\/text>/g)!.length;
+    expect(legendY).toBeGreaterThanOrEqual(11.4 + drawn * 3.6 + 6 - 0.1);
+  });
+
+  it('separates bare frames from hinged doors and uses the level names', () => {
+    const door = house.openings.find((o) => o.type === 'door')!;
+    const mixed: HouseFile = {
+      ...house,
+      levels: house.levels.map((level, i) =>
+        i ? level : { ...level, name: 'Tầng âm' },
+      ),
+      openings: [
+        { ...door, id: 'a', doorStyle: undefined, doorSwing: undefined },
+        { ...door, id: 'b', doorStyle: undefined, doorSwing: 'inward' },
+      ],
+    };
+    expect(buildOpeningCatalog(mixed).rows.map((r) => r.label)).toEqual([
+      'Cửa đi mở quay',
+      'Khung cửa, không cánh',
+    ]);
+    expect(drawScheduleSheets(mixed)[0]!.content).toContain('>Tầng âm</text>');
   });
 });

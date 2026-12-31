@@ -163,6 +163,19 @@
         </section>
       </section>
     </main>
+    <script>
+      // A failed download of the app itself never reaches main.ts.
+      addEventListener(
+        'error',
+        function (event) {
+          if (!event.target || event.target.tagName !== 'SCRIPT') return;
+          document.getElementById('house-name').textContent = 'HomeWalk';
+          document.getElementById('editor-preview').textContent =
+            'Không tải được ứng dụng. Hãy kiểm tra kết nối rồi tải lại trang.';
+        },
+        true,
+      );
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

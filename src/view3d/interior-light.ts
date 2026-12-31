@@ -7,7 +7,7 @@ import {
 } from 'three';
 import type { HouseFile, Wall, Point2D } from '../schema/house-file';
 import { wallLength } from '../schema/geometry';
-import { containsPoint } from '../schema/plan-geometry';
+import { roomContains } from '../schema/plan-geometry';
 import { furnitureFootprint } from '../schema/furniture';
 
 const W = 96,
@@ -101,7 +101,7 @@ function sideSamples(
       x0 + dx * x - dz * offset,
       z0 + dz * x + dx * offset,
     ];
-    const indoor = rooms.some((r) => containsPoint(r.polygon, point));
+    const indoor = rooms.some((r) => roomContains(r, point));
     const nearest = Math.min(x, len - x);
     const drop = 0.82 + 0.18 * clamp(nearest / 0.9);
     const atLamp = Math.cos(

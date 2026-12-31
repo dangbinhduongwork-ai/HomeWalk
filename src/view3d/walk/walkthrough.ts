@@ -1,6 +1,6 @@
 import type { PerspectiveCamera, Object3D } from 'three';
 import type { HouseFile } from '../../schema/house-file';
-import { containsPoint } from '../../schema/plan-geometry';
+import { roomContains } from '../../schema/plan-geometry';
 import { footprintBounds } from '../../schema/model-geometry';
 import { createAvatar } from './avatar';
 import { createChaseCamera } from './chase-camera';
@@ -518,7 +518,7 @@ export function mountWalkthrough(
                 ['cooktop', 'kitchen-counter', 'base-cabinet'].includes(
                   item.kind,
                 ) &&
-                containsPoint(room.polygon, item.position),
+                roomContains(room, item.position),
             )
           : [];
       if (kitchen.length) {

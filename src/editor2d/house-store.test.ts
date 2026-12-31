@@ -376,6 +376,47 @@ it('does not silently overwrite a newer tab or discard an invalid autosave', () 
   expect(b.saveStatus).toBe('conflict');
   expect(new HouseStore(storage).house.meta.name).toBe('A');
 });
+it('lets the user pick a version after two tabs saved different designs', () => {
+  const rename = (store: HouseStore, name: string) =>
+    store.commit({ ...store.house, meta: { ...store.house.meta, name } });
+  const conflict = () => {
+    const storage = createStorage();
+    const a = new HouseStore(storage);
+    const b = new HouseStore(storage);
+    expect(b.loadSaved()).toBe(false);
+    expect(b.overwriteSaved()).toBe(false);
+    rename(a, 'A');
+    rename(b, 'B');
+    expect(b.saveStatus).toBe('conflict');
+    return { storage, a, b };
+  };
+
+  const theirs = conflict();
+  expect(theirs.b.loadSaved()).toBe(true);
+  expect(theirs.b.saveStatus).toBe('saved');
+  expect(theirs.b.house.meta.name).toBe('A');
+  expect(theirs.b.recovery[0]?.json).toContain('"name":"B"');
+  expect(theirs.b.undo()).toBe(true);
+  expect(theirs.b.house.meta.name).toBe('B');
+
+  const mine = conflict();
+  expect(mine.b.overwriteSaved()).toBe(true);
+  expect(mine.b.saveStatus).toBe('saved');
+  expect(new HouseStore(mine.storage).house.meta.name).toBe('B');
+  expect(JSON.parse(mine.b.recovery[0]!.json)).toMatchObject({
+    meta: { name: 'A' },
+  });
+  // The first tab is told in turn instead of silently replacing B.
+  rename(mine.a, 'A2');
+  expect(mine.a.saveStatus).toBe('conflict');
+
+  const broken = conflict();
+  broken.storage.setItem(AUTOSAVE_KEY, 'broken');
+  expect(broken.b.loadSaved()).toBe(false);
+  expect(broken.b.house.meta.name).toBe('B');
+  expect(broken.b.overwriteSaved()).toBe(true);
+  expect(broken.b.recovery[0]?.json).toBe('broken');
+});
 it('keeps the current house if there is no space for a recovery copy', () => {
   const storage = createStorage();
   const a = new HouseStore(storage);

@@ -6,7 +6,7 @@ import type {
   Point2D,
   Room,
 } from '../schema/house-file';
-import { overlapArea } from '../schema/polygons';
+import { regionOverlap } from '../schema/polygons';
 import {
   furnitureCoord as precise,
   selectedIds,
@@ -43,15 +43,19 @@ export function roomEdges(
 ): Edge[] {
   const sameLevel = rooms.filter((r) => r.levelId === levelId);
   const current = smallestRoomAt(sameLevel, primary.position);
-  const edges = sameLevel.flatMap((room) => {
-    const points = room.polygon;
+  const outlines = sameLevel.flatMap((room) => [
+    { room, points: room.polygon, turn: 1 },
+    // Walls around an enclosed void face outwards, into this room.
+    ...(room.holes ?? []).map((points) => ({ room, points, turn: -1 })),
+  ]);
+  const edges = outlines.flatMap(({ room, points, turn }) => {
     const signed = points
       .slice(1)
       .reduce(
         (sum, [x, y], i) => sum + points[i]![0] * y - points[i]![1] * x,
         0,
       );
-    const path = signed < 0 ? [...points].reverse() : points;
+    const path = signed * turn < 0 ? [...points].reverse() : points;
     return path.slice(1).map((end, i) => {
       const start = path[i]!;
       return { room, start, end, length: wallLength({ start, end }) };
@@ -126,7 +130,7 @@ export function fitToEdge(
       const corners = furnitureFootprint(piece);
       const area = piece.size[0] * piece.size[1];
       return (
-        overlapArea(room.polygon, [...corners, corners[0]!]) >=
+        regionOverlap(room, { polygon: [...corners, corners[0]!] }) >=
         area - 1e-8 * Math.max(1, area)
       );
     });

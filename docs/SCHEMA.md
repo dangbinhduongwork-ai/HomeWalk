@@ -94,24 +94,25 @@ Cao độ thay đổi tuyến tính dọc tim đoạn. Mặt cắt cộng thêm 
 | `width`      | Số dương                      | Chiều rộng dọc tường.                                                                                                                                                        |
 | `height`     | Số dương                      | Chiều cao ô cửa.                                                                                                                                                             |
 | `sillHeight` | Số không âm                   | Độ cao từ mặt sàn đến mép dưới của ô cửa.                                                                                                                                    |
-| `doorSwing?` | `inward`, `outward`           | Cửa đi một cánh mở 90° vào trong hoặc ra ngoài. Bỏ trống để chỉ dựng khung cửa trong 3D.                                                                                     |
+| `doorSwing?` | `inward`, `outward`           | Cửa đi một cánh mở 90° vào trong hoặc ra ngoài. Bỏ trống để chỉ có khung cửa trong mặt bằng, 3D, bản vẽ và bảng thống kê.                                                    |
 | `doorStyle?` | `solid`, `passage`, `sliding` | `solid` là cánh gỗ kín, cần `doorSwing`. `passage` là lối thông và `sliding` là cửa kính lùa, đều bỏ trống `doorSwing`. Cửa có hướng mở và bỏ trống kiểu dùng cánh lắp kính. |
 
 Cửa lùa cần một đoạn tường trống cửa đi dài ít nhất bằng chiều rộng ô cửa, ưu tiên phía đầu tường. Trong chế độ đi bộ, cánh tự trượt khi người xem đến gần. Vị trí tức thời của cánh chỉ dùng khi hiển thị 3D.
 
 ### `Room` · Phòng
 
-| Trường             | Kiểu       | Ý nghĩa                                                                                                                  |
-| ------------------ | ---------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `id`               | Chuỗi      | Mã phòng.                                                                                                                |
-| `levelId`          | Chuỗi      | Mã tầng chứa phòng.                                                                                                      |
-| `name`             | Chuỗi      | Tên hiển thị.                                                                                                            |
-| `polygon`          | `[x, y][]` | Các đỉnh liên tiếp theo chu vi phòng, cùng chiều hoặc ngược chiều kim đồng hồ. Lặp lại đỉnh đầu ở cuối mảng để khép kín. |
-| `floorMaterial`    | Chuỗi      | Mã vật liệu hoàn thiện sàn.                                                                                              |
-| `floorColor?`      | `#RRGGBB`  | Màu hoàn thiện tùy chỉnh cho nền sàn.                                                                                    |
-| `paintCeiling?`    | Boolean    | Bật hoặc bỏ sơn trần trong dự toán. Nếu không khai báo, mái tre bỏ qua sơn, các trần khác tính sơn.                      |
-| `ceilingMaterial?` | Chuỗi      | Mã vật liệu hoàn thiện trần.                                                                                             |
-| `ceilingColor?`    | `#RRGGBB`  | Màu hoàn thiện tùy chỉnh cho trần.                                                                                       |
+| Trường             | Kiểu         | Ý nghĩa                                                                                                                                                  |
+| ------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`               | Chuỗi        | Mã phòng.                                                                                                                                                |
+| `levelId`          | Chuỗi        | Mã tầng chứa phòng.                                                                                                                                      |
+| `name`             | Chuỗi        | Tên hiển thị.                                                                                                                                            |
+| `polygon`          | `[x, y][]`   | Các đỉnh liên tiếp theo chu vi phòng, cùng chiều hoặc ngược chiều kim đồng hồ. Lặp lại đỉnh đầu ở cuối mảng để khép kín.                                 |
+| `holes?`           | `[x, y][][]` | Các phần rỗng nằm trong phòng, ví dụ lõi thang hoặc phòng nhỏ ở giữa. Mỗi đường bao khép kín như `polygon`. Diện tích, sàn và trần đều trừ các phần này. |
+| `floorMaterial`    | Chuỗi        | Mã vật liệu hoàn thiện sàn.                                                                                                                              |
+| `floorColor?`      | `#RRGGBB`    | Màu hoàn thiện tùy chỉnh cho nền sàn.                                                                                                                    |
+| `paintCeiling?`    | Boolean      | Bật hoặc bỏ sơn trần trong dự toán. Nếu không khai báo, mái tre bỏ qua sơn, các trần khác tính sơn.                                                      |
+| `ceilingMaterial?` | Chuỗi        | Mã vật liệu hoàn thiện trần.                                                                                                                             |
+| `ceilingColor?`    | `#RRGGBB`    | Màu hoàn thiện tùy chỉnh cho trần.                                                                                                                       |
 
 Với phòng hình chữ nhật song song trục và không có lỗ trần, `ceilingMaterial` nhận `mai-bang` để dựng mái bằng hoặc `mai-tre` để dựng mái dốc có nan tre và tấm lấy sáng. Cột đỡ là các vật thể riêng trong `furniture`.
 
@@ -183,7 +184,7 @@ Các mẫu ghép gồm `block`, `round-block`, `cylinder` và `shelf`. Bếp ch�
 
 ## Diện tích và cao độ
 
-Khi tạo phòng từ tường, trình chỉnh sửa dịch đường bao từ tim vào mặt trong theo nửa độ dày của từng đoạn. Khi chia phòng, phần có diện tích giao lớn nhất giữ mã và tên cũ. Các phần còn lại kế thừa vật liệu và màu. Khi nhập tệp, `polygon` là đường bao dùng để đo diện tích, vì vậy nên dùng kích thước thông thủy.
+Khi tạo phòng từ tường, trình chỉnh sửa dịch đường bao từ tim vào mặt trong theo nửa độ dày của từng đoạn. Khi chia phòng, phần có diện tích giao lớn nhất giữ mã và tên cũ. Các phần còn lại kế thừa vật liệu và màu. Nhóm tường khép kín nằm trong một phòng tạo thành `holes` của phòng bao ngoài. Khi nhập tệp, `polygon` là đường bao dùng để đo diện tích, vì vậy nên dùng kích thước thông thủy.
 
 `roomArea` cho diện tích hình học của đường bao. `roomMeasurements` trong `src/schema/surfaces.ts` tính riêng diện tích sàn và trần sau khi trừ hợp các ô cầu thang. Ô thang cắt các mặt cao hơn mặt sàn thấp và không vượt mặt sàn cao của hai tầng. Cầu thang đi lên từ tầng 1 cắt trần tầng 1 và sàn tầng 2. Phần giao giữa nhiều ô chỉ bị trừ một lần.
 

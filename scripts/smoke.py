@@ -267,7 +267,7 @@ def mobile(browser, base):
     context.add_init_script("Object.defineProperty(navigator,'deviceMemory',{value:8})")
     page = open_sample(context, base + "HomeWalk/")
     with page.expect_download() as download:
-        page.tap("#editor-unsaved button")
+        page.tap("#editor-unsaved-export")
     assert json.loads(download.value.path().read_bytes())["rooms"]
     before = page.locator("#editor-zoom").inner_text()
     page.tap("#editor-house-fit")

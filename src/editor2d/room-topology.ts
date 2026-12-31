@@ -5,8 +5,8 @@ import {
   wallLength,
 } from '../schema/geometry';
 import type { HouseFile, Point2D, Wall, Room } from '../schema/house-file';
-import { isSimpleRoom, overlapArea, sharedSpan } from '../schema/polygons';
-import { detectRooms, sameRoom } from './geometry';
+import { isSimpleRoom, regionOverlap, sharedSpan } from '../schema/polygons';
+import { detectFaces, sameRoom } from './geometry';
 
 // Only trim incoming segments. This preserves existing wall IDs, directions
 // and opening offsets when rooms share all or part of a side.
@@ -94,7 +94,13 @@ function signedArea(polygon: Point2D[]): number {
 }
 
 // Faces are traversed with the room to the left of each oriented wall.
-function interior(center: Point2D[], walls: Wall[]): Point2D[] {
+// A void is traversed the other way round, so its inset grows outwards to the
+// far face of the enclosing walls.
+function interior(
+  center: Point2D[],
+  walls: Wall[],
+  turn: 1 | -1 = 1,
+): Point2D[] {
   const sides = center
     .slice(0, -1)
     .flatMap((a, i) => insetSides(a, center[i + 1]!, walls));
@@ -126,7 +132,7 @@ function interior(center: Point2D[], walls: Wall[]): Point2D[] {
   points.push(points[0]!);
   if (!isSimpleRoom(points)) return [];
   // Reject collapsed or inverted strips when wall thickness exceeds the room.
-  if (signedArea(points) <= EPS) return [];
+  if (turn * signedArea(points) <= EPS) return [];
   if (
     sides.some(({ dx, dy }, i) => {
       const a = points[startIdx[i]!]!;
@@ -139,9 +145,33 @@ function interior(center: Point2D[], walls: Wall[]): Point2D[] {
 }
 
 export function roomFaces(walls: Wall[]) {
-  return detectRooms(walls)
-    .map((center) => ({ center, polygon: interior(center, walls) }))
+  return detectFaces(walls)
+    .map(({ polygon: center, holes }) => ({
+      center,
+      polygon: interior(center, walls),
+      holes: holes.flatMap((hole) => {
+        const outline = interior(hole, walls, -1);
+        return outline.length ? [outline] : [];
+      }),
+    }))
     .filter((f) => f.polygon.length);
+}
+
+function sameHoles(a: Point2D[][] = [], b: Point2D[][] = []) {
+  return (
+    a.length === b.length && a.every((hole) => b.some((h) => sameRoom(hole, h)))
+  );
+}
+
+export function withOutline(
+  room: Room,
+  polygon: Point2D[],
+  holes: Point2D[][],
+): Room {
+  const next: Room = { ...room, polygon };
+  if (holes.length) next.holes = holes;
+  else delete next.holes;
+  return next;
 }
 
 export function rebuildRooms(
@@ -171,8 +201,7 @@ export function rebuildRooms(
       const matches = [...linked]
         .map(([room, prev]) => ({
           room,
-          score:
-            prev === same ? Infinity : overlapArea(room.polygon, face.polygon),
+          score: prev === same ? Infinity : regionOverlap(room, face),
         }))
         .filter((m) => m.score > EPS ** 2)
         .sort((a, b) => b.score - a.score);
@@ -182,26 +211,28 @@ export function rebuildRooms(
 
   // A split keeps the original identity on the largest piece. Other pieces
   // inherit finishes but get their own names and IDs. Merges use the largest contributor.
-  for (const {
-    face: { polygon },
-    best,
-    same,
-  } of assignments) {
+  for (const { face, best, same } of assignments) {
+    const { polygon, holes } = face;
     if (same && !best) continue; // A deliberately removed room stays removed.
-    if (fixed.some((r) => overlapArea(r.polygon, polygon) > EPS ** 2)) continue;
+    if (fixed.some((r) => regionOverlap(r, face) > EPS ** 2)) continue;
     if (best && !taken.has(best.room.id)) {
       taken.add(best.room.id);
       rooms.push(
-        sameRoom(best.room.polygon, polygon)
+        sameRoom(best.room.polygon, polygon) &&
+          sameHoles(best.room.holes, holes)
           ? best.room
-          : { ...best.room, polygon },
+          : withOutline(best.room, polygon, holes),
       );
     } else {
-      const fresh = create(reserved, polygon);
+      const fresh = withOutline(create(reserved, polygon), polygon, holes);
       reserved.push(fresh);
       rooms.push(
         best
-          ? { ...best.room, id: fresh.id, name: fresh.name, polygon }
+          ? withOutline(
+              { ...best.room, id: fresh.id, name: fresh.name },
+              polygon,
+              holes,
+            )
           : fresh,
       );
     }

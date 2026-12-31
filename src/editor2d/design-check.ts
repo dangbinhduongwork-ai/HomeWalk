@@ -9,11 +9,12 @@ import {
 import { furnitureFootprint } from '../schema/furniture';
 import {
   boundsIntersect,
-  overlapArea,
   polygonBounds,
+  regionOverlap,
+  type Region,
 } from '../schema/polygons';
 import type { HouseFile, Point2D } from '../schema/house-file';
-import { containsPoint, detectRooms } from './geometry';
+import { detectFaces, roomContains } from './geometry';
 import type { Selection } from './edits';
 
 export type Finding = { message: string; level?: string; target?: Selection };
@@ -21,17 +22,14 @@ export type Finding = { message: string; level?: string; target?: Selection };
 function closed(points: Point2D[]) {
   return [...points, points[0]!];
 }
-function region(polygon: Point2D[]) {
-  return { polygon, bounds: polygonBounds(polygon) };
+function region({ polygon, holes }: Region) {
+  return { polygon, holes, bounds: polygonBounds(polygon) };
 }
 function intersects(
   a: ReturnType<typeof region>,
   b: ReturnType<typeof region>,
 ) {
-  return (
-    boundsIntersect(a.bounds, b.bounds) &&
-    overlapArea(a.polygon, b.polygon) > EPS ** 2
-  );
+  return boundsIntersect(a.bounds, b.bounds) && regionOverlap(a, b) > EPS ** 2;
 }
 
 // These checks describe likely design issues without changing file validity.
@@ -42,7 +40,7 @@ export function checkDesign(house: HouseFile): Finding[] {
   const layers = house.levels.map((level) => {
     const walls = house.walls.filter((w) => w.levelId === level.id);
     const rooms = house.rooms.filter((r) => r.levelId === level.id);
-    const outlines = detectRooms(walls);
+    const outlines = detectFaces(walls);
     if (!rooms.length)
       findings.push({
         message:
@@ -53,7 +51,7 @@ export function checkDesign(house: HouseFile): Finding[] {
         level: level.id,
       });
     const surfaces = rooms.length
-      ? rooms.map((r) => ({ ...region(r.polygon), id: r.id }))
+      ? rooms.map((r) => ({ ...region(r), id: r.id }))
       : outlines.map((p) => ({ ...region(p), id: undefined }));
     const objects = house.furniture
       .filter(
@@ -63,7 +61,10 @@ export function checkDesign(house: HouseFile): Finding[] {
           (f.elevation ?? 0) < 1.65 &&
           !(f.kind === 'paver' && f.size[2] <= 0.08),
       )
-      .map((item) => ({ ...region(closed(furnitureFootprint(item))), item }));
+      .map((item) => ({
+        ...region({ polygon: closed(furnitureFootprint(item)) }),
+        item,
+      }));
     const levelMap = new Map(house.levels.map((l) => [l.id, l]));
     const access: Point2D[] = house.stairs.flatMap((s) => {
       if (s.levelId !== level.id && s.toLevelId !== level.id) return [];
@@ -93,14 +94,14 @@ export function checkDesign(house: HouseFile): Finding[] {
       };
       const half = door.width / 2 - openingFrameRail(door.width, door.height),
         reach = wall.thickness / 2 + 0.4;
-      const zone = region(
-        closed([
+      const zone = region({
+        polygon: closed([
           point(-reach, -half),
           point(reach, -half),
           point(reach, half),
           point(-reach, half),
         ]),
-      );
+      });
       for (const obstruction of objects.filter((o) => intersects(o, zone)))
         findings.push({
           message:
@@ -119,9 +120,9 @@ export function checkDesign(house: HouseFile): Finding[] {
       );
     }
     // Test a direct doorway or stair into a closed cell. Open plans are allowed.
-    for (const polygon of outlines) {
-      if (access.some((p) => containsPoint(polygon, p))) continue;
-      const cell = region(polygon);
+    for (const outline of outlines) {
+      if (access.some((p) => roomContains(outline, p))) continue;
+      const cell = region(outline);
       const room = surfaces.find((r) => r.id && intersects(cell, r));
       if (!room?.id) continue;
       findings.push({

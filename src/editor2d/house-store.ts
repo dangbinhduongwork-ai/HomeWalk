@@ -247,6 +247,48 @@ export class HouseStore {
     return true;
   }
 
+  // Another tab saved a newer version. Open it here and keep this tab's
+  // version as a recovery copy and as the previous undo step.
+  loadSaved(): boolean {
+    if (this.#saveStatus !== 'conflict' || !this.#storage) return false;
+    this.#lastError = '';
+    let raw: string | null;
+    let saved: HouseFile;
+    try {
+      raw = this.#storage.getItem(AUTOSAVE_KEY);
+      if (raw === null) throw new Error('missing');
+      saved = parseHouseFile(upgradeLegacyHouse(JSON.parse(raw)));
+    } catch {
+      this.#lastError = 'Không đọc được bản mà tab khác đã lưu.';
+      return false;
+    }
+    if (!this.#keep(JSON.stringify(this.#house))) return false;
+    this.#invalidSource = false;
+    this.#lastRaw = raw;
+    this.#past.push(this.#house);
+    if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
+    this.#future = [];
+    this.#publish(saved, 'replace');
+    return true;
+  }
+
+  // Save this tab's version instead. The other version stays recoverable.
+  overwriteSaved(): boolean {
+    if (this.#saveStatus !== 'conflict' || !this.#storage) return false;
+    this.#lastError = '';
+    try {
+      const raw = this.#storage.getItem(AUTOSAVE_KEY);
+      if (raw !== null && !this.#keep(raw)) return false;
+      this.#lastRaw = raw;
+    } catch {
+      this.#lastError = 'Trình duyệt không cho phép lưu.';
+      return false;
+    }
+    this.#invalidSource = false;
+    this.#publish(this.#house, 'edit', this.#encoded);
+    return this.saveStatus === 'saved';
+  }
+
   #backup(): boolean {
     if (
       !this.#storage ||
@@ -254,7 +296,11 @@ export class HouseStore {
       (!this.#invalidSource && this.#encoded === encodeHouse(emptyHouse()))
     )
       return true;
-    const json = this.invalidSource ?? JSON.stringify(this.#house);
+    return this.#keep(this.invalidSource ?? JSON.stringify(this.#house));
+  }
+
+  #keep(json: string): boolean {
+    if (!this.#storage) return true;
     let previous: Recovery[];
     try {
       previous = readRecovery(this.#storage.getItem(RECOVERY_KEY));

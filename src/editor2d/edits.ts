@@ -17,7 +17,7 @@ import type {
   StairStyle,
   Wall,
 } from '../schema/house-file';
-import { projectOntoWall, smallestRoomAt } from './geometry';
+import { projectOntoWall, roundToGrid, smallestRoomAt } from './geometry';
 import { rebuildRooms, uncoveredWalls } from './room-topology';
 
 export type Selection =
@@ -296,6 +296,7 @@ export function newOpening(
   wall: Wall,
   type: Opening['type'],
   offset: number,
+  gridStep = 0.001,
 ): Opening | undefined {
   const wallHeight =
     wall.height ?? house.levels.find(({ id }) => id === wall.levelId)?.height;
@@ -314,14 +315,21 @@ export function newOpening(
   if (end - start <= GEOMETRY_TOLERANCE) return undefined;
   const width = Math.min(door ? 0.9 : 1.2, end - start);
   const sillHeight = door ? 0 : Math.min(0.9, wallHeight / 2);
+  // Aim for the grid, but stay clear of the wall ends and other openings.
+  const centre = roundOffsetInward(
+    roundToGrid(offset, gridStep),
+    start + width / 2,
+    end - width / 2,
+  );
   return {
     id: nextId(house.openings, 'cua'),
     wallId: wall.id,
     type,
-    offset: Math.max(start + width / 2, Math.min(end - width / 2, offset)),
+    offset: centre,
     width,
     height: Math.min(door ? 2.1 : 1.1, wallHeight - sillHeight),
     sillHeight,
+    ...(door ? { doorSwing: 'inward' as const } : {}),
   };
 }
 
@@ -648,6 +656,53 @@ function roundOffsetInward(value: number, min: number, max: number): number {
   return clamped;
 }
 
+// Where a partition through `p` and `other` meets its relocated carrier.
+function junctionOn(carrier: Wall, p: Point2D, other: Point2D): Point2D {
+  const { start, end } = carrier;
+  const length = wallLength(carrier);
+  const ux = (end[0] - start[0]) / length,
+    uy = (end[1] - start[1]) / length;
+  const x = p[0] - start[0],
+    y = p[1] - start[1];
+  // The carrier was only stretched or trimmed along its own axis.
+  if (Math.abs(ux * y - uy * x) <= GEOMETRY_TOLERANCE) return p;
+  const dx = p[0] - other[0],
+    dy = p[1] - other[1];
+  const det = dx * uy - dy * ux;
+  if (Math.abs(det) > 1e-6 * Math.hypot(dx, dy)) {
+    const along = (dx * y - dy * x) / det;
+    if (along >= -GEOMETRY_TOLERANCE && along <= length + GEOMETRY_TOLERANCE)
+      return [
+        furnitureCoord(start[0] + ux * along),
+        furnitureCoord(start[1] + uy * along),
+      ];
+  }
+  const nearest = pointOnWall(carrier, projectOntoWall(p, carrier).offset);
+  return [furnitureCoord(nearest[0]), furnitureCoord(nearest[1])];
+}
+
+// Openings are stored from the start of their wall. Keep them in the same
+// place on the plan when that start moves, and carry them with a shifted wall.
+function openingOffset(from: Wall, to: Wall, offset: number): number {
+  if (pointsCoincide(from.start, to.start)) return offset;
+  const length = wallLength(to);
+  if (pointsCoincide(from.end, to.end))
+    return furnitureCoord(length - (wallLength(from) - offset));
+  const dx = to.start[0] - from.start[0],
+    dy = to.start[1] - from.start[1];
+  if (
+    Math.abs(to.end[0] - from.end[0] - dx) <= GEOMETRY_TOLERANCE &&
+    Math.abs(to.end[1] - from.end[1] - dy) <= GEOMETRY_TOLERANCE
+  )
+    return offset;
+  const [x, y] = pointOnWall(from, offset);
+  return furnitureCoord(
+    ((x - to.start[0]) * (to.end[0] - to.start[0]) +
+      (y - to.start[1]) * (to.end[1] - to.start[1])) /
+      length,
+  );
+}
+
 export function relocateWall(
   house: HouseFile,
   target: Wall,
@@ -672,20 +727,20 @@ export function relocateWall(
     if (next.start !== wall.start || next.end !== wall.end)
       changed.set(wall.id, next);
   }
-  // Follow T-junctions along the length of each changing carrier.
-  function attachment(p: Point2D) {
+  // Partitions keep their own line. Stretching a wall leaves its T-junctions
+  // in place, and shifting it only extends or trims the partitions it carries.
+  function attachment(p: Point2D, other: Point2D) {
     if (!connect) return p;
     for (const old of house.walls) {
       const moved = changed.get(old.id);
       if (!moved) continue;
       const { offset, distance } = projectOntoWall(p, old);
-      const length = wallLength(old);
       if (
         distance <= GEOMETRY_TOLERANCE &&
         offset > GEOMETRY_TOLERANCE &&
-        offset < length - GEOMETRY_TOLERANCE
+        offset < wallLength(old) - GEOMETRY_TOLERANCE
       )
-        return pointOnWall(moved, (offset / length) * wallLength(moved));
+        return junctionOn(moved, p, other);
     }
     return p;
   }
@@ -694,8 +749,8 @@ export function relocateWall(
       ? w
       : (changed.get(w.id) ?? {
           ...w,
-          start: attachment(w.start),
-          end: attachment(w.end),
+          start: attachment(w.start, w.end),
+          end: attachment(w.end, w.start),
         }),
   );
   if (
@@ -706,7 +761,18 @@ export function relocateWall(
   ) {
     return house;
   }
-  return changeWalls(house, updated, target.levelId);
+  const before = new Map(house.walls.map((w) => [w.id, w]));
+  const after = new Map(updated.map((w) => [w.id, w]));
+  const openings = house.openings.map((opening) => {
+    const from = before.get(opening.wallId);
+    const to = after.get(opening.wallId);
+    if (!from || !to || from.levelId !== target.levelId) return opening;
+    const offset = openingOffset(from, to, opening.offset);
+    return Math.abs(offset - opening.offset) <= GEOMETRY_TOLERANCE
+      ? opening
+      : { ...opening, offset };
+  });
+  return changeWalls({ ...house, openings }, updated, target.levelId);
 }
 
 export function moveWall(house: HouseFile, id: string, [dx, dy]: Point2D) {
@@ -973,6 +1039,11 @@ export function duplicateLevel(
       id: nextId(rooms, 'phong'),
       levelId: newLevel.id,
       polygon: room.polygon.map((point) => [...point] as Point2D),
+      ...(room.holes && {
+        holes: room.holes.map((hole) =>
+          hole.map((point) => [...point] as Point2D),
+        ),
+      }),
     });
   }
 

@@ -202,6 +202,7 @@ export function createPropertyForm(options: {
       holder.append(input);
       element = input;
     }
+    element.setAttribute('data-baseline', field.value);
 
     if (field.unit) {
       const suffix = document.createElement('span');
@@ -280,7 +281,12 @@ export function createPropertyForm(options: {
         values[field.name] = trimmed;
       }
     }
-    error.textContent = options.onSubmit(values) ? '' : options.errorFallback;
+    // Submitting can rebuild this form at once. Its values are applied then,
+    // so they must not come back as an unsaved draft.
+    form.setAttribute('data-applied', '');
+    const accepted = options.onSubmit(values);
+    if (!accepted) form.removeAttribute('data-applied');
+    error.textContent = accepted ? '' : options.errorFallback;
   });
 
   return form;

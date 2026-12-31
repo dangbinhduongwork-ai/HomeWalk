@@ -112,7 +112,7 @@ export function mountEditorUI(root: HTMLElement) {
         ${icon('M3 7V5a1 1 0 0 1 1-1h6l2 3h8a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 10h18')}
       </button>
     </div>
-    <div id="editor-unsaved" hidden role="alert"><span></span><button type="button">Xuất JSON</button></div>
+    <div id="editor-unsaved" hidden role="alert"><span></span><button type="button" id="editor-load-saved" title="Mở bản do tab khác lưu. Bản ở tab này được giữ trong Dự án.">Tải bản mới</button><button type="button" id="editor-overwrite" title="Lưu bản ở tab này. Bản của tab khác được giữ trong Dự án.">Ghi đè</button><button type="button" id="editor-unsaved-export">Xuất JSON</button></div>
     <div class="editor-header">
       <div class="editor-title">
         <h3>Mặt bằng 2D</h3>

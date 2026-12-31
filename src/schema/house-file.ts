@@ -5,7 +5,7 @@ import {
   boundsIntersect,
   sharedSpan,
   isSimpleRoom,
-  overlapArea,
+  regionOverlap,
 } from './polygons';
 import {
   GEOMETRY_TOLERANCE,
@@ -62,6 +62,7 @@ const roomSchema = z.strictObject({
   levelId: text,
   name: text,
   polygon: z.array(pointSchema).min(4),
+  holes: z.array(z.array(pointSchema).min(4)).min(1).optional(),
   floorMaterial: text,
   floorColor: hexColor.optional(),
   paintCeiling: z.boolean().optional(),
@@ -249,7 +250,7 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         (r, i) =>
           r.levelId === strip.levelId &&
           boundsIntersect(bounds, roomBounds[i]!) &&
-          overlapArea(r.polygon, polygon) > GEOMETRY_TOLERANCE,
+          regionOverlap(r, { polygon }) > GEOMETRY_TOLERANCE,
       )
     )
       report(
@@ -499,12 +500,28 @@ export const houseFileSchema = houseFileShape.superRefine((house, ctx) => {
         'polygon',
         'Đường bao phòng bị tự cắt hoặc có cạnh dài bằng 0.',
       );
+    } else if (room.holes && !room.holes.every(isSimpleRoom)) {
+      report(
+        'rooms',
+        index,
+        'holes',
+        'Phần rỗng trong phòng phải là đường khép kín và không tự cắt.',
+      );
+    } else if (
+      room.holes &&
+      regionOverlap(room, room) <= GEOMETRY_TOLERANCE ** 2
+    ) {
+      report(
+        'rooms',
+        index,
+        'holes',
+        'Phần rỗng không được chiếm hết diện tích phòng.',
+      );
     } else if (
       earlier.some(
         (i) =>
           boundsIntersect(roomBounds[i]!, roomBounds[index]!) &&
-          overlapArea(house.rooms[i]!.polygon, room.polygon) >
-            GEOMETRY_TOLERANCE ** 2,
+          regionOverlap(house.rooms[i]!, room) > GEOMETRY_TOLERANCE ** 2,
       )
     ) {
       report(

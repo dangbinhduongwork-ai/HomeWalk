@@ -153,9 +153,17 @@ export function mountEditor(
   let size: Point2D = [0, 0];
   let needsFit = true;
   const unsaved = get('unsaved');
-  unsaved
-    .querySelector('button')!
-    .addEventListener('click', () => get('export').click());
+  get('unsaved-export').addEventListener('click', () => get('export').click());
+  get('load-saved').addEventListener('click', () => {
+    if (store.loadSaved())
+      notify('Đã mở bản mới. Bản trước đó được giữ trong Dự án.');
+    else notify(store.lastError || 'Không thể mở bản đã lưu.');
+  });
+  get('overwrite').addEventListener('click', () => {
+    if (store.overwriteSaved())
+      notify('Đã lưu bản này. Bản của tab khác được giữ trong Dự án.');
+    else notify(store.lastError || 'Không thể lưu bản này.');
+  });
   let fitHouseOnly = false;
   let fitted = true;
   let space = false;
@@ -239,10 +247,14 @@ export function mountEditor(
   function wallSnapPoint(rawPoint: Point2D, anchor?: Point2D) {
     const walls = snapWallCandidates();
     let point = snapPoint(rawPoint, walls, 11 / scale, gridStep);
-    if (anchor && (orthoLock || shiftDown)) {
-      point = constrainAngle(anchor, point, 45, gridStep);
-    }
-    const { snapped, guides } = alignmentGuides(point, walls, 7 / scale);
+    const locked = anchor && (orthoLock || shiftDown) ? anchor : undefined;
+    if (locked) point = constrainAngle(locked, point, 45, gridStep);
+    const { snapped, guides } = alignmentGuides(
+      point,
+      walls,
+      7 / scale,
+      locked,
+    );
     return { point: snapped, guides };
   }
 
@@ -577,16 +589,18 @@ export function mountEditor(
     redoButton.disabled = !store.canRedo;
     unsaved.hidden =
       store.saveStatus !== 'failed' && store.saveStatus !== 'conflict';
+    get('load-saved').hidden = get('overwrite').hidden =
+      store.saveStatus !== 'conflict';
     unsaved.querySelector('span')!.textContent =
       store.saveStatus === 'conflict'
-        ? 'Tab khác đã lưu. Giữ bản riêng.'
+        ? 'Tab khác đã lưu một bản khác.'
         : 'Chưa thể tự lưu';
     save.dataset.state = store.saveStatus;
     save.textContent = {
       idle: 'Tự động lưu trên trình duyệt',
       saved: 'Đã lưu trên trình duyệt',
       failed: 'Không thể tự lưu · Hãy xuất JSON',
-      conflict: 'Tab khác đã lưu · Hãy lưu bản riêng trong Dự án',
+      conflict: 'Tab khác đã lưu · Chọn bản muốn giữ',
     }[store.saveStatus];
     dimsButton.setAttribute('aria-pressed', String(showDimensions));
     orthoButton.setAttribute('aria-pressed', String(orthoLock || shiftDown));

@@ -23,7 +23,7 @@ import { smallestRoomAt, snapPoint } from './geometry';
 import type { HouseStore } from './house-store';
 import type { EditorDefaults } from './inspector';
 import { targetAt, wallAt } from './plan-interactions';
-import { roomFaces } from './room-topology';
+import { roomFaces, withOutline } from './room-topology';
 import { makeStrip } from './site-layout';
 import type { SiteMode } from './site-panel';
 
@@ -203,7 +203,7 @@ export function handlePlanClick(point: Point2D, ctx: PlanClickContext): void {
       notify('Hãy bấm vào một đoạn tường.');
       return;
     }
-    const opening = newOpening(house, hit.wall, tool, hit.offset);
+    const opening = newOpening(house, hit.wall, tool, hit.offset, gridStep);
     if (!opening) {
       notify('Vị trí này không đủ chỗ để đặt ô cửa.');
       return;
@@ -227,7 +227,11 @@ export function handlePlanClick(point: Point2D, ctx: PlanClickContext): void {
       notify('Điểm này chưa nằm trong một vùng tường khép kín.');
       return;
     }
-    const room = newRoom(house.rooms, levelId, detected.polygon, defaults);
+    const room = withOutline(
+      newRoom(house.rooms, levelId, detected.polygon, defaults),
+      detected.polygon,
+      detected.holes,
+    );
     edit(
       { ...house, rooms: [...house.rooms, room] },
       { kind: 'rooms', id: room.id },

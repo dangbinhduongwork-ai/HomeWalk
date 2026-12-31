@@ -92,7 +92,7 @@ function surfaces(house: HouseFile, walls: ReturnType<typeof solidPanels>) {
   }
   for (const room of house.rooms) {
     const level = levels.get(room.levelId);
-    if (!level || !roofBounds(room.polygon)) continue;
+    if (!level || room.holes || !roofBounds(room.polygon)) continue;
     const { left, right, front, back } = footprintBounds(room.polygon);
     const floor = level.elevation,
       ceiling = floor + level.height;

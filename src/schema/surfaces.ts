@@ -1,4 +1,4 @@
-import { triangulatePolygon } from './polygons';
+import { triangulatePolygon, type Region } from './polygons';
 import {
   footprintBounds,
   stairFootprint,
@@ -53,6 +53,21 @@ export function holesAt(
     .map((c) => c.polygon);
 }
 
+// Voids inside the room outline as convex cutouts, plus the stair openings.
+export function openHoles(room: Region, elevation: number, cutouts: Cutout[]) {
+  return [...roomVoids(room), ...holesAt(room.polygon, elevation, cutouts)];
+}
+function roomVoids({ holes }: Region): Point2D[][] {
+  return (holes ?? []).flatMap((hole) => {
+    const contour = hole.slice(0, -1);
+    const indices = triangulatePolygon(contour);
+    const pieces: Point2D[][] = [];
+    for (let i = 0; i < indices.length; i += 3)
+      pieces.push(indices.slice(i, i + 3).map((j) => contour[j]!));
+    return pieces;
+  });
+}
+
 // Input is a closed room or wall. Triangulate concave outlines before clipping.
 // Sequential subtraction counts the union of overlapping openings just once.
 export function surfacePieces(
@@ -85,7 +100,7 @@ export function roomMeasurements(house: HouseFile): Measurements {
     house.rooms.map((room) => {
       const level = levels.get(room.levelId)!;
       const areaAt = (z: number) =>
-        surfacePieces(room.polygon, holesAt(room.polygon, z, cuts)).reduce(
+        surfacePieces(room.polygon, openHoles(room, z, cuts)).reduce(
           (area, polygon) => area + roomArea({ polygon }),
           0,
         );

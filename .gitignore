@@ -3,3 +3,5 @@ dist/
 coverage/
 *.tsbuildinfo
 *.local
+dist-*/
+__pycache__/

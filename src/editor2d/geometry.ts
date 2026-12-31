@@ -6,10 +6,13 @@ import { containsPoint, type Segment } from '../schema/plan-geometry';
 
 export {
   containsPoint,
+  detectFaces,
   detectRooms,
   doorSwingSign,
+  hasSwingLeaf,
   planBounds,
   projectOntoWall,
+  roomContains,
   roomLabelLayout,
   sameRoom,
   smallestRoomAt,
@@ -63,6 +66,8 @@ export function furnitureAt(
   return undefined;
 }
 
+const precise = (value: number) => Math.round(value * 1e9) / 1e9 || 0;
+
 export function constrainAngle(
   start: Point2D,
   point: Point2D,
@@ -78,6 +83,19 @@ export function constrainAngle(
   const cos = Math.cos(angle);
   const sin = Math.sin(angle);
   const proj = Math.max(0, dx * cos + dy * sin);
+  // Keep the anchor's own coordinate on a straight run. Rounding it would
+  // tilt the wall whenever the anchor lies off the grid.
+  if (Math.abs(sin) <= EPSILON)
+    return [roundToGrid(start[0] + cos * proj, gridStep), start[1]];
+  if (Math.abs(cos) <= EPSILON)
+    return [start[0], roundToGrid(start[1] + sin * proj, gridStep)];
+  if (Math.abs(Math.abs(sin) - Math.abs(cos)) <= EPSILON) {
+    const run = roundToGrid(Math.abs(cos) * proj, gridStep);
+    return [
+      precise(start[0] + Math.sign(cos) * run),
+      precise(start[1] + Math.sign(sin) * run),
+    ];
+  }
   return [
     roundToGrid(start[0] + cos * proj, gridStep),
     roundToGrid(start[1] + sin * proj, gridStep),
@@ -88,6 +106,7 @@ export function alignmentGuides(
   point: Point2D,
   walls: readonly Segment[],
   tolerance: number,
+  anchor?: Point2D,
 ): { snapped: Point2D; guides: [Point2D, Point2D][] } {
   let xTarget: Point2D | undefined;
   let yTarget: Point2D | undefined;
@@ -111,6 +130,24 @@ export function alignmentGuides(
     xTarget ? xTarget[0] : point[0],
     yTarget ? yTarget[1] : point[1],
   ];
+  if (anchor) {
+    // The direction from the anchor is locked: slide along it, never off it.
+    const dx = point[0] - anchor[0];
+    const dy = point[1] - anchor[1];
+    if (Math.abs(dy) <= EPSILON) {
+      snapped[1] = point[1];
+      yTarget = undefined;
+    } else if (Math.abs(dx) <= EPSILON) {
+      snapped[0] = point[0];
+      xTarget = undefined;
+    } else if (xTarget && (!yTarget || xDist <= yDist)) {
+      snapped[1] = precise(anchor[1] + ((xTarget[0] - anchor[0]) * dy) / dx);
+      yTarget = undefined;
+    } else if (yTarget) {
+      snapped[0] = precise(anchor[0] + ((yTarget[1] - anchor[1]) * dx) / dy);
+      xTarget = undefined;
+    }
+  }
   const guides: [Point2D, Point2D][] = [];
   if (xTarget) guides.push([xTarget, snapped]);
   if (yTarget) guides.push([yTarget, snapped]);

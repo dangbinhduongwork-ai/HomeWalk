@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import sample from '../../public/samples/nha-ong-5x20.json';
+import { upgradeLegacyHouse } from '../schema/house';
 import { parseHouseFile } from '../schema/house-file';
-import { generateSheets } from './sheets';
+import { generateFittingSheets, generateSheets } from './sheets';
 import type { SheetOptions } from './sheets';
 
 const house = parseHouseFile(sample);
 const options: SheetOptions = { paper: 'A3', scale: 100, date: '04/12/2026' };
 const sheets = generateSheets(house, options);
+const roomHouse = (name: string, width: number, depth: number) =>
+  parseHouseFile(
+    upgradeLegacyHouse({ name, units: 'm', width, depth, height: 3 }),
+  );
 
 describe('sample house drawing set', () => {
   it.each(sheets)('matches the SVG snapshot for $id', ({ svg }) => {
@@ -83,6 +88,29 @@ describe('sample house drawing set', () => {
       expect(plan.svg).toContain('Tỷ lệ 1:50');
       expect(plan.svg).toContain('data-dimension="20000">20000');
     }
+  });
+
+  it('picks the largest standard scale that fits a big plot on the paper', () => {
+    const { date } = options;
+    expect(generateFittingSheets(house, { paper: 'A3', date }).scale).toBe(100);
+    for (const [w, d, scale] of [
+      [25, 28, 125],
+      [30, 30, 150],
+      [40, 40, 200],
+    ] as const) {
+      const large = roomHouse('Nhà lớn', w, d);
+      const result = generateFittingSheets(large, { paper: 'A3', date });
+      expect(result.scale).toBe(scale);
+      expect(result.sheets.every(({ fits }) => fits)).toBe(true);
+      expect(result.sheets[0]?.svg).toContain(`Tỷ lệ 1:${scale}`);
+    }
+    // Too big even at 1:200: small sheets can still be exported.
+    const huge = generateFittingSheets(roomHouse('Rất lớn', 90, 90), {
+      paper: 'A4',
+      date,
+    });
+    expect(huge.sheets.some(({ fits }) => fits)).toBe(true);
+    expect(huge.sheets.some(({ fits }) => !fits)).toBe(true);
   });
 
   it('changes the section geometry when a custom cut is moved', () => {

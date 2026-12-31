@@ -5,7 +5,12 @@ import { selectionLevel } from '../schema/house-selection';
 import type { HouseSelection } from '../schema/house-selection';
 import { defaultCrossCut, defaultCut } from './plan';
 import type { CutLine } from './plan';
-import { generateSheets } from './sheets';
+import {
+  generateFittingSheets,
+  generateSheets,
+  isScheduleSheet,
+  scales,
+} from './sheets';
 import type { Paper, Scale, Sheet } from './sheets';
 import { mobileLayout, mobileSheet } from '../ui/mobile';
 import './blueprint.css';
@@ -44,10 +49,9 @@ export function mountBlueprint(
   paper.append(new Option('A3', 'A3'), new Option('A4', 'A4'));
   const ratio = document.createElement('select');
   ratio.append(
-    new Option('1:100', '100'),
-    new Option('1:50', '50'),
-    new Option('1:125', '125'),
+    ...scales.map((scale) => new Option('1:' + scale, String(scale))),
   );
+  ratio.value = '100';
   let manualScale = false;
   const svgButton = button('Xuất SVG');
   const dxfButton = button('Xuất DXF');
@@ -236,12 +240,11 @@ export function mountBlueprint(
         : Boolean(activeCut());
     flipCut.disabled = !canFlip || editingCut || !!exporting;
     svgButton.disabled = !current?.fits;
-    dxfButton.disabled = !current || current.id === 'schedule' || !!exporting;
+    dxfButton.disabled = !current || isScheduleSheet(current.id) || !!exporting;
     quality.disabled = !!exporting;
     pageButton.disabled = !!exporting || !current?.fits;
     pdfButton.textContent = exporting ? 'Hủy xuất' : 'Xuất PDF';
-    pdfButton.disabled =
-      !exporting && (overflow.length > 0 || sheets.length === 0);
+    pdfButton.disabled = !exporting && overflow.length === sheets.length;
     surface.toggleAttribute('data-cutting', editingCut);
     status.textContent = editingCut
       ? firstPoint
@@ -249,7 +252,9 @@ export function mountBlueprint(
         : `Chọn điểm đầu của đường cắt ${cuttingTarget}–${cuttingTarget} trên mặt bằng.`
       : exportMessage ||
         (overflow.length
-          ? `${overflow.length} bản vẽ vượt khổ giấy ở tỷ lệ đã chọn.`
+          ? `${overflow.length} bản vẽ vượt khổ giấy ở tỷ lệ đã chọn: ${overflow
+              .map(({ title }) => title)
+              .join(', ')}. Xuất PDF sẽ bỏ qua các tờ này.`
           : `Bộ PDF · ${sheets.length} tờ`);
     feedback.textContent = status.textContent;
     options.textContent = editingCut ? 'Đường cắt' : 'In / Xuất';
@@ -290,19 +295,16 @@ export function mountBlueprint(
       showFurniture,
       showGrid,
     };
-    if (!manualScale) ratio.value = '100';
-    sheets = generateSheets(house, {
-      ...options,
-      scale: Number(ratio.value) as Scale,
-    });
-    // An extended lot can outgrow an A3 sheet at 1:100. Keep manual
-    // selections exact and only switch the initial ratio if all sheets fit.
-    if (!manualScale && sheets.some((s) => !s.fits)) {
-      const smaller = generateSheets(house, { ...options, scale: 125 });
-      if (smaller.every((s) => s.fits)) {
-        ratio.value = '125';
-        sheets = smaller;
-      }
+    // Large plots outgrow the paper at 1:100. A ratio the user picked is kept.
+    if (manualScale)
+      sheets = generateSheets(house, {
+        ...options,
+        scale: Number(ratio.value) as Scale,
+      });
+    else {
+      const fitting = generateFittingSheets(house, options);
+      ratio.value = String(fitting.scale);
+      sheets = fitting.sheets;
     }
     drawing.replaceChildren(
       ...sheets.map(({ id, title }) => new Option(title, id)),
@@ -426,7 +428,7 @@ export function mountBlueprint(
       );
   });
   dxfButton.addEventListener('click', () => {
-    if (!house || !current || current.id === 'schedule') return;
+    if (!house || !current || isScheduleSheet(current.id)) return;
     const targetHouse = house;
     const targetSheet = current;
     const index = drawing.selectedIndex + 1;
@@ -458,7 +460,12 @@ export function mountBlueprint(
   });
   pdfButton.addEventListener('click', () => {
     if (exporting) exporting.abort();
-    else void printPdf(sheets, 'HomeWalk-ban-ve.pdf');
+    else
+      void printPdf(
+        sheets.filter(({ fits }) => fits),
+        'HomeWalk-ban-ve.pdf',
+        sheets.filter(({ fits }) => !fits).length,
+      );
   });
   pageButton.addEventListener('click', () => {
     if (current?.fits && !exporting)
@@ -467,7 +474,7 @@ export function mountBlueprint(
         'HomeWalk-to-' + (drawing.selectedIndex + 1) + '.pdf',
       );
   });
-  async function printPdf(pages: Sheet[], name: string) {
+  async function printPdf(pages: Sheet[], name: string, skipped = 0) {
     exporting = new AbortController();
     const { signal } = exporting;
     exportMessage = 'Đang tạo PDF…';
@@ -484,7 +491,11 @@ export function mountBlueprint(
       });
       signal.throwIfAborted();
       download(file, name);
-      exportMessage = 'Đã xuất PDF · ' + pages.length + ' tờ';
+      exportMessage =
+        'Đã xuất PDF · ' +
+        pages.length +
+        ' tờ' +
+        (skipped ? ` · Bỏ qua ${skipped} tờ vượt khổ giấy` : '');
     } catch (error) {
       if (signal.aborted) exportMessage = 'Đã hủy xuất PDF.';
       else {

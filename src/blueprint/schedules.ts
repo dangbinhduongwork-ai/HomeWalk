@@ -1,4 +1,5 @@
 import type { HouseFile } from '../schema/house-file';
+import { hasSwingLeaf } from '../schema/plan-geometry';
 import { roomMeasurements } from '../schema/surfaces';
 import {
   accent,
@@ -20,7 +21,7 @@ export type OpeningTag = {
   code: string;
   openingId: string;
   type: 'door' | 'window';
-  style: 'solid' | 'sliding' | 'window';
+  style: 'solid' | 'sliding' | 'frame' | 'window';
   widthMm: number;
   heightMm: number;
   sillMm: number;
@@ -83,9 +84,17 @@ export function materialName(raw: string): string {
   return materialLabels[raw.trim().toLowerCase()] ?? raw;
 }
 
+const doorOrder: Record<OpeningTag['style'], number> = {
+  solid: 0,
+  sliding: 1,
+  frame: 2,
+  window: 3,
+};
+
 const openingStyleLabels: Record<OpeningTag['style'], string> = {
   solid: 'Cửa đi mở quay',
   sliding: 'Cửa đi lùa',
+  frame: 'Khung cửa, không cánh',
   window: 'Cửa sổ',
 };
 
@@ -110,7 +119,9 @@ export function buildOpeningCatalog(house: HouseFile): {
     const wall = walls.get(opening.wallId);
     if (!wall) continue;
     const style: OpeningTag['style'] =
-      opening.type === 'window' ? 'window' : (opening.doorStyle ?? 'solid');
+      opening.type === 'window'
+        ? 'window'
+        : (opening.doorStyle ?? (hasSwingLeaf(opening) ? 'solid' : 'frame'));
     const widthMm = Math.round(opening.width * 1000);
     const heightMm = Math.round(opening.height * 1000);
     const sillMm = Math.round(opening.sillHeight * 1000);
@@ -132,7 +143,7 @@ export function buildOpeningCatalog(house: HouseFile): {
     .filter((g) => g.type === 'door')
     .sort(
       (a, b) =>
-        (a.style === 'solid' ? 0 : 1) - (b.style === 'solid' ? 0 : 1) ||
+        doorOrder[a.style] - doorOrder[b.style] ||
         b.widthMm - a.widthMm ||
         b.heightMm - a.heightMm ||
         a.sillMm - b.sillMm,
@@ -334,23 +345,112 @@ function drawLegend(x: number, y: number, width: number): string {
   );
 }
 
-export function drawScheduleSheet(house: HouseFile): Drawing {
-  const { rows } = buildOpeningCatalog(house);
+type AreaRow =
+  | {
+      kind: 'level';
+      title: string;
+      elev: string;
+      subtotal: number;
+      continued?: boolean;
+    }
+  | { kind: 'room'; name: string; material: string; area: number }
+  | { kind: 'empty' };
+
+const sheetHeight = 146;
+const legendHeight = 33.4;
+const headerHeight = 11.4;
+const footerHeight = 6.2;
+const minOpeningRow = 3.6;
+const minAreaRow = 3.4;
+
+// Rows stay legible at these limits, and every page fits an A4 sheet.
+const firstOpeningRows = Math.floor(
+  (sheetHeight - legendHeight - 6 - headerHeight) / minOpeningRow,
+);
+const nextOpeningRows = Math.floor(
+  (sheetHeight - headerHeight) / minOpeningRow,
+);
+const areaRowsPerPage = Math.floor(
+  (sheetHeight - headerHeight - footerHeight) / minAreaRow,
+);
+
+function openingPages(rows: OpeningScheduleRow[]): OpeningScheduleRow[][] {
+  const pages = [rows.slice(0, firstOpeningRows)];
+  for (let i = firstOpeningRows; i < rows.length; i += nextOpeningRows)
+    pages.push(rows.slice(i, i + nextOpeningRows));
+  return pages;
+}
+
+// Repeat the level heading when its rooms continue on the next page.
+function areaPages(area: AreaSummary): AreaRow[][] {
+  const pages: AreaRow[][] = [[]];
+  for (const level of area.levels) {
+    const heading: AreaRow = {
+      kind: 'level',
+      title: level.levelName,
+      elev: elevationMark(level.elevation),
+      subtotal: level.levelTotal,
+    };
+    const spare = areaRowsPerPage - pages.at(-1)!.length;
+    // Avoid a heading alone at the foot of a page.
+    if (spare < Math.min(2, 1 + level.rooms.length)) pages.push([]);
+    pages.at(-1)!.push(heading);
+    for (const room of level.rooms) {
+      if (pages.at(-1)!.length >= areaRowsPerPage)
+        pages.push([{ ...heading, continued: true }]);
+      pages.at(-1)!.push({
+        kind: 'room',
+        name: room.name,
+        material: room.materialLabel,
+        area: room.floorArea,
+      });
+    }
+  }
+  if (!pages[0]!.length) pages[0]!.push({ kind: 'empty' });
+  return pages;
+}
+
+export function drawScheduleSheets(house: HouseFile): Drawing[] {
+  const openings = openingPages(buildOpeningCatalog(house).rows);
   const area = buildAreaSummary(house);
+  const areas = areaPages(area);
+  return Array.from(
+    { length: Math.max(openings.length, areas.length) },
+    (_, page) =>
+      drawSchedulePage(house, page, openings[page], areas[page], {
+        grandTotal: area.grandTotal,
+        last: page === areas.length - 1,
+      }),
+  );
+}
+
+function shortName(name: string): string {
+  const letters = Array.from(name.trim());
+  return letters.length > 10 ? letters.slice(0, 9).join('') + '…' : name.trim();
+}
+
+function drawSchedulePage(
+  house: HouseFile,
+  page: number,
+  openingRows: OpeningScheduleRow[] | undefined,
+  areaRows: AreaRow[] | undefined,
+  area: { grandTotal: number; last: boolean },
+): Drawing {
+  const rows = openingRows ?? [];
   const totalWidth = 264;
   const leftW = 134;
   const rightX = 140;
   const rightW = totalWidth - rightX;
-  const maxHeight = 146;
 
   // --- Left column: Opening schedule + Legend ---
-  const legendH = 6.2 + 4 * 6.2 + 2.4; // 33.4 mm
-  const openingHeaderH = 11.4;
-  const openingBodyBudget = maxHeight - legendH - 6 - openingHeaderH;
+  const legendH = page === 0 ? legendHeight : 0;
+  const openingHeaderH = headerHeight;
+  const openingBodyBudget =
+    sheetHeight - legendH - (legendH ? 6 : 0) - openingHeaderH;
   const openingRowCount = Math.max(1, rows.length);
   const openingRowH = Math.min(
     5.6,
-    Math.max(3.6, openingBodyBudget / openingRowCount),
+    Math.max(minOpeningRow, openingBodyBudget / openingRowCount),
   );
   const openingFont = openingRowH >= 4.8 ? 2.15 : 1.85;
   const sortedLevels = [...house.levels].sort(
@@ -459,107 +559,98 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
 
   const levelHeaders = showLevelCols
     ? sortedLevels
-        .map((_, li) =>
+        .map((level, li) =>
           label(
-            `T${li + 1}`,
+            shortName(level.name),
             [(oCols[4 + li]! + oCols[5 + li]!) / 2, 9.5],
             2.0,
             {
               'text-anchor': 'middle',
               'font-weight': 700,
+              ...fitText(shortName(level.name), 2.0, levelColW - 1),
             },
           ),
         )
         .join('')
     : '';
 
-  const openingTable = svg(
-    'g',
-    { 'data-schedule': 'openings' },
-    rect(0, 0, leftW, openingTotalH, {
-      fill: '#fff',
-      stroke: ink,
-      'stroke-width': 0.25,
-    }) +
-      rect(0, 0, leftW, openingHeaderH, {
-        fill: '#edf3f4',
-        stroke: ink,
-        'stroke-width': 0.25,
-      }) +
-      label('BẢNG THỐNG KÊ CỬA ĐI & CỬA SỔ', [3, 4.3], 2.4, {
-        'font-weight': 700,
-      }) +
-      line([0, 6.2], [leftW, 6.2], { stroke: ink, 'stroke-width': 0.2 }) +
-      label('Mã', [(oCols[0]! + oCols[1]!) / 2, 9.5], 2.0, {
-        'text-anchor': 'middle',
-        'font-weight': 700,
-      }) +
-      label('Loại cửa', [oCols[1]! + 2.0, 9.5], 2.0, { 'font-weight': 700 }) +
-      label('R × C (mm)', [(oCols[2]! + oCols[3]!) / 2, 9.5], 2.0, {
-        'text-anchor': 'middle',
-        'font-weight': 700,
-        ...fitText('R × C (mm)', 2.0, oCols[3]! - oCols[2]! - 2),
-      }) +
-      label('Bậu', [(oCols[3]! + oCols[4]!) / 2, 9.5], 2.0, {
-        'text-anchor': 'middle',
-        'font-weight': 700,
-      }) +
-      levelHeaders +
-      label(
-        showLevelCols ? 'Tổng' : 'SL',
-        [(oCols[totalColIdx]! + oCols[totalColIdx + 1]!) / 2, 9.5],
-        2.0,
-        {
-          'text-anchor': 'middle',
-          'font-weight': 700,
-        },
-      ) +
-      openingRowsSvg +
-      oCols
-        .slice(1, -1)
-        .map((cx) =>
-          line([cx, 6.2], [cx, openingTotalH], {
-            stroke: rule,
-            'stroke-width': 0.16,
-          }),
-        )
-        .join(''),
-  );
+  const openingTable = !openingRows
+    ? ''
+    : svg(
+        'g',
+        { 'data-schedule': 'openings' },
+        rect(0, 0, leftW, openingTotalH, {
+          fill: '#fff',
+          stroke: ink,
+          'stroke-width': 0.25,
+        }) +
+          rect(0, 0, leftW, openingHeaderH, {
+            fill: '#edf3f4',
+            stroke: ink,
+            'stroke-width': 0.25,
+          }) +
+          label('BẢNG THỐNG KÊ CỬA ĐI & CỬA SỔ', [3, 4.3], 2.4, {
+            'font-weight': 700,
+          }) +
+          line([0, 6.2], [leftW, 6.2], { stroke: ink, 'stroke-width': 0.2 }) +
+          label('Mã', [(oCols[0]! + oCols[1]!) / 2, 9.5], 2.0, {
+            'text-anchor': 'middle',
+            'font-weight': 700,
+          }) +
+          label('Loại cửa', [oCols[1]! + 2.0, 9.5], 2.0, {
+            'font-weight': 700,
+          }) +
+          label('R × C (mm)', [(oCols[2]! + oCols[3]!) / 2, 9.5], 2.0, {
+            'text-anchor': 'middle',
+            'font-weight': 700,
+            ...fitText('R × C (mm)', 2.0, oCols[3]! - oCols[2]! - 2),
+          }) +
+          label('Bậu', [(oCols[3]! + oCols[4]!) / 2, 9.5], 2.0, {
+            'text-anchor': 'middle',
+            'font-weight': 700,
+          }) +
+          levelHeaders +
+          label(
+            showLevelCols ? 'Tổng' : 'SL',
+            [(oCols[totalColIdx]! + oCols[totalColIdx + 1]!) / 2, 9.5],
+            2.0,
+            {
+              'text-anchor': 'middle',
+              'font-weight': 700,
+            },
+          ) +
+          openingRowsSvg +
+          oCols
+            .slice(1, -1)
+            .map((cx) =>
+              line([cx, 6.2], [cx, openingTotalH], {
+                stroke: rule,
+                'stroke-width': 0.16,
+              }),
+            )
+            .join(''),
+      );
 
   const legendY = openingTotalH + 6;
-  const legendSvg = drawLegend(0, legendY, leftW);
-  const leftBottom = legendY + legendH;
+  const legendSvg = legendH ? drawLegend(0, legendY, leftW) : '';
+  const leftBottom = !openingRows
+    ? 0
+    : legendH
+      ? legendY + legendH
+      : openingTotalH;
 
   // --- Right column: Area summary ---
-  type AreaRow =
-    | { kind: 'level'; title: string; elev: string; subtotal: number }
-    | { kind: 'room'; name: string; material: string; area: number }
-    | { kind: 'empty' };
-  const areaRows: AreaRow[] = [];
-  for (const level of area.levels) {
-    areaRows.push({
-      kind: 'level',
-      title: level.levelName,
-      elev: elevationMark(level.elevation),
-      subtotal: level.levelTotal,
-    });
-    for (const room of level.rooms) {
-      areaRows.push({
-        kind: 'room',
-        name: room.name,
-        material: room.materialLabel,
-        area: room.floorArea,
-      });
-    }
-  }
-  if (!areaRows.length) areaRows.push({ kind: 'empty' });
-
-  const areaHeaderH = 11.4;
-  const areaFooterH = 6.2;
-  const areaBodyBudget = maxHeight - areaHeaderH - areaFooterH;
+  if (!areaRows)
+    return {
+      bounds: { left: 0, top: 0, right: totalWidth, bottom: leftBottom },
+      content: openingTable + legendSvg,
+    };
+  const areaHeaderH = headerHeight;
+  const areaFooterH = area.last ? footerHeight : 0;
+  const areaBodyBudget = sheetHeight - areaHeaderH - areaFooterH;
   const areaRowH = Math.min(
     5.6,
-    Math.max(3.4, areaBodyBudget / areaRows.length),
+    Math.max(minAreaRow, areaBodyBudget / areaRows.length),
   );
   const areaFont = areaRowH >= 4.6 ? 2.15 : areaRowH >= 3.9 ? 1.9 : 1.7;
   const aCols = [0, 56, 74, 100, rightW];
@@ -576,13 +667,14 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
         });
       }
       if (row.kind === 'level') {
+        const title = row.title + (row.continued ? ' (tiếp)' : '');
         return (
           rect(0, ry, rightW, areaRowH, { fill: '#f0f5f5' }) +
           line([0, ry], [rightW, ry], { stroke: rule, 'stroke-width': 0.2 }) +
-          label(row.title, [2.4, cy], areaFont, {
+          label(title, [2.4, cy], areaFont, {
             'font-weight': 700,
             fill: ink,
-            ...fitText(row.title, areaFont, aCols[1]! - 4),
+            ...fitText(title, areaFont, aCols[1]! - 4),
           }) +
           label(row.elev, [aCols[1]! + 9, cy], areaFont, {
             'text-anchor': 'middle',
@@ -656,25 +748,27 @@ export function drawScheduleSheet(house: HouseFile): Drawing {
           }),
         )
         .join('') +
-      rect(0, footerY, rightW, areaFooterH, {
-        fill: '#e7f0f1',
-        stroke: ink,
-        'stroke-width': 0.25,
-      }) +
-      label('TỔNG DIỆN TÍCH SÀN', [2.6, footerY + 4.15], 2.2, {
-        'font-weight': 700,
-      }) +
-      label(
-        `${formatAreaVi(area.grandTotal)} m²`,
-        [rightW - 2.6, footerY + 4.15],
-        2.25,
-        {
-          'text-anchor': 'end',
-          'font-weight': 700,
-          fill: accent,
-          'data-total-area': formatAreaVi(area.grandTotal),
-        },
-      ),
+      (area.last
+        ? rect(0, footerY, rightW, areaFooterH, {
+            fill: '#e7f0f1',
+            stroke: ink,
+            'stroke-width': 0.25,
+          }) +
+          label('TỔNG DIỆN TÍCH SÀN', [2.6, footerY + 4.15], 2.2, {
+            'font-weight': 700,
+          }) +
+          label(
+            `${formatAreaVi(area.grandTotal)} m²`,
+            [rightW - 2.6, footerY + 4.15],
+            2.25,
+            {
+              'text-anchor': 'end',
+              'font-weight': 700,
+              fill: accent,
+              'data-total-area': formatAreaVi(area.grandTotal),
+            },
+          )
+        : ''),
   );
 
   return {
