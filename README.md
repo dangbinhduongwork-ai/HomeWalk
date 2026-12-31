@@ -66,12 +66,12 @@ Mở `/?mau=nha-6x20-tang-am` để chỉnh một bản riêng, có vùng tự l
 
 [Xem mặt bằng hai tầng nhà 6 × 20 m trên cùng một trang](public/samples/mat-bang-6x20.svg)
 
-| Thẻ                 | Thao tác chính                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Chỉnh sửa           | Vẽ tường, đặt cửa, chia phòng, thêm cầu thang và nội thất. Bật **2D + 3D** để xem mô hình sau mỗi lần sửa. |
-| Tham quan           | Xoay mô hình, chuyển tầng, đi bộ qua cửa và cầu thang, đổi chế độ chiếu sáng và chụp ảnh.                  |
-| Bản vẽ              | Xem mặt bằng từng tầng, mặt đứng và mặt cắt. Xuất SVG của tờ đang xem hoặc PDF của cả bộ khi vừa khổ giấy. |
-| Khối lượng vật liệu | Kiểm tra khối lượng từng tầng, nhập đơn giá, xuất CSV. Chi phí sơ bộ chưa gồm nhân công, hao hụt và thuế.  |
+| Thẻ                 | Thao tác chính                                                                                                                                                        |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chỉnh sửa           | Vẽ tường, đặt cửa, chia phòng, thêm cầu thang và nội thất. Bật **2D + 3D** để xem mô hình sau mỗi lần sửa.                                                            |
+| Tham quan           | Xoay mô hình, chuyển tầng, đi bộ qua cửa và cầu thang, đổi chế độ chiếu sáng và chụp ảnh.                                                                             |
+| Bản vẽ              | Xem mặt bằng (nội thất, trục định vị, mã cửa, cos sàn, bậc thang), 4 mặt đứng, 2 mặt cắt **A–A / B–B** và bảng thống kê **TK-1**. Xuất **SVG**, **PDF** hoặc **DXF**. |
+| Khối lượng vật liệu | Kiểm tra khối lượng từng tầng, nhập đơn giá, xuất CSV. Chi phí sơ bộ chưa gồm nhân công, hao hụt và thuế.                                                             |
 
 ## Nhà 6 × 20 m có cửa chính ở tầng 2
 
@@ -108,6 +108,7 @@ Trong **Chỉnh sửa**, chọn tầng có cửa ra đường, bấm **Đường
 
 - Trong **Chọn** (V), kéo trái từ vùng trống bao trọn mặt bằng hoặc nhấn Ctrl+A. Kéo trong khung để di chuyển cả nhà. Bảng thuộc tính cho phép giới hạn ở tầng hiện tại hoặc nhập khoảng dịch chuyển. Kéo phải để dịch khung nhìn.
 - Trong **Tham quan**, kéo trái để xoay, kéo phải để dịch, cuộn để thu phóng và bấm đúp để đặt tâm. **Bay tự do** dùng WASD, E lên, Q xuống và Esc để trở về chế độ xoay.
+- Nhấn **F** hoặc nút toàn màn hình (cả ở chế độ **Xoay / Dịch / Bay tự do** lẫn **Đi bộ**) để mở **toàn màn hình 100%** kiểu YouTube. Khi đang toàn màn hình có thể chuyển thẳng giữa **Đi bộ ↔ Tổng thể** mà không cần thoát. Nút **Mở rộng** trên thanh đầu trang phóng rộng không gian làm việc ở mọi tab.
 - Chọn **Tham quan → Đi bộ** để thấy nhân vật từ phía sau. Dùng WASD hoặc phím mũi tên để đi, giữ Shift để chạy. Nhấp vào cảnh rồi di chuột để nhìn quanh, nhấn Esc để thả chuột. Cuộn để chỉnh khoảng cách camera và bấm V để đổi giữa góc nhìn thứ ba và thứ nhất.
 - Trên điện thoại, vào **Tham quan → Đi bộ** rồi chạm **Xoay ngang** ở góc trên bên phải. Nếu máy đã nằm ngang, chạm **Toàn màn hình**. Dùng cần bên trái để đi, vuốt trên cảnh để nhìn quanh và chạm **Thoát** để trở về giao diện cũ. Nếu trình duyệt chặn toàn màn hình, HomeWalk vẫn xoay cảnh trong vùng hiển thị của trang.
 - Trong **Tham quan → Đi bộ**, nhìn về phía cần đo rồi nhấn **M** hoặc chọn **Thước đo**. Nhấn giữ chuột trái ở A, kéo đến B và thả, hoặc nhấp từng điểm. Máy đo giữ nguyên góc nhìn, hiển thị chiều dài đoạn thẳng trong không gian, khoảng cách ngang và chênh lệch độ cao theo mét. Hai mốc nằm trên bề mặt mô hình dưới con trỏ, bỏ qua nhân vật. Chọn **Đo lại** để xóa hai mốc hoặc **Hủy đo** (Esc hoặc M) để cất thước và tiếp tục đi bộ. Phép đo không làm thay đổi bản nhà.
@@ -131,7 +132,8 @@ Trong **Chỉnh sửa**, chọn tầng có cửa ra đường, bấm **Đường
 
 - Tại **Vật liệu**, nhập đơn giá theo dòng. Hai tab cùng trình duyệt cập nhật từng dòng riêng. Nếu cùng sửa một dòng, lần lưu cuối có hiệu lực. Dòng cửa đi chỉ ghi kích thước dành cho khung, các kiểu cánh có đơn giá riêng. Lối thông không tính tiền cửa.
 - Chọn tường trong 2D để đặt số mặt sơn, chọn phòng để điều chỉnh sơn trần. Mặc định mái tre không tính sơn. Diện tích mái đã nằm trong trần. Sân và đường tính riêng theo độ dốc. Bật **Tính giá đồ vật và cây** để nhập thêm giá cho các chi tiết nội thất và sân vườn.
-- **Bản vẽ → PDF tờ này** chỉ yêu cầu tờ đang xem vừa khổ. **Xuất PDF** tạo cả bộ. Chọn **Nhẹ** cho điện thoại hoặc **Bản in** để có độ phân giải cao hơn. PDF giữ khổ giấy và dùng ảnh từng trang. Dùng SVG khi cần phóng to nét vẽ.
+- **Bản vẽ** tự lập bộ hồ sơ gồm mặt bằng từng tầng (bật/tắt **Nội thất**, **Trục định vị**, gắn mã cửa `D1`/`W1`, cos sàn và số bậc cầu thang), 4 mặt đứng, 2 mặt cắt (**A–A** và **B–B**, cho phép chọn lại đường cắt và đảo hướng nhìn, có mốc **Đỉnh mái** và dây kích thước) cùng tờ **Thống kê cửa & diện tích (`TK-1`)**. **PDF tờ này** chỉ yêu cầu tờ đang xem vừa khổ; **Xuất PDF** tạo cả bộ (**Nhẹ** / **Bản in**). Dùng **Xuất SVG** khi cần phóng to nét vector trên trình duyệt, hoặc **Xuất DXF** (chuẩn AutoCAD R12, đơn vị mm) để mở bằng phần mềm CAD.
+- HomeWalk hỗ trợ **PWA / ngoại tuyến**: có thể cài lên màn hình chính trên trình duyệt hỗ trợ; sau lần tải đầu, ứng dụng và tài sản tĩnh được lưu đệm qua Service Worker (`public/sw.js`).
 
 ## Lưu và khôi phục
 
@@ -150,6 +152,6 @@ npm run lint
 npm run format:check
 ```
 
-Sau khi build, chạy `python scripts/smoke.py` để kiểm tra thêm trên Chrome với Playwright cho Python. Bài thử dùng hồ sơ tạm riêng và máy chủ nội bộ, kiểm tra hai tab, lưu bị chặn, nhập tệp lớn, PDF, chia đôi màn hình, đo 3D và mất ngữ cảnh WebGL ở giao diện cảm ứng.
+Sau khi build, chạy `python scripts/smoke.py` để kiểm tra thêm trên Chrome với Playwright cho Python. Bài thử dùng hồ sơ tạm riêng và máy chủ nội bộ, kiểm tra hai tab, lưu bị chặn, nhập tệp lớn, PDF, DXF, chia đôi màn hình, đo 3D và mất ngữ cảnh WebGL ở giao diện cảm ứng. GitHub Actions tự động chạy cả kiểm tra tĩnh (`format:check`, `lint`, `test`, `build`) lẫn `smoke.py` trên mỗi lần push hoặc Pull Request vào `main`.
 
 Bản biên dịch trong `dist/` có thể chạy trên máy chủ tĩnh. Dùng `npm run format` để định dạng mã. Xem [hướng dẫn đóng góp](AGENTS.md).

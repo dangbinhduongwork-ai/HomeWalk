@@ -436,3 +436,16 @@ document.addEventListener('fullscreenchange', () => {
     syncFocusButton(walkPreview?.isFullscreen() ?? false);
   }
 });
+
+if (
+  import.meta.env.PROD &&
+  'serviceWorker' in navigator &&
+  location.hostname !== 'localhost' &&
+  location.hostname !== '127.0.0.1'
+) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker
+      .register(`${import.meta.env.BASE_URL}sw.js`)
+      .catch(() => {});
+  });
+}

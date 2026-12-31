@@ -1,0 +1,19 @@
+{
+  "name": "HomeWalk",
+  "short_name": "HomeWalk",
+  "description": "Thiết kế mặt bằng 2D, tham quan nhà 3D, xuất bản vẽ kỹ thuật và dự toán vật liệu ngay trên trình duyệt.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f6f3",
+  "theme_color": "#183630",
+  "lang": "vi",
+  "icons": [
+    {
+      "src": "./homewalk.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

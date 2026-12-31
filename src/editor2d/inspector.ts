@@ -4,30 +4,11 @@ import {
   createPropertyForm,
   colorControl,
 } from './property-form';
-import {
-  objectDetails,
-  objectFields,
-  stairDetails,
-  stairFields,
-  railFields,
-  gardenForm,
-} from './design-fields';
-import {
-  selectedIds,
-  groupFurniture,
-  furnitureGroup,
-  rotateFurniture,
-} from './edits';
-import {
-  FURNITURE_PRESETS,
-  furniturePreset,
-  GLASS_RAIL_COLOR,
-} from '../schema/furniture';
-import { placementPanel } from './placement-panel';
+import { gardenForm } from './design-fields';
+import { GLASS_RAIL_COLOR } from '../schema/furniture';
 import { roomMeasurements } from '../schema/surfaces';
-import { stairStart, wallLength } from '../schema/geometry';
+import { wallLength } from '../schema/geometry';
 import type { HouseFile, StairStyle } from '../schema/house-file';
-import { stairGeometryData } from '../schema/model-geometry';
 import { DEFAULT_FINISH_COLORS, finishFor } from '../schema/finishes';
 import {
   changeWalls,
@@ -38,13 +19,9 @@ import {
 } from './edits';
 import type { Selection } from './edits';
 import { formatArea, formatMeters } from './floor-plan';
-import {
-  normalizedAngle,
-  rotateStair,
-  stairPivotPoint,
-  type StairPivot,
-} from './stair-rotation';
-import { streetEntry } from '../schema/street-entry';
+import type { StairPivot } from './stair-rotation';
+import { renderStairInspector } from './inspector-stair';
+import { renderFurnitureInspector } from './inspector-furniture';
 
 export type EditorDefaults = {
   wallThickness: number;
@@ -516,461 +493,35 @@ export function renderInspector(
     }
   }
 
-  if (selection?.kind === 'stairs') {
-    const stair = house.stairs.find(({ id }) => id === selection.id);
-    if (stair) {
-      const from = house.levels.find(({ id }) => id === stair.levelId);
-      const to = house.levels.find(({ id }) => id === stair.toLevelId);
-      const rise =
-        from && to ? to.elevation - stairStart(stair, from).elevation : 0;
-      const stairData = stairGeometryData(stair, rise);
-      const stepCount = stairData.spiral
-        ? stairData.spiral.wedges.length
-        : stairData.boxes.length;
-      const levelOptions = house.levels.map(({ id, name }) => ({
-        value: id,
-        label: name,
-      }));
-      const rotateRow = document.createElement('div');
-      rotateRow.className = 'stair-angle-actions';
-      const duplicateButton = createActionButton(
-        'Nhân bản',
-        'editor-button editor-compact',
-        context.onDuplicateSelection,
-      );
-      const pivotOptions = [
-        { value: 'center', label: 'Giữa thang' },
-        { value: 'from', label: 'Đầu thang ở tầng đi' },
-        { value: 'to', label: 'Đầu thang ở tầng đến' },
-      ];
-      const form = createPropertyForm({
-        title: 'Cầu thang',
-        detail: `${stepCount} bậc · Mỗi bậc cao ${(Math.abs(rise) / Math.max(1, stepCount)).toFixed(3)} m · Chênh cao ${formatMeters(Math.abs(rise))}`,
-        fields: [
-          {
-            name: 'pivot',
-            label: 'Tâm xoay',
-            value: context.stairPivot,
-            options: pivotOptions,
-          },
-          {
-            name: 'rotationDeg',
-            label: 'Góc xoay',
-            value: String(stair.rotationDeg),
-            unit: '°',
-            rule: 'any',
-          },
-          ...railFields(stair),
-          {
-            section: 'Hình dáng và kích thước',
-            name: 'style',
-            label: 'Kiểu cầu thang',
-            value: stair.style ?? 'straight',
-            options: STAIR_STYLES,
-          },
-          {
-            name: 'levelId',
-            label: 'Tầng đi',
-            value: stair.levelId,
-            options: levelOptions,
-          },
-          {
-            name: 'toLevelId',
-            label: 'Tầng đến',
-            value: stair.toLevelId,
-            options: levelOptions,
-          },
-          {
-            name: 'startHeight',
-            label: 'Chân thang cao hơn sàn tầng đi',
-            value: String(stair.startHeight ?? 0),
-            unit: 'm',
-            rule: 'nonNegative',
-          },
-          {
-            name: 'width',
-            label: 'Chiều rộng',
-            value: String(stair.width),
-            unit: 'm',
-            rule: 'positive',
-          },
-          {
-            name: 'length',
-            label: 'Chiều dài',
-            value: String(stair.length),
-            unit: 'm',
-            rule: 'positive',
-          },
-          {
-            name: 'positionX',
-            label: 'Vị trí X',
-            value: String(stair.position[0]),
-            unit: 'm',
-            rule: 'any',
-          },
-          {
-            name: 'positionY',
-            label: 'Vị trí Y',
-            value: String(stair.position[1]),
-            unit: 'm',
-            rule: 'any',
-          },
-          ...stairFields(stair, stepCount),
-        ],
-        extraControls: [duplicateButton],
-        errorFallback:
-          'Kiểm tra hai tầng, kích thước, khe hở và chiếu nghỉ. Khi chia vế, hãy chừa ít nhất 2 bậc cho mỗi vế.',
-        onDelete: {
-          label: 'Xóa cầu thang',
-          onClick: context.onDeleteSelection,
-        },
-        onSubmit: (values) => {
-          const style = String(values.style) as StairStyle;
-          return commit({
-            ...house,
-            stairs: house.stairs.map((item) => {
-              if (item.id !== stair.id) return item;
-              const rotated = rotateStair(
-                stair,
-                Number(values.rotationDeg),
-                stairPivotPoint(
-                  stair,
-                  values.pivot as StairPivot,
-                  house.levels,
-                ),
-              );
-              const next = {
-                ...rotated,
-                ...stairDetails(stair, values, stepCount),
-                levelId: String(values.levelId),
-                toLevelId: String(values.toLevelId),
-                startHeight: Number(values.startHeight) || undefined,
-                width: values.width as number,
-                length: values.length as number,
-                position: [
-                  rotated.position[0] +
-                    (Number(values.positionX) - stair.position[0]),
-                  rotated.position[1] +
-                    (Number(values.positionY) - stair.position[1]),
-                ] as [number, number],
-              };
-              if (style === 'straight') delete next.style;
-              else next.style = style;
-              return next;
-            }),
-          });
-        },
-      });
-      const angle = form.elements.namedItem('rotationDeg') as HTMLInputElement;
-      const pivot = form.elements.namedItem('pivot') as HTMLSelectElement;
-      pivot.addEventListener('change', () =>
-        context.setStairPivot(pivot.value as StairPivot),
-      );
-      for (const [delta, text] of [
-        [-90, '−90°'],
-        [90, '+90°'],
-        [180, '180°'],
-        [0, 'Về 0°'],
-      ] as const) {
-        const button = createActionButton(text, 'editor-pill', () => {
-          const base = Number.isFinite(angle.valueAsNumber)
-            ? angle.valueAsNumber
-            : stair.rotationDeg;
-          angle.value = String(delta ? normalizedAngle(base + delta) : 0);
-          angle.setCustomValidity('');
-          form.requestSubmit();
-        });
-        button.title = delta ? 'Xoay ' + text : 'Đặt góc xoay về 0°';
-        rotateRow.append(button);
-      }
-      const tip = document.createElement('p');
-      tip.className = 'editor-property-summary';
-      tip.textContent =
-        'Kéo nút ↻ trên mặt bằng để xoay tự do. Giữ Shift để xoay từng 15°.';
-      if (
-        stair.startHeight &&
-        house.site?.some(
-          (strip) => strip.kind === 'road' && strip.levelId === stair.levelId,
-        ) &&
-        streetEntry(house, stair.levelId)?.stair.id !== stair.id
-      ) {
-        tip.classList.add('stair-disconnected');
-        tip.textContent =
-          'Thang đang lệch lối vào. Kiểm tra lại sân chân thang và sảnh, hoặc nhấn Ctrl+Z để hoàn tác.';
-      }
-      angle.closest('label')!.after(rotateRow, tip);
-      const rails = form.elements.namedItem('railing') as HTMLSelectElement;
-      const visibility = () => {
-        for (const key of ['railHeight', 'railSide', 'railColor']) {
-          const control = form.elements.namedItem(key);
-          if (control instanceof HTMLElement) {
-            const hidden =
-              !rails.value ||
-              (key === 'railColor' && rails.value !== 'traditional');
-            control.closest('label')!.hidden = hidden;
-            if (
-              control instanceof HTMLInputElement ||
-              control instanceof HTMLSelectElement
-            )
-              control.disabled = hidden;
-          }
-        }
-      };
-      rails.addEventListener('change', visibility);
-      visibility();
-      const colorPanel = colorControl({
-        label: 'Màu cầu thang',
-        value: stair.color,
-        fallback: DEFAULT_FINISH_COLORS[stair.finish ?? 'concrete'],
-        swatches: FLOOR_SWATCHES,
-        onCommit: (nextColor) => {
-          commit({
-            ...house,
-            stairs: house.stairs.map((item) =>
-              item.id === stair.id
-                ? withOptional(item, 'color', nextColor)
-                : item,
-            ),
-          });
-        },
-      });
-      body.replaceChildren(
-        ...placementPanel(house, selection, commit, context.levelId),
-        form,
-        colorPanel,
-      );
-      return;
-    }
+  if (
+    selection?.kind === 'stairs' &&
+    renderStairInspector(
+      body,
+      house,
+      { kind: 'stairs', id: selection.id },
+      commit,
+      context,
+      FLOOR_SWATCHES,
+      withOptional,
+    )
+  ) {
+    return;
   }
 
-  if (selection?.kind === 'furniture') {
-    if (selection.others?.length) {
-      const panel = document.createElement('div');
-      panel.className = 'editor-properties';
-      const title = document.createElement('h4');
-      title.textContent =
-        'Đã chọn ' + (1 + selection.others.length) + ' món nội thất';
-      const detail = document.createElement('p');
-      detail.className = 'editor-property-summary';
-      detail.textContent =
-        'Kéo cả nhóm hoặc dùng phím mũi tên để dịch theo lưới. Ctrl+C và Ctrl+V để sao chép sang tầng khác. Esc để bỏ chọn.';
-      const primary = house.furniture.find((i) => i.id === selection.id);
-      const members = primary ? furnitureGroup(house, primary) : [];
-      const ids = new Set(selectedIds(selection));
-      const linked =
-        members.length === ids.size && members.every((i) => ids.has(i.id));
-      panel.append(
-        title,
-        detail,
-        createActionButton(
-          linked ? 'Tách bộ' : 'Ghép thành bộ',
-          'editor-button',
-          () => commit(groupFurniture(house, selection, linked)),
-        ),
-        createActionButton('Xoay nhóm 90°', 'editor-button', () =>
-          commit(rotateFurniture(house, selection, 90)),
-        ),
-        createActionButton(
-          'Nhân bản nhóm',
-          'editor-button',
-          context.onDuplicateSelection,
-        ),
-        createActionButton(
-          'Xóa nhóm',
-          'editor-button editor-danger',
-          context.onDeleteSelection,
-        ),
-      );
-      body.replaceChildren(...placementPanel(house, selection, commit), panel);
-      return;
-    }
-    const item = house.furniture.find(({ id }) => id === selection.id);
-    if (item) {
-      const preset = furniturePreset(item.kind);
-      const isPerson = item.kind.trim().toLowerCase() === 'person';
-      const kindOptions = FURNITURE_PRESETS.map(({ kind, label }) => ({
-        value: kind,
-        label,
-      }));
-      const actionsRow = document.createElement('div');
-      actionsRow.className = 'editor-inline-actions';
-      const rotateButton = createActionButton(
-        'Xoay +90°',
-        'editor-button editor-compact',
-        () => {},
-      );
-      const duplicateButton = createActionButton(
-        'Nhân bản',
-        'editor-button editor-compact',
-        context.onDuplicateSelection,
-      );
-      actionsRow.append(rotateButton, duplicateButton);
-      if (!isPerson)
-        actionsRow.append(
-          createActionButton(
-            'Ghép bên cạnh',
-            'editor-button editor-compact',
-            () => context.onAttach('next'),
-          ),
-          createActionButton(
-            'Chồng lên trên',
-            'editor-button editor-compact',
-            () => context.onAttach('above'),
-          ),
-        );
-      const resetHeightButton = isPerson
-        ? createActionButton(
-            'Chuẩn 1,65 m',
-            'editor-button editor-compact',
-            () => {},
-          )
-        : undefined;
-      if (resetHeightButton) actionsRow.append(resetHeightButton);
-
-      const form = createPropertyForm({
-        title: item.name ?? preset.label,
-        detail: `Đáy ${formatMeters(item.elevation ?? 0)} · Đỉnh ${formatMeters((item.elevation ?? 0) + item.size[2])} so với sàn`,
-        fields: [
-          {
-            name: 'kind',
-            label: 'Loại đồ',
-            value: item.kind,
-            options: kindOptions,
-          },
-          ...objectFields(item),
-          {
-            name: 'width',
-            label: 'Chiều rộng',
-            section: 'Kích thước & vị trí',
-            value: String(item.size[0]),
-            unit: 'm',
-            rule: 'positive',
-          },
-          {
-            name: 'depth',
-            label: 'Chiều sâu',
-            value: String(item.size[1]),
-            unit: 'm',
-            rule: 'positive',
-          },
-          {
-            name: 'height',
-            label: 'Chiều cao',
-            value: String(item.size[2]),
-            unit: 'm',
-            rule: 'positive',
-          },
-          {
-            name: 'rotationDeg',
-            label: 'Góc xoay',
-            value: String(item.rotationDeg),
-            unit: '°',
-            rule: 'any',
-          },
-          {
-            name: 'positionX',
-            label: 'Vị trí X',
-            value: String(item.position[0]),
-            unit: 'm',
-            rule: 'any',
-          },
-          {
-            name: 'positionY',
-            label: 'Vị trí Y',
-            value: String(item.position[1]),
-            unit: 'm',
-            rule: 'any',
-          },
-        ],
-        extraControls: [actionsRow],
-        errorFallback:
-          'Kiểm tra kích thước. Độ dày mặt bếp phải nhỏ hơn chiều cao tủ.',
-        onDelete: {
-          label: isPerson ? 'Xóa người mẫu' : 'Xóa nội thất',
-          onClick: context.onDeleteSelection,
-        },
-        onSubmit: (values) =>
-          commit({
-            ...house,
-            furniture: house.furniture.map((entry) =>
-              entry.id === item.id
-                ? {
-                    ...item,
-                    ...objectDetails(item, values),
-                    kind: String(values.kind),
-                    rotationDeg: values.rotationDeg as number,
-                    position: [
-                      values.positionX as number,
-                      values.positionY as number,
-                    ],
-                    size: [
-                      values.width as number,
-                      values.depth as number,
-                      values.height as number,
-                    ],
-                  }
-                : entry,
-            ),
-          }),
-      });
-      rotateButton.addEventListener('click', () => {
-        const rotationInput = form.elements.namedItem('rotationDeg');
-        if (rotationInput instanceof HTMLInputElement) {
-          const current = Number(rotationInput.value.trim());
-          const base = Number.isFinite(current) ? current : item.rotationDeg;
-          rotationInput.value = String((base + 90) % 360);
-          rotationInput.setCustomValidity('');
-        }
-        form.requestSubmit();
-      });
-      resetHeightButton?.addEventListener('click', () => {
-        for (const [fieldName, val] of [
-          ['width', '0.48'],
-          ['depth', '0.32'],
-          ['height', '1.65'],
-        ] as const) {
-          const input = form.elements.namedItem(fieldName);
-          if (input instanceof HTMLInputElement) {
-            input.value = val;
-            input.setCustomValidity('');
-          }
-        }
-        form.requestSubmit();
-      });
-      const colorPanel = colorControl({
-        label: isPerson
-          ? 'Màu áo'
-          : item.kind === 'glass-railing'
-            ? 'Màu tay vịn'
-            : 'Màu sắc',
-        value: item.color,
-        fallback: preset.defaultColor,
-        swatches: isPerson ? WALL_SWATCHES : FLOOR_SWATCHES,
-        onCommit: (nextColor) => {
-          commit({
-            ...house,
-            furniture: house.furniture.map((entry) =>
-              entry.id === item.id
-                ? withOptional(entry, 'color', nextColor)
-                : entry,
-            ),
-          });
-        },
-      });
-      const members = furnitureGroup(house, item);
-      const groupButton = createActionButton(
-        'Chọn cả bộ (' + members.length + ')',
-        'editor-button editor-compact',
-        () => context.selectGroup(members.map((i) => i.id)),
-      );
-      body.replaceChildren(
-        ...(members.length > 1 ? [groupButton] : []),
-        ...placementPanel(house, selection, commit),
-        form,
-        colorPanel,
-      );
-      return;
-    }
+  if (
+    selection?.kind === 'furniture' &&
+    renderFurnitureInspector(
+      body,
+      house,
+      selection,
+      commit,
+      context,
+      WALL_SWATCHES,
+      FLOOR_SWATCHES,
+      withOptional,
+    )
+  ) {
+    return;
   }
 
   const nodes: HTMLElement[] = [];

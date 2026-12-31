@@ -3,9 +3,10 @@ import sample from '../../public/samples/nha-ong-5x20.json';
 import entrySample from '../../public/samples/nha-6x20-loi-vao-tang-2.json';
 import { parseHouseFile } from '../schema/house-file';
 import type { HouseFile } from '../schema/house-file';
-import { exportPlanDxf, exportProfileDxf } from './dxf';
+import { exportPlanDxf, exportProfileDxf, exportSheetDxf } from './dxf';
 import { defaultCut } from './plan';
 import { projector, sectionProjector } from './profile-geometry';
+import { generateSheets } from './sheets';
 
 const house = parseHouseFile(sample);
 const entryHouse = parseHouseFile(entrySample);
@@ -91,5 +92,23 @@ describe('DXF export', () => {
     const secProj = sectionProjector(cut)!;
     const secDxf = exportProfileDxf(entryHouse, secProj, true);
     expect(secDxf).toContain('0\nPOLYLINE\n8\nSITE');
+  });
+
+  it('exports DXF for every drawable sheet type and skips schedule sheets', () => {
+    const sheets = generateSheets(house, {
+      paper: 'A3',
+      scale: 100,
+      date: '31/12/2026',
+    });
+    for (const sheet of sheets) {
+      const result = exportSheetDxf(house, sheet);
+      if (sheet.id === 'schedule') {
+        expect(result).toBeUndefined();
+      } else {
+        expect(result).toBeDefined();
+        expect(result!.startsWith('0\nSECTION\n2\nHEADER')).toBe(true);
+        expect(result!.endsWith('0\nENDSEC\n0\nEOF\n')).toBe(true);
+      }
+    }
   });
 });
