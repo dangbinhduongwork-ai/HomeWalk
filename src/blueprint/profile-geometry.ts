@@ -1,5 +1,10 @@
-import { holesAt, stairCutouts, surfacePieces } from '../schema/surfaces';
-import { detectRooms } from '../schema/plan-geometry';
+import {
+  holesAt,
+  openHoles,
+  stairCutouts,
+  surfacePieces,
+} from '../schema/surfaces';
+import { detectRooms, hasSwingLeaf } from '../schema/plan-geometry';
 import type { SiteStrip } from '../schema/house-file';
 import { siteOutline } from '../schema/site';
 import {
@@ -41,6 +46,7 @@ export type OpeningDetail = {
   high: number;
   type: 'door' | 'window';
   doorStyle?: 'solid' | 'passage' | 'sliding';
+  frameOnly?: boolean;
   width: number;
   height: number;
   visibleRects: { left: number; right: number; low: number; high: number }[];
@@ -50,6 +56,7 @@ type OpeningMeta = {
   id: string;
   type: 'door' | 'window';
   doorStyle?: 'solid' | 'passage' | 'sliding';
+  frameOnly?: boolean;
   width: number;
   height: number;
 };
@@ -243,19 +250,21 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
     const slabSurface: Surface = { key: `slab:${level.id}`, finish: 'slab' };
     const { elevation } = level;
     const slabBottom = elevation - level.floorThickness;
-    const slab = (outline: Point2D[], surface: Surface) => {
+    const slab = (
+      outline: Point2D[],
+      surface: Surface,
+      holes = holesAt(outline, elevation, cutouts),
+    ) => {
       if (level.floorThickness <= epsilon) return;
-      const pieces = surfacePieces(
-        outline,
-        holesAt(outline, elevation, cutouts),
-      );
+      const pieces = surfacePieces(outline, holes);
       for (const piece of pieces) add(piece, slabBottom, elevation, surface);
     };
     for (const room of rooms) {
-      slab(room.polygon, {
-        ...slabSurface,
-        selection: { kind: 'rooms', id: room.id },
-      });
+      slab(
+        room.polygon,
+        { ...slabSurface, selection: { kind: 'rooms', id: room.id } },
+        openHoles(room, elevation, cutouts),
+      );
       const topY = elevation + level.height;
       const bounds = footprintBounds(room.polygon);
       const isRect =
@@ -269,7 +278,7 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
         isRect &&
         (room.ceilingMaterial === 'mai-bang' ||
           room.ceilingMaterial === 'mai-tre') &&
-        !holesAt(room.polygon, topY, cutouts).length;
+        !openHoles(room, topY, cutouts).length;
       if (canopy) {
         const overhang = room.ceilingMaterial === 'mai-bang' ? 0.26 : 0.2;
         add(
@@ -292,7 +301,7 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
         const thickness = Math.max(0.14, level.floorThickness || 0.16);
         const pieces = surfacePieces(
           room.polygon,
-          holesAt(room.polygon, topY, cutouts),
+          openHoles(room, topY, cutouts),
         );
         for (const piece of pieces) {
           add(piece, topY, topY + thickness, {
@@ -357,6 +366,10 @@ function projectHouse(house: HouseFile, project: Projector, section: boolean) {
               id: opening.id,
               type: opening.type,
               doorStyle: opening.doorStyle,
+              frameOnly:
+                opening.type === 'door' &&
+                opening.doorStyle !== 'sliding' &&
+                !hasSwingLeaf(opening),
               width: opening.width,
               height: opening.height,
             },
@@ -544,6 +557,7 @@ export function projectProfile(
               high: band.high,
               type: meta.type,
               doorStyle: meta.doorStyle,
+              frameOnly: meta.frameOnly,
               width: meta.width,
               height: meta.height,
               visibleRects: [{ left, right, low: band.low, high: band.high }],

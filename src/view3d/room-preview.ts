@@ -527,7 +527,7 @@ function buildPreview(
     if (room !== litRoom) {
       litRoom = room;
       if (room) {
-        const [x, z] = roomLabelLayout(room.polygon).point;
+        const [x, z] = roomLabelLayout(room.polygon, room.holes).point;
         const level = currentHouse.levels.find((l) => l.id === room.levelId)!;
         interiorLamp.position.set(x, level.elevation + level.height * 0.97, z);
         interiorLamp.target.position.set(x, level.elevation, z);

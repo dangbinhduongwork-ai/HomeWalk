@@ -48,7 +48,12 @@ import {
   normalizeFurnitureKind,
 } from '../schema/furniture';
 import { furnitureMesh } from './furniture-meshes';
-import { holesAt, stairCutouts, type Cutout } from '../schema/surfaces';
+import {
+  holesAt,
+  openHoles,
+  stairCutouts,
+  type Cutout,
+} from '../schema/surfaces';
 import { wallFootprint } from '../schema/model-geometry';
 import {
   createFinishMaterial,
@@ -507,6 +512,7 @@ export class HouseScene {
           this.#floorShade.get(level.id),
         ),
         target,
+        room.holes,
       );
       const bamboo = room.ceilingMaterial === 'mai-tre';
       const roof =
@@ -514,7 +520,7 @@ export class HouseScene {
         roofBounds(room.polygon);
       if (
         roof &&
-        !holesAt(room.polygon, level.elevation + level.height, cutouts).length
+        !openHoles(room, level.elevation + level.height, cutouts).length
       ) {
         const material = this.#materialFor(
           bamboo ? 'wood' : 'paint',
@@ -547,7 +553,7 @@ export class HouseScene {
       }
       if (level.elevation === highest) {
         const y = level.elevation + level.height;
-        const holes = holesAt(room.polygon, y, cutouts);
+        const holes = openHoles(room, y, cutouts);
         const top = this.#sync(
           previous,
           'exterior:' + room.id,
@@ -573,6 +579,7 @@ export class HouseScene {
           true,
         ),
         target,
+        room.holes,
       );
     }
     for (const level of house.levels) {
@@ -1019,6 +1026,7 @@ export class HouseScene {
     ceiling: boolean,
     material: Material,
     target?: HouseSelection,
+    voids?: Point2D[][],
   ) {
     const origin = polygon[0];
     const parent = this.#levels.get(level.id)?.group;
@@ -1026,7 +1034,9 @@ export class HouseScene {
     const height = ceiling ? level.height : 0;
     const elevation = level.elevation + height;
     const depth = ceiling ? 0 : level.floorThickness;
-    const holes = holesAt(polygon, elevation, cutouts);
+    const holes = voids
+      ? openHoles({ polygon, holes: voids }, elevation, cutouts)
+      : holesAt(polygon, elevation, cutouts);
     const group = this.#sync(
       previous,
       key,

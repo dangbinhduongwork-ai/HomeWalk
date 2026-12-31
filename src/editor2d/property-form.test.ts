@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { captureDrafts, restoreDrafts } from './form-drafts';
 import { createActionButton, createPropertyForm } from './property-form';
 
 type Listener = (event: unknown) => void;
@@ -30,6 +31,19 @@ class FakeEl {
   }
   getAttribute(k: string) {
     return this.attrs.get(k) ?? null;
+  }
+  hasAttribute(k: string) {
+    return this.attrs.has(k);
+  }
+  removeAttribute(k: string) {
+    this.attrs.delete(k);
+  }
+  querySelectorAll(selector: string) {
+    return this.findAll((el) =>
+      selector === 'form'
+        ? el.tagName === 'FORM'
+        : el.attrs.has(selector.slice(1, -1)),
+    );
   }
   append(...items: Array<FakeEl | string>) {
     this.children.push(...items);
@@ -168,5 +182,47 @@ describe('createPropertyForm & createActionButton', () => {
     form.dispatch('submit');
     expect(width.reported).toBe(true);
     expect(submitted).toHaveLength(2);
+  });
+
+  it('keeps typed values when the form of the same object is rebuilt', () => {
+    installFakeDom();
+    const panel = (length: string, height: string, onSubmit = () => true) => {
+      const container = new FakeEl('div');
+      const form = createPropertyForm({
+        title: 'Tường',
+        detail: '',
+        fields: [
+          { name: 'length', label: 'Dài', value: length, rule: 'positive' },
+          { name: 'height', label: 'Cao', value: height, rule: 'positive' },
+        ],
+        errorFallback: '',
+        onSubmit,
+      }) as unknown as FakeEl;
+      container.append(form);
+      const field = (name: string) =>
+        container.findAll((el) => el.name === name)[0]!;
+      return { form, field, node: container as unknown as ParentNode };
+    };
+    const before = panel('4', '3');
+    expect(captureDrafts(before.node)).toEqual([]);
+    before.field('length').value = '5.5';
+    before.field('height').value = '2.7';
+
+    // The stored height changed meanwhile, for example through undo.
+    const after = panel('4', '3.2');
+    restoreDrafts(after.node, captureDrafts(before.node));
+    expect(after.field('length').value).toBe('5.5');
+    expect(after.field('height').value).toBe('3.2');
+
+    let during: unknown;
+    const applied = panel('4', '3', () => {
+      during = captureDrafts(applied.node);
+      return false;
+    });
+    applied.field('length').value = '6';
+    applied.form.dispatch('submit');
+    expect(during).toEqual([]);
+    // A rejected value stays a draft that the user can correct.
+    expect(captureDrafts(applied.node)).toHaveLength(1);
   });
 });

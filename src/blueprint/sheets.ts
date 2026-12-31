@@ -10,7 +10,7 @@ import {
 } from './profile-geometry';
 import { siteNames } from '../schema/site';
 import type { Finish, OpeningDetail, Projector } from './profile-geometry';
-import { buildOpeningCatalog, drawScheduleSheet } from './schedules';
+import { buildOpeningCatalog, drawScheduleSheets } from './schedules';
 import {
   accent,
   elevationMark,
@@ -32,7 +32,8 @@ import {
 import type { Drawing } from './svg';
 
 export type Paper = 'A3' | 'A4';
-export type Scale = 50 | 100 | 125;
+export const scales = [50, 100, 125, 150, 200] as const;
+export type Scale = (typeof scales)[number];
 export type SheetOptions = {
   paper: Paper;
   scale: Scale;
@@ -127,7 +128,7 @@ function openingDetailsSvg(openings: readonly OpeningDetail[], scale: number) {
           'stroke-width': 0.15,
         }),
       );
-    } else {
+    } else if (!o.frameOnly) {
       const swingStyle = {
         stroke: rule,
         'stroke-width': 0.14,
@@ -821,17 +822,37 @@ export function generateSheets(
       drawing: sectionB ? drawProfile(house, sectionB, scale, true) : undefined,
     });
   }
-  contents.push({
-    id: 'schedule',
-    code: 'TK-1',
-    title: 'Thống kê cửa & diện tích',
-    caption: 'Bảng tổng hợp',
-    scaleText: `Bảng thống kê  ·  ${options.paper}`,
-    showScaleBar: false,
-    drawing: drawScheduleSheet(house),
-  });
+  drawScheduleSheets(house).forEach((drawing, page) =>
+    contents.push({
+      id: page ? `schedule-${page + 1}` : 'schedule',
+      code: `TK-${page + 1}`,
+      title: 'Thống kê cửa & diện tích' + (page ? ` (${page + 1})` : ''),
+      caption: 'Bảng tổng hợp',
+      scaleText: `Bảng thống kê  ·  ${options.paper}`,
+      showScaleBar: false,
+      drawing,
+    }),
+  );
   const total = contents.length;
   return contents.map((item, idx) =>
     makeSheet(house, options, item, idx + 1, total),
   );
+}
+
+export function isScheduleSheet(id: string): boolean {
+  return id === 'schedule' || id.startsWith('schedule-');
+}
+
+// Start at 1:100 and only go smaller until the whole set fits the paper.
+export function generateFittingSheets(
+  house: HouseFile,
+  options: Omit<SheetOptions, 'scale'>,
+): { scale: Scale; sheets: Sheet[] } {
+  let scale: Scale = 100;
+  let sheets: Sheet[] = [];
+  for (scale of scales.filter((s) => s >= 100)) {
+    sheets = generateSheets(house, { ...options, scale });
+    if (sheets.every(({ fits }) => fits)) break;
+  }
+  return { scale, sheets };
 }

@@ -1,6 +1,6 @@
 import {
-  containsPoint,
-  detectRooms,
+  detectFaces,
+  roomContains,
   roomLabelLayout,
   smallestRoomAt,
 } from '../../schema/plan-geometry';
@@ -17,6 +17,7 @@ import type {
   Room,
   Stair,
 } from '../../schema/house-file';
+import type { Region } from '../../schema/polygons';
 import { gardenSite, gardenTrees } from '../garden-layout';
 import { stairTravel } from '../../schema/stair-layout';
 import { siteAt } from '../../schema/site';
@@ -62,24 +63,24 @@ export function createWalkWorld(house: HouseFile) {
     const travel = stairTravel(stair, end.elevation - start.elevation);
     return travel.heights.length ? [{ stair, start, end, travel }] : [];
   });
-  const supports = new Map<string, Point2D[][]>();
+  const supports = new Map<string, Region[]>();
   const strips = new Map<string, NonNullable<HouseFile['site']>>();
   for (const level of house.levels) {
     const id = level.id;
     strips.set(id, house.site?.filter((s) => s.levelId === id) ?? []);
     if (level.elevation <= GEOMETRY_TOLERANCE) continue;
     const walls = house.walls.filter((w) => w.levelId === id);
-    const floors = rooms.get(id)?.map((r) => r.polygon) ?? detectRooms(walls);
+    const floors = rooms.get(id) ?? detectFaces(walls);
     // Preserve the free navigation of unfinished models without a floor.
     if (!floors.length) continue;
     supports.set(id, [
       ...floors,
-      ...walls.map((w) =>
-        wallFootprint(
+      ...walls.map((w) => ({
+        polygon: wallFootprint(
           w,
           Math.atan2(w.end[1] - w.start[1], w.end[0] - w.start[0]),
         ),
-      ),
+      })),
     ]);
   }
   const barriers = [...wallBarriers(house), ...furnitureBarriers(house)];
@@ -297,7 +298,7 @@ function supported(world: WalkWorld, position: WalkPosition) {
     !!stairId ||
     !surfaces ||
     !!siteAt(world.strips.get(levelId) ?? [], point) ||
-    surfaces.some((polygon) => containsPoint(polygon, point))
+    surfaces.some((surface) => roomContains(surface, point))
   );
 }
 
@@ -404,15 +405,14 @@ export function stairApproach(
 function positionInPolygon(
   world: WalkWorld,
   level: Level,
-  polygon: Point2D[],
+  room: Region,
 ): WalkPosition | undefined {
   const accepts = (point: Point2D) =>
-    containsPoint(polygon, point) &&
-    isSafePosition(world, fromFloor(level, point));
-  const { point } = roomLabelLayout(polygon);
+    roomContains(room, point) && isSafePosition(world, fromFloor(level, point));
+  const { point } = roomLabelLayout(room.polygon, room.holes);
   if (accepts(point)) return fromFloor(level, point);
 
-  const { left, right, front, back } = footprintBounds(polygon);
+  const { left, right, front, back } = footprintBounds(room.polygon);
   const divisions = 16;
   let nearest: WalkPosition | undefined;
   let distance = Infinity;
@@ -437,7 +437,7 @@ export function roomDestination(
   room: Room,
 ): WalkPosition | undefined {
   const level = world.levels.get(room.levelId);
-  return level && positionInPolygon(world, level, room.polygon);
+  return level && positionInPolygon(world, level, room);
 }
 
 // Start just inside a utility room and look toward its fittings. This
@@ -451,7 +451,7 @@ export function utilityView(
     (f) =>
       f.levelId === room.levelId &&
       ['washer', 'shower'].includes(f.kind) &&
-      containsPoint(room.polygon, f.position),
+      roomContains(room, f.position),
   );
   if (!equipment.length) return;
   for (const door of world.house.openings) {
@@ -469,12 +469,9 @@ export function utilityView(
       x - (t * dx) / dist,
       z - (t * dz) / dist,
     ];
-    if (!containsPoint(room.polygon, at(wall.thickness / 2 + 0.08))) continue;
+    if (!roomContains(room, at(wall.thickness / 2 + 0.08))) continue;
     const position = outdoorFloor(world, room.levelId, at(0.85));
-    if (
-      !containsPoint(room.polygon, position.point) ||
-      !isSafePosition(world, position)
-    )
+    if (!roomContains(room, position.point) || !isSafePosition(world, position))
       continue;
     // For an off-centre slider, also offer a view back at the whole
     // partition from the room's verified clear standing point.
@@ -512,9 +509,7 @@ export function entranceSpawn(
       ({ levelId }) => levelId === level.id,
     );
     const byId = new Map(walls.map((wall) => [wall.id, wall]));
-    const polygons =
-      world.rooms.get(level.id)?.map(({ polygon }) => polygon) ??
-      detectRooms(walls);
+    const floors = world.rooms.get(level.id) ?? detectFaces(walls);
     for (const door of world.house.openings) {
       const wall = byId.get(door.wallId);
       if (!wall || door.type !== 'door') continue;
@@ -531,7 +526,7 @@ export function entranceSpawn(
         middle[1] + sign * normal[1] * clearance,
       ];
       const inside = (point: Point2D) =>
-        polygons.some((polygon) => containsPoint(polygon, point));
+        floors.some((floor) => roomContains(floor, point));
       const positive = inside(side(1));
       if (positive === inside(side(-1))) continue;
       const sign = positive ? 1 : -1;
@@ -542,8 +537,8 @@ export function entranceSpawn(
           yaw: Math.atan2(-normal[0] * sign, -normal[1] * sign),
         };
     }
-    for (const polygon of polygons) {
-      const position = positionInPolygon(world, level, polygon);
+    for (const floor of floors) {
+      const position = positionInPolygon(world, level, floor);
       if (position) return { position, yaw: Math.PI };
     }
     if (walls.length) {
@@ -604,8 +599,7 @@ export function landingView(world: WalkWorld, flight: WalkStair) {
 // entrance, shelf or blocked landing is resolved from the current plan.
 export function livingEntrance(world: WalkWorld, room: Room) {
   const inside = world.house.furniture.filter(
-    (f) =>
-      f.levelId === room.levelId && containsPoint(room.polygon, f.position),
+    (f) => f.levelId === room.levelId && roomContains(room, f.position),
   );
   const sofa = inside.find((f) => f.kind === 'sofa');
   const shelf = inside.find((f) => f.kind === 'shelf');
@@ -631,8 +625,8 @@ export function livingEntrance(world: WalkWorld, room: Room) {
       const at = (d: number): Point2D => [x + side * nx * d, z + side * nz * d];
       const point = at(0.5 + wall.thickness / 2);
       if (
-        !containsPoint(room.polygon, point) ||
-        !containsPoint(room.polygon, at(wall.thickness / 2 + 0.04))
+        !roomContains(room, point) ||
+        !roomContains(room, at(wall.thickness / 2 + 0.04))
       )
         continue;
       const position = { levelId: level.id, point, feet: level.elevation };
@@ -663,7 +657,7 @@ export function kitchenEntrance(world: WalkWorld, room: Room) {
       (item) =>
         item.levelId === room.levelId &&
         ['cooktop', 'hood'].includes(item.kind) &&
-        containsPoint(room.polygon, item.position),
+        roomContains(room, item.position),
     )
   )
     return;
@@ -684,14 +678,11 @@ export function kitchenEntrance(world: WalkWorld, room: Room) {
         z + nz * sign * distance,
       ];
       const edge = wall.thickness / 2 + 0.04;
-      if (
-        !containsPoint(room.polygon, at(edge)) ||
-        containsPoint(room.polygon, at(-edge))
-      )
+      if (!roomContains(room, at(edge)) || roomContains(room, at(-edge)))
         continue;
       for (const distance of [0.8, 0.56, 0.35]) {
         const point = at(wall.thickness / 2 + distance);
-        if (!containsPoint(room.polygon, point)) continue;
+        if (!roomContains(room, point)) continue;
         const position = outdoorFloor(world, room.levelId, point);
         if (isSafePosition(world, position))
           return {

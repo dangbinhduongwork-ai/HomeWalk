@@ -83,7 +83,13 @@ export function movePlan(
       moves(w.levelId) ? { ...w, start: shift(w.start), end: shift(w.end) } : w,
     ),
     rooms: house.rooms.map((r) =>
-      moves(r.levelId) ? { ...r, polygon: r.polygon.map(shift) } : r,
+      moves(r.levelId)
+        ? {
+            ...r,
+            polygon: r.polygon.map(shift),
+            ...(r.holes && { holes: r.holes.map((h) => h.map(shift)) }),
+          }
+        : r,
     ),
     furniture: house.furniture.map((item) =>
       moves(item.levelId) ? { ...item, position: shift(item.position) } : item,

@@ -34,7 +34,7 @@ import type {
 } from '../schema/house-file';
 import { stairFootprint, stairGeometryData } from '../schema/model-geometry';
 import type { Selection } from './edits';
-import { doorSwingSign, roomLabelLayout } from './geometry';
+import { doorSwingSign, hasSwingLeaf, roomLabelLayout } from './geometry';
 
 const meters = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 3 });
 
@@ -619,7 +619,8 @@ function openingSymbol(
       });
       return group;
     }
-    const side = opening.doorSwing ? doorSwingSign(wall, opening, rooms) : 1;
+    if (!hasSwingLeaf(opening)) return group;
+    const side = doorSwingSign(wall, opening, rooms);
     group.append(
       line([0, 0], [0, side * width], 'plan-opening-detail', stroke),
       svgElement('path', {
@@ -717,8 +718,12 @@ export function drawPlan(
     (a, b) => roomArea(b) - roomArea(a),
   )) {
     const selected = selection?.kind === 'rooms' && selection.id === room.id;
-    const shape = svgElement('polygon', {
-      points: room.polygon.map((point) => point.join(',')).join(' '),
+    const shape = svgElement('path', {
+      d: [room.polygon, ...(room.holes ?? [])]
+        .map((ring) => 'M' + ring.map((point) => point.join(',')).join('L'))
+        .join('')
+        .concat('Z'),
+      'fill-rule': 'evenodd',
       class: selected ? 'plan-room plan-selected' : 'plan-room',
       ...(room.floorColor && !selected
         ? { style: `fill:${room.floorColor}` }
@@ -727,9 +732,11 @@ export function drawPlan(
     const {
       point: [x, y],
       width,
-    } = roomLabelLayout(room.polygon);
+    } = roomLabelLayout(room.polygon, room.holes);
     const areaValue = plan.measurements.get(room.id)!.floorArea;
-    const labelArea = Math.max(areaValue, roomArea(room));
+    const labelArea = room.holes
+      ? areaValue
+      : Math.max(areaValue, roomArea(room));
     const fontSize = Math.max(
       0.06,
       Math.min(

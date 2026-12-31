@@ -87,9 +87,18 @@ function spans(sides: Segment[], height: number) {
 // Between successive vertices and crossings the overlap width is linear.
 // Its midpoint therefore gives the exact area of each horizontal strip.
 export function overlapArea(first: Point2D[], second: Point2D[]): number {
-  const a = edges(first),
-    b = edges(second);
-  const levels = new Set([...first, ...second].map((p) => p[1]));
+  return regionOverlap({ polygon: first }, { polygon: second });
+}
+
+// A closed outline without the enclosed voids. Even-odd spans handle both.
+export type Region = { polygon: Point2D[]; holes?: Point2D[][] };
+
+export function regionOverlap(first: Region, second: Region): number {
+  const ringsA = [first.polygon, ...(first.holes ?? [])],
+    ringsB = [second.polygon, ...(second.holes ?? [])];
+  const a = ringsA.flatMap(edges),
+    b = ringsB.flatMap(edges);
+  const levels = new Set([...ringsA, ...ringsB].flat().map((p) => p[1]));
   for (const s of a) {
     for (const t of b) {
       if (!meets(s, t)) continue;

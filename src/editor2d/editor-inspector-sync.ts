@@ -15,6 +15,7 @@ import {
   type Selection,
 } from './edits';
 import type { levelPlan } from './floor-plan';
+import { captureDrafts, restoreDrafts } from './form-drafts';
 import type { HouseStore } from './house-store';
 import { renderInspector, type EditorDefaults } from './inspector';
 import type { KitchenDimensions } from './kitchen';
@@ -60,7 +61,28 @@ export type InspectorSyncContext = {
   drawOverlay: () => void;
 };
 
+const shown = new WeakMap<HTMLElement, string>();
+
+// Rebuilding the panel for the same object keeps what the user is typing.
 export function syncEditorInspector(ctx: InspectorSyncContext): void {
+  const { inspector, levelId, tool, siteMode, kitchenKind, multi } = ctx;
+  const subject = JSON.stringify([
+    levelId,
+    tool,
+    siteMode,
+    kitchenKind,
+    multi,
+    ctx.moveScope,
+    ctx.selection,
+  ]);
+  const drafts =
+    shown.get(inspector) === subject ? captureDrafts(inspector) : [];
+  shown.set(inspector, subject);
+  drawInspector(ctx);
+  restoreDrafts(inspector, drafts);
+}
+
+function drawInspector(ctx: InspectorSyncContext): void {
   const {
     store,
     surface,

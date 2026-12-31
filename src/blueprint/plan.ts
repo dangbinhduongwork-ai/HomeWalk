@@ -2,6 +2,7 @@ import { levelPlan } from '../schema/level-plan';
 import { siteOutline, siteCaption, stripAxes } from '../schema/site';
 import {
   doorSwingSign,
+  hasSwingLeaf,
   planBounds,
   roomLabelLayout,
 } from '../schema/plan-geometry';
@@ -19,6 +20,7 @@ import type {
   Point2D,
   Wall,
 } from '../schema/house-file';
+import type { Region } from '../schema/polygons';
 import { railLayout, stairWallSides } from '../schema/rail-layout';
 import { stairTransform } from '../schema/stair-layout';
 import {
@@ -297,6 +299,7 @@ function planWall(
         });
         continue;
       }
+      if (!hasSwingLeaf(opening)) continue;
       const sign = doorSwingSign(wall, opening, rooms);
       minAcross = Math.min(minAcross, width * sign);
       maxAcross = Math.max(maxAcross, width * sign);
@@ -454,6 +457,17 @@ function depthChain(walls: Wall[], top: number, bottom: number) {
   return stops.reverse().map((z) => -z);
 }
 
+function roomPath(room: Region, scale: number): string {
+  return [room.polygon, ...(room.holes ?? [])]
+    .map(
+      (ring) =>
+        'M' +
+        ring.map(([x, y]) => point([x * scale, y * scale])).join('L') +
+        'Z',
+    )
+    .join('');
+}
+
 export function drawFloorPlan(
   house: HouseFile,
   level: Level,
@@ -484,10 +498,8 @@ export function drawFloorPlan(
   const rooms = [...plan.rooms].sort((a, b) => roomArea(b) - roomArea(a));
   const surfaces = rooms
     .map((room) =>
-      svg('polygon', {
-        points: room.polygon
-          .map(([x, y]) => point([x * scale, y * scale]))
-          .join(' '),
+      path(roomPath(room, scale), {
+        'fill-rule': 'evenodd',
         fill: '#f4f7f7',
         stroke: '#c1ccd0',
         'stroke-width': 0.19,
@@ -501,7 +513,7 @@ export function drawFloorPlan(
       const {
         point: [x, y],
         width,
-      } = roomLabelLayout(room.polygon);
+      } = roomLabelLayout(room.polygon, room.holes);
       const area = plan.measurements.get(room.id)!.floorArea;
       const size = Math.min(
         3.05,

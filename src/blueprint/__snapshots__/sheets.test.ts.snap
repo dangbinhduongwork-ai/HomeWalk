@@ -212,8 +212,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'elevation:nam'
 <path d="M-20.48333 -56.05L-20.48333 -42.95" fill="none" stroke="#425c6a" stroke-width="0.16"/>
 <path d="M-30.752 -46.618L-26.954 -52.382" fill="none" stroke="#7aa3b0" stroke-width="0.14"/>
 <rect x="-32.55" y="-23.55" width="17.1" height="23.1" stroke="#425c6a" stroke-width="0.16" fill="none"/>
-<path d="M-24 -23.55L-24 -0.45" fill="none" stroke="#425c6a" stroke-width="0.16"/>
-<path d="M-32.55 -23.55L-24 -12L-32.55 -0.45M-15.45 -23.55L-24 -12L-15.45 -0.45" fill="none" stroke="#8b9da6" stroke-width="0.14" stroke-dasharray="1.2 0.8"/>
 </g>
 <path d="M-49 2L-49 0M-49 0L-49 -32M-49 -32L-49 -34M-49 -34L-49 -64M-49 2L-48 2M-49 0L-48 0M-49 -32L-48 -32M-49 -34L-48 -34M-49 -64L-48 -64M-48 0L-48 -32M-48 -34L-48 -64M-48 2L-47 2M-48 0L-47 0M-48 -32L-47 -32M-48 -34L-47 -34M-48 -64L-47 -64M-47 -64L-47 -66M-47 2L-35 2M-47 0L-35 0M-47 -32L-35 -32M-47 -34L-35 -34M-47 -64L-35 -64M-47 -66L-35 -66M-35 -42.5L-35 -56.5M-35 2L-33 2M-35 0L-33 0M-35 -32L-33 -32M-35 -34L-33 -34M-35 -42.5L-33 -42.5M-35 -56.5L-33 -56.5M-35 -64L-33 -64M-35 -66L-33 -66M-33 0L-33 -24M-33 2L-32 2M-33 0L-32 0M-33 -24L-32 -24M-33 -32L-32 -32M-33 -34L-32 -34M-33 -42.5L-32 -42.5M-33 -56.5L-32 -56.5M-33 -64L-32 -64M-33 -66L-32 -66M-32 2L-31 2M-32 0L-31 0M-32 -24L-31 -24M-32 -32L-31 -32M-32 -34L-31 -34M-32 -42.5L-31 -42.5M-32 -56.5L-31 -56.5M-32 -64L-31 -64M-32 -66L-31 -66M-31 2L-30 2M-31 0L-30 0M-31 -24L-30 -24M-31 -32L-30 -32M-31 -34L-30 -34M-31 -42.5L-30 -42.5M-31 -56.5L-30 -56.5M-31 -64L-30 -64M-31 -66L-30 -66M-30 2L-29.275 2M-30 0L-29.275 0M-30 -24L-29.275 -24M-30 -32L-29.275 -32M-30 -34L-29.275 -34M-30 -42.5L-29.275 -42.5M-30 -56.5L-29.275 -56.5M-30 -64L-29.275 -64M-30 -66L-29.275 -66M-29.275 2L-29 2M-29.275 0L-29 0M-29.275 -24L-29 -24M-29.275 -32L-29 -32M-29.275 -34L-29 -34M-29.275 -42.5L-29 -42.5M-29.275 -56.5L-29 -56.5M-29.275 -64L-29 -64M-29.275 -66L-29 -66M-29 2L-28.725 2M-29 0L-28.725 0M-29 -24L-28.725 -24M-29 -32L-28.725 -32M-29 -34L-28.725 -34M-29 -42.5L-28.725 -42.5M-29 -56.5L-28.725 -56.5M-29 -64L-28.725 -64M-29 -66L-28.725 -66M-28.725 2L-28 2M-28.725 0L-28 0M-28.725 -24L-28 -24M-28.725 -32L-28 -32M-28.725 -34L-28 -34M-28.725 -42.5L-28 -42.5M-28.725 -56.5L-28 -56.5M-28.725 -64L-28 -64M-28.725 -66L-28 -66M-28 2L-26.38 2M-28 0L-26.38 0M-28 -24L-26.38 -24M-28 -32L-26.38 -32M-28 -34L-26.38 -34M-28 -42.5L-26.38 -42.5M-28 -56.5L-26.38 -56.5M-28 -64L-26.38 -64M-28 -66L-26.38 -66M-26.38 2L-26 2M-26.38 0L-26 0M-26.38 -24L-26 -24M-26.38 -32L-26 -32M-26.38 -34L-26 -34M-26.38 -42.5L-26 -42.5M-26.38 -56.5L-26 -56.5M-26.38 -64L-26 -64M-26.38 -66L-26 -66M-26 2L-25.5 2M-26 0L-25.5 0M-26 -24L-25.5 -24M-26 -32L-25.5 -32M-26 -34L-25.5 -34M-26 -42.5L-25.5 -42.5M-26 -56.5L-25.5 -56.5M-26 -64L-25.5 -64M-26 -66L-25.5 -66M-25.5 2L-17 2M-25.5 0L-17 0M-25.5 -24L-17 -24M-25.5 -32L-17 -32M-25.5 -34L-17 -34M-25.5 -42.5L-17 -42.5M-25.5 -56.5L-17 -56.5M-25.5 -64L-17 -64M-25.5 -66L-17 -66M-17 2L-16.5 2M-17 0L-16.5 0M-17 -24L-16.5 -24M-17 -32L-16.5 -32M-17 -34L-16.5 -34M-17 -42.5L-16.5 -42.5M-17 -56.5L-16.5 -56.5M-17 -64L-16.5 -64M-17 -66L-16.5 -66M-16.5 2L-16 2M-16.5 0L-16 0M-16.5 -24L-16 -24M-16.5 -32L-16 -32M-16.5 -34L-16 -34M-16.5 -42.5L-16 -42.5M-16.5 -56.5L-16 -56.5M-16.5 -64L-16 -64M-16.5 -66L-16 -66M-16 2L-15 2M-16 0L-15 0M-16 -24L-15 -24M-16 -32L-15 -32M-16 -34L-15 -34M-16 -42.5L-15 -42.5M-16 -56.5L-15 -56.5M-16 -64L-15 -64M-16 -66L-15 -66M-15 0L-15 -24M-15 2L-13.5 2M-15 0L-13.5 0M-15 -32L-13.5 -32M-15 -34L-13.5 -34M-15 -42.5L-13.5 -42.5M-15 -56.5L-13.5 -56.5M-15 -64L-13.5 -64M-15 -66L-13.5 -66M-13.5 2L-13.375 2M-13.5 0L-13.375 0M-13.5 -32L-13.375 -32M-13.5 -34L-13.375 -34M-13.5 -42.5L-13.375 -42.5M-13.5 -56.5L-13.375 -56.5M-13.5 -64L-13.375 -64M-13.5 -66L-13.375 -66M-13.375 2L-13 2M-13.375 0L-13 0M-13.375 -32L-13 -32M-13.375 -34L-13 -34M-13.375 -42.5L-13 -42.5M-13.375 -56.5L-13 -56.5M-13.375 -64L-13 -64M-13.375 -66L-13 -66M-13 -42.5L-13 -56.5M-13 2L-12.925 2M-13 0L-12.925 0M-13 -32L-12.925 -32M-13 -34L-12.925 -34M-13 -64L-12.925 -64M-13 -66L-12.925 -66M-12.925 2L-6.94 2M-12.925 0L-6.94 0M-12.925 -32L-6.94 -32M-12.925 -34L-6.94 -34M-12.925 -64L-6.94 -64M-12.925 -66L-6.94 -66M-6.94 2L-3.5 2M-6.94 0L-3.5 0M-6.94 -32L-3.5 -32M-6.94 -34L-3.5 -34M-6.94 -64L-3.5 -64M-6.94 -66L-3.5 -66M-3.5 2L-1 2M-3.5 0L-1 0M-3.5 -32L-1 -32M-3.5 -34L-1 -34M-3.5 -64L-1 -64M-3.5 -66L-1 -66M-1 -64L-1 -66M-1 2L0 2M-1 0L0 0M-1 -32L0 -32M-1 -34L0 -34M-1 -64L0 -64M0 0L0 -32M0 -34L0 -64M0 2L1 2M0 0L1 0M0 -32L1 -32M0 -34L1 -34M0 -64L1 -64M1 2L1 0M1 0L1 -32M1 -32L1 -34M1 -34L1 -64" fill="none" stroke="#172b36" stroke-width="0.27" pointer-events="none"/>
 <path d="M-54 0L-49 0" fill="none" stroke="#425c6a" stroke-width="0.4"/>
@@ -374,11 +372,11 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <g clip-path="url(#drawing-area)">
 <rect x="0" y="0" width="297" height="420" fill="transparent" data-cut-surface=""/>
 <g transform="translate(123 111.3)" data-drawing="plan:tang-1">
-<polygon points="2 2 48 2 48 59 2 59 2 2" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="khach" aria-label="Phòng khách"/>
-<polygon points="2 61 48 61 48 109 2 109 2 61" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="bep" aria-label="Bếp và phòng ăn"/>
-<polygon points="2 161 48 161 48 198 2 198 2 161" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-1" aria-label="Phòng ngủ 1"/>
-<polygon points="2 111 29 111 29 159 2 159 2 111" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="sanh-t1" aria-label="Sảnh cầu thang tầng 1"/>
-<polygon points="31 111 48 111 48 159 31 159 31 111" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="tam-1" aria-label="Phòng tắm 1"/>
+<path d="M2 2L48 2L48 59L2 59L2 2Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="khach" aria-label="Phòng khách"/>
+<path d="M2 61L48 61L48 109L2 109L2 61Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="bep" aria-label="Bếp và phòng ăn"/>
+<path d="M2 161L48 161L48 198L2 198L2 161Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-1" aria-label="Phòng ngủ 1"/>
+<path d="M2 111L29 111L29 159L2 159L2 111Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="sanh-t1" aria-label="Sảnh cầu thang tầng 1"/>
+<path d="M31 111L48 111L48 159L31 159L31 111Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="tam-1" aria-label="Phòng tắm 1"/>
 <g class="plan-grid-axes" data-grid="" pointer-events="none" transform="translate(0 0)">
 <path d="M1 -19.55L1 205.5" fill="none" stroke="#7b8f99" stroke-width="0.14" stroke-dasharray="4 1.2 0.6 1.2"/>
 <circle cx="1" cy="-21.7" r="2.15" fill="#fff" stroke="#425c6a" stroke-width="0.24"/>
@@ -548,8 +546,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <rect x="15" y="-1" width="18" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M15 -1L15 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M33 -1L33 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M15 0L15 18" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M33 0A18 18 0 0 1 15 18" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(49 1) rotate(90)" data-kind="walls" data-id="t1-ben-phai" aria-label="Tường t1-ben-phai">
 <rect x="0" y="-1" width="198" height="2" fill="#172b36" data-highlight="wall"/>
@@ -572,8 +568,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <rect x="17" y="-1" width="14" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M17 -1L17 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M31 -1L31 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M17 0L17 14" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M31 0A14 14 0 0 1 17 14" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(1 110) rotate(0)" data-kind="walls" data-id="t1-bep-sanh" aria-label="Tường t1-bep-sanh">
 <rect x="0" y="-1" width="16" height="2" fill="#172b36" data-highlight="wall"/>
@@ -581,8 +575,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <rect x="16" y="-1" width="10" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16 -1L16 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M26 -1L26 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16 0L16 10" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M26 0A10 10 0 0 1 16 10" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(1 160) rotate(0)" data-kind="walls" data-id="t1-sanh-ngu" aria-label="Tường t1-sanh-ngu">
 <rect x="0" y="-1" width="16.5" height="2" fill="#172b36" data-highlight="wall"/>
@@ -590,8 +582,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <rect x="16.5" y="-1" width="9" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16.5 -1L16.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M25.5 -1L25.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16.5 0L16.5 9" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M25.5 0A9 9 0 0 1 16.5 9" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(30 110) rotate(90)" data-kind="walls" data-id="t1-sanh-tam" aria-label="Tường t1-sanh-tam">
 <rect x="0" y="-1" width="16" height="2" fill="#172b36" data-highlight="wall"/>
@@ -599,8 +589,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-1' 1
 <rect x="16" y="-1" width="8" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16 -1L16 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M24 -1L24 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16 0L16 8" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M24 0A8 8 0 0 1 16 8" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(9.5 209.6) rotate(-90)" pointer-events="none">
 <path d="M0 0L219.2 0" fill="none" stroke="#186071" stroke-width="0.32" stroke-dasharray="4 1.4 0.8 1.4"/>
@@ -778,10 +766,10 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-2' 1
 <g clip-path="url(#drawing-area)">
 <rect x="0" y="0" width="297" height="420" fill="transparent" data-cut-surface=""/>
 <g transform="translate(123 111.3)" data-drawing="plan:tang-2">
-<polygon points="2 2 48 2 48 89 2 89 2 2" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-2" aria-label="Phòng ngủ 2"/>
-<polygon points="2 91 48 91 48 119 29 119 29 169 2 169 2 91" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="sanh-t2" aria-label="Sảnh cầu thang tầng 2"/>
-<polygon points="2 171 48 171 48 198 2 198 2 171" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-3" aria-label="Phòng ngủ 3"/>
-<polygon points="31 121 48 121 48 169 31 169 31 121" fill="#f4f7f7" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="tam-2" aria-label="Phòng tắm 2"/>
+<path d="M2 2L48 2L48 89L2 89L2 2Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-2" aria-label="Phòng ngủ 2"/>
+<path d="M2 91L48 91L48 119L29 119L29 169L2 169L2 91Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="sanh-t2" aria-label="Sảnh cầu thang tầng 2"/>
+<path d="M2 171L48 171L48 198L2 198L2 171Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="ngu-3" aria-label="Phòng ngủ 3"/>
+<path d="M31 121L48 121L48 169L31 169L31 121Z" fill="#f4f7f7" fill-rule="evenodd" stroke="#c1ccd0" stroke-width="0.19" data-highlight="room" data-kind="rooms" data-id="tam-2" aria-label="Phòng tắm 2"/>
 <g class="plan-grid-axes" data-grid="" pointer-events="none" transform="translate(0 0)">
 <path d="M1 -19.55L1 205.5" fill="none" stroke="#7b8f99" stroke-width="0.14" stroke-dasharray="4 1.2 0.6 1.2"/>
 <circle cx="1" cy="-21.7" r="2.15" fill="#fff" stroke="#425c6a" stroke-width="0.24"/>
@@ -876,8 +864,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-2' 1
 <rect x="16.5" y="-1" width="9" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16.5 -1L16.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M25.5 -1L25.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16.5 0L16.5 9" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M25.5 0A9 9 0 0 1 16.5 9" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(1 170) rotate(0)" data-kind="walls" data-id="t2-sanh-ngu-sau" aria-label="Tường t2-sanh-ngu-sau">
 <rect x="0" y="-1" width="16.5" height="2" fill="#172b36" data-highlight="wall"/>
@@ -885,8 +871,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-2' 1
 <rect x="16.5" y="-1" width="9" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16.5 -1L16.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M25.5 -1L25.5 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16.5 0L16.5 9" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M25.5 0A9 9 0 0 1 16.5 9" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(30 120) rotate(0)" data-kind="walls" data-id="t2-sanh-tam-phia-truoc" aria-label="Tường t2-sanh-tam-phia-truoc">
 <rect x="0" y="-1" width="19" height="2" fill="#172b36" data-highlight="wall"/>
@@ -897,8 +881,6 @@ exports[`sample house drawing set > matches the SVG snapshot for 'plan:tang-2' 1
 <rect x="16" y="-1" width="8" height="2" fill="transparent" data-highlight="opening"/>
 <path d="M16 -1L16 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
 <path d="M24 -1L24 1" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M16 0L16 8" fill="none" stroke="#172b36" stroke-width="0.25"/>
-<path d="M24 0A8 8 0 0 1 16 8" fill="none" stroke="#425c6a" stroke-width="0.18"/>
 </g>
 <g transform="translate(9.5 209.6) rotate(-90)" pointer-events="none">
 <path d="M0 0L219.2 0" fill="none" stroke="#186071" stroke-width="0.32" stroke-dasharray="4 1.4 0.8 1.4"/>
@@ -1074,12 +1056,12 @@ exports[`sample house drawing set > matches the SVG snapshot for 'schedule' 1`] 
 <text x="13" y="9.5" font-size="2" font-weight="700">Loại cửa</text>
 <text x="71" y="9.5" font-size="2" text-anchor="middle" font-weight="700">R × C (mm)</text>
 <text x="90.5" y="9.5" font-size="2" text-anchor="middle" font-weight="700">Bậu</text>
-<text x="103" y="9.5" font-size="2" text-anchor="middle" font-weight="700">T1</text>
-<text x="115" y="9.5" font-size="2" text-anchor="middle" font-weight="700">T2</text>
+<text x="103" y="9.5" font-size="2" text-anchor="middle" font-weight="700">Tầng 1</text>
+<text x="115" y="9.5" font-size="2" text-anchor="middle" font-weight="700">Tầng 2</text>
 <text x="127.5" y="9.5" font-size="2" text-anchor="middle" font-weight="700">Tổng</text>
 <path d="M0 11.4L134 11.4" fill="none" stroke="#8b9da6" stroke-width="0.16"/>
 <text x="5.5" y="14.984" font-size="2.15" text-anchor="middle" font-weight="700" fill="#186071">D1</text>
-<text x="13" y="14.984" font-size="2.15">Cửa đi mở quay</text>
+<text x="13" y="14.984" font-size="2.15">Khung cửa, không cánh</text>
 <text x="71" y="14.984" font-size="2.15" text-anchor="middle">1800 × 2400</text>
 <text x="90.5" y="14.984" font-size="2.15" text-anchor="middle" fill="#425c6a">0</text>
 <text x="103" y="14.984" font-size="2.15" text-anchor="middle" fill="#172b36">1</text>
@@ -1088,7 +1070,7 @@ exports[`sample house drawing set > matches the SVG snapshot for 'schedule' 1`] 
 <rect x="0" y="17" width="134" height="5.6" fill="#f6f9fa"/>
 <path d="M0 17L134 17" fill="none" stroke="#8b9da6" stroke-width="0.16"/>
 <text x="5.5" y="20.584" font-size="2.15" text-anchor="middle" font-weight="700" fill="#186071">D2</text>
-<text x="13" y="20.584" font-size="2.15">Cửa đi mở quay</text>
+<text x="13" y="20.584" font-size="2.15">Khung cửa, không cánh</text>
 <text x="71" y="20.584" font-size="2.15" text-anchor="middle">1400 × 2200</text>
 <text x="90.5" y="20.584" font-size="2.15" text-anchor="middle" fill="#425c6a">0</text>
 <text x="103" y="20.584" font-size="2.15" text-anchor="middle" fill="#172b36">1</text>
@@ -1096,7 +1078,7 @@ exports[`sample house drawing set > matches the SVG snapshot for 'schedule' 1`] 
 <text x="127.5" y="20.584" font-size="2.15" text-anchor="middle" font-weight="700">1</text>
 <path d="M0 22.6L134 22.6" fill="none" stroke="#8b9da6" stroke-width="0.16"/>
 <text x="5.5" y="26.184" font-size="2.15" text-anchor="middle" font-weight="700" fill="#186071">D3</text>
-<text x="13" y="26.184" font-size="2.15">Cửa đi mở quay</text>
+<text x="13" y="26.184" font-size="2.15">Khung cửa, không cánh</text>
 <text x="71" y="26.184" font-size="2.15" text-anchor="middle">1000 × 2200</text>
 <text x="90.5" y="26.184" font-size="2.15" text-anchor="middle" fill="#425c6a">0</text>
 <text x="103" y="26.184" font-size="2.15" text-anchor="middle" fill="#172b36">1</text>
@@ -1105,7 +1087,7 @@ exports[`sample house drawing set > matches the SVG snapshot for 'schedule' 1`] 
 <rect x="0" y="28.2" width="134" height="5.6" fill="#f6f9fa"/>
 <path d="M0 28.2L134 28.2" fill="none" stroke="#8b9da6" stroke-width="0.16"/>
 <text x="5.5" y="31.784" font-size="2.15" text-anchor="middle" font-weight="700" fill="#186071">D4</text>
-<text x="13" y="31.784" font-size="2.15">Cửa đi mở quay</text>
+<text x="13" y="31.784" font-size="2.15">Khung cửa, không cánh</text>
 <text x="71" y="31.784" font-size="2.15" text-anchor="middle">900 × 2100</text>
 <text x="90.5" y="31.784" font-size="2.15" text-anchor="middle" fill="#425c6a">0</text>
 <text x="103" y="31.784" font-size="2.15" text-anchor="middle" fill="#172b36">1</text>
@@ -1113,7 +1095,7 @@ exports[`sample house drawing set > matches the SVG snapshot for 'schedule' 1`] 
 <text x="127.5" y="31.784" font-size="2.15" text-anchor="middle" font-weight="700">3</text>
 <path d="M0 33.8L134 33.8" fill="none" stroke="#8b9da6" stroke-width="0.16"/>
 <text x="5.5" y="37.384" font-size="2.15" text-anchor="middle" font-weight="700" fill="#186071">D5</text>
-<text x="13" y="37.384" font-size="2.15">Cửa đi mở quay</text>
+<text x="13" y="37.384" font-size="2.15">Khung cửa, không cánh</text>
 <text x="71" y="37.384" font-size="2.15" text-anchor="middle">800 × 2100</text>
 <text x="90.5" y="37.384" font-size="2.15" text-anchor="middle" fill="#425c6a">0</text>
 <text x="103" y="37.384" font-size="2.15" text-anchor="middle" fill="#172b36">1</text>
@@ -1414,11 +1396,7 @@ exports[`sample house drawing set > matches the SVG snapshot for 'section-b' 1`]
 <path d="M57.5 -64h1v30h-1ZM58.5 -64h1v30h-1Z" fill="url(#cut-hatch)" data-highlight="cut" data-kind="walls" data-id="t2-ben-phai" aria-label="Tường t2-ben-phai"/>
 <g pointer-events="none" data-opening-details="">
 <rect x="27.45" y="-54.55" width="8.1" height="20.1" stroke="#425c6a" stroke-width="0.16" fill="none"/>
-<path d="M35.55 -54.55L27.45 -44.5L35.55 -34.45" fill="none" stroke="#8b9da6" stroke-width="0.14" stroke-dasharray="1.2 0.8"/>
-<circle cx="28.908" cy="-44.098" r="0.28" fill="#425c6a"/>
 <rect x="27.95" y="-21.55" width="13.1" height="21.1" stroke="#425c6a" stroke-width="0.16" fill="none"/>
-<path d="M34.5 -21.55L34.5 -0.45" fill="none" stroke="#425c6a" stroke-width="0.16"/>
-<path d="M27.95 -21.55L34.5 -11L27.95 -0.45M41.05 -21.55L34.5 -11L41.05 -0.45" fill="none" stroke="#8b9da6" stroke-width="0.14" stroke-dasharray="1.2 0.8"/>
 </g>
 <path d="M9.5 2L9.5 0M9.5 0L9.5 -32M9.5 -32L9.5 -34M9.5 -34L9.5 -64M9.5 2L10.5 2M9.5 0L10.5 0M9.5 -32L10.5 -32M9.5 -34L10.5 -34M9.5 -64L10.5 -64M10.5 2L11.5 2M10.5 0L11.5 0M10.5 -32L11.5 -32M10.5 -34L11.5 -34M10.5 -64L11.5 -64M11.5 0L11.5 -32M11.5 -34L11.5 -64M11.5 -64L11.5 -66M11.5 2L14 2M11.5 0L14 0M11.5 -32L14 -32M11.5 -34L14 -34M11.5 -64L14 -64M11.5 -66L14 -66M14 2L20.17857 2M14 0L20.17857 0M14 -32L20.17857 -32M14 -34L20.17857 -34M14 -64L20.17857 -64M14 -66L20.17857 -66M20.17857 2L23.5 2M20.17857 0L23.5 0M20.17857 -32L23.5 -32M20.17857 -34L23.5 -34M20.17857 -64L23.5 -64M20.17857 -66L23.5 -66M23.5 2L25.5 2M23.5 0L25.5 0M23.5 -32L25.5 -32M23.5 -34L25.5 -34M23.5 -64L25.5 -64M23.5 -66L25.5 -66M25.5 2L26.28571 2M25.5 0L26.28571 0M25.5 -32L26.28571 -32M25.5 -34L26.28571 -34M25.5 -64L26.28571 -64M25.5 -66L26.28571 -66M26.28571 2L27 2M26.28571 0L27 0M26.28571 -32L27 -32M26.28571 -34L27 -34M26.28571 -64L27 -64M26.28571 -66L27 -66M27 -34L27 -55M27 2L27.5 2M27 0L27.5 0M27 -32L27.5 -32M27 -34L27.5 -34M27 -55L27.5 -55M27 -64L27.5 -64M27 -66L27.5 -66M27.5 0L27.5 -22M27.5 2L36 2M27.5 0L36 0M27.5 -22L36 -22M27.5 -32L36 -32M27.5 -34L36 -34M27.5 -55L36 -55M27.5 -64L36 -64M27.5 -66L36 -66M36 -34L36 -55M36 2L41.5 2M36 0L41.5 0M36 -22L41.5 -22M36 -32L41.5 -32M36 -34L41.5 -34M36 -64L41.5 -64M36 -66L41.5 -66M41.5 0L41.5 -22M41.5 2L43.5 2M41.5 0L43.5 0M41.5 -32L43.5 -32M41.5 -34L43.5 -34M41.5 -64L43.5 -64M41.5 -66L43.5 -66M43.5 2L45.5 2M43.5 0L45.5 0M43.5 -32L45.5 -32M43.5 -34L45.5 -34M43.5 -64L45.5 -64M43.5 -66L45.5 -66M45.5 2L57.5 2M45.5 0L57.5 0M45.5 -32L57.5 -32M45.5 -34L57.5 -34M45.5 -64L57.5 -64M45.5 -66L57.5 -66M57.5 0L57.5 -32M57.5 -34L57.5 -64M57.5 -64L57.5 -66M57.5 2L58.5 2M57.5 0L58.5 0M57.5 -32L58.5 -32M57.5 -34L58.5 -34M57.5 -64L58.5 -64M58.5 2L59.5 2M58.5 0L59.5 0M58.5 -32L59.5 -32M58.5 -34L59.5 -34M58.5 -64L59.5 -64M59.5 2L59.5 0M59.5 0L59.5 -32M59.5 -32L59.5 -34M59.5 -34L59.5 -64" fill="none" stroke="#172b36" stroke-width="0.33" pointer-events="none"/>
 <path d="M4.5 0L9.5 0" fill="none" stroke="#425c6a" stroke-width="0.4"/>

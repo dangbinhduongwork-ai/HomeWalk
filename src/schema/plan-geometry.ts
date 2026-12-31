@@ -7,6 +7,7 @@ import {
 } from './geometry';
 import type { HouseFile, Opening, Point2D, Room, Wall } from './house-file';
 import { stairFootprint } from './model-geometry';
+import type { Region } from './polygons';
 import { siteOutline } from './site';
 
 export type Segment = Pick<Wall, 'start' | 'end'>;
@@ -161,18 +162,68 @@ function corners(points: Point2D[]): Point2D[] {
   });
 }
 
-export function detectRooms(walls: readonly Segment[]): Point2D[][] {
-  const rooms: Point2D[][] = [];
-  for (const start of wallGraph(walls)) {
+function signedArea(points: readonly Point2D[]): number {
+  const origin = points[0];
+  if (!origin) return 0;
+  let area = 0;
+  for (const [index, point] of points.entries()) {
+    const previous = points.at(index - 1) ?? origin;
+    area += cross(difference(previous, origin), difference(point, origin));
+  }
+  return area;
+}
+
+// A face can pass a vertex twice where a wall links it to an inner room or
+// where two outlines touch. Split the walk there into simple loops.
+function simpleLoops(boundary: readonly Vertex[]): Vertex[][] {
+  const loops: Vertex[][] = [];
+  const path: Vertex[] = [];
+  for (const vertex of boundary) {
+    const seen = path.indexOf(vertex);
+    // Two vertices are a wall walked in both directions, not an outline.
+    if (seen >= 0) {
+      const loop = path.splice(seen);
+      if (loop.length > 2) loops.push(loop);
+    }
+    path.push(vertex);
+  }
+  if (path.length > 2) loops.push(path);
+  return loops;
+}
+
+// Closed wall outlines with the voids that other walls enclose inside them.
+export function detectFaces(
+  walls: readonly Segment[],
+): { polygon: Point2D[]; holes: Point2D[][] }[] {
+  const vertices = wallGraph(walls);
+  const component = new Map<Vertex, number>();
+  for (const [index, root] of vertices.entries()) {
+    if (component.has(root)) continue;
+    const queue = [root];
+    component.set(root, index);
+    for (let vertex = queue.pop(); vertex; vertex = queue.pop())
+      for (const { to } of vertex.outgoing)
+        if (!component.has(to)) {
+          component.set(to, index);
+          queue.push(to);
+        }
+  }
+
+  const faces: {
+    polygon: Point2D[];
+    holes: Point2D[][];
+    component: number | undefined;
+    area: number;
+  }[] = [];
+  const islands: { hole: Point2D[]; component: number | undefined }[] = [];
+  for (const start of vertices) {
     for (const first of start.outgoing) {
       if (first.visited) continue;
-      const boundary: Edge[] = [];
+      const boundary: Vertex[] = [];
       let edge = first;
       do {
         edge.visited = true;
-        if (boundary.at(-1) === edge.reverse && boundary.length) boundary.pop();
-        else boundary.push(edge);
-
+        boundary.push(edge.to);
         // Turn immediately clockwise from the reverse edge to trace one face.
         const { outgoing } = edge.to;
         const reverseIndex = outgoing.findIndex(
@@ -183,31 +234,54 @@ export function detectRooms(walls: readonly Segment[]): Point2D[][] {
         edge = next;
       } while (!edge.visited);
 
-      // Remove a dangling branch if the traversal started on it.
-      while (boundary.length > 1 && boundary[0] === boundary.at(-1)?.reverse) {
-        boundary.pop();
-        boundary.shift();
+      const outlines: { polygon: Point2D[]; area: number }[] = [];
+      const holes: Point2D[][] = [];
+      for (const loop of simpleLoops(boundary)) {
+        const contour = corners(loop.map(({ point }) => point));
+        const area = signedArea(contour);
+        if (contour.length < 3 || !Number.isFinite(area) || area === 0)
+          continue;
+        const polygon = [...contour, contour[0]!];
+        if (area > 0) outlines.push({ polygon, area });
+        else holes.push(polygon);
       }
-      const face = boundary.map(({ to }) => to.point);
-      const polygon = corners(face);
-      const origin = polygon[0];
-      if (polygon.length < 3 || !origin || new Set(face).size !== face.length)
-        continue;
-
-      let signedArea = 0;
-      for (const [index, point] of polygon.entries()) {
-        const previous = polygon.at(index - 1) ?? origin;
-        signedArea += cross(
-          difference(previous, origin),
-          difference(point, origin),
-        );
-      }
-      if (Number.isFinite(signedArea) && signedArea > 0) {
-        rooms.push([...polygon, origin]);
-      }
+      const id = component.get(start);
+      if (outlines.length)
+        for (const outline of outlines)
+          faces.push({
+            ...outline,
+            component: id,
+            holes: holes.filter(
+              (hole) =>
+                outlines.length === 1 ||
+                containsPoint(outline.polygon, insidePoint(hole)),
+            ),
+          });
+      // Seen from outside, a separate group of walls is a void in whatever
+      // room surrounds it.
+      else for (const hole of holes) islands.push({ hole, component: id });
     }
   }
-  return rooms;
+  for (const { hole, component: id } of islands) {
+    let around: (typeof faces)[number] | undefined;
+    for (const face of faces)
+      if (
+        face.component !== id &&
+        (!around || face.area < around.area) &&
+        containsPoint(face.polygon, hole[0]!)
+      )
+        around = face;
+    around?.holes.push(hole);
+  }
+  return faces.map(({ polygon, holes }) => ({ polygon, holes }));
+}
+
+export function detectRooms(walls: readonly Segment[]): Point2D[][] {
+  return detectFaces(walls).map(({ polygon }) => polygon);
+}
+
+function insidePoint(polygon: Point2D[]): Point2D {
+  return roomLabelLayout(polygon).point;
 }
 
 export function sameRoom(first: Point2D[], second: Point2D[]): boolean {
@@ -241,6 +315,20 @@ export function containsPoint(polygon: Point2D[], [x, y]: Point2D): boolean {
   return inside;
 }
 
+// Floor area only: a point in an enclosed void belongs to another room.
+export function roomContains(room: Region, point: Point2D): boolean {
+  return (
+    containsPoint(room.polygon, point) &&
+    !room.holes?.some((hole) => containsPoint(hole, point))
+  );
+}
+
+// A door without a swing is a bare frame in every view. Sliding doors and
+// passages have their own symbols.
+export function hasSwingLeaf(opening: Opening): boolean {
+  return opening.type === 'door' && opening.doorSwing !== undefined;
+}
+
 // The hinge is at the start jamb. Probe only this storey, so exterior
 // doors keep opening onto the garden even if the wall is drawn in reverse.
 export function doorSwingSign(
@@ -259,15 +347,14 @@ export function doorSwingSign(
       wall.start[1] + dy * opening.offset + dx * side * sign,
     ];
     return rooms.some(
-      (room) =>
-        room.levelId === wall.levelId && containsPoint(room.polygon, point),
+      (room) => room.levelId === wall.levelId && roomContains(room, point),
     );
   };
   const inward = !inside(1) && inside(-1) ? -1 : 1;
   return opening.doorSwing === 'outward' ? -inward : inward;
 }
 
-export function smallestRoomAt<T extends { polygon: Point2D[] }>(
+export function smallestRoomAt<T extends Region>(
   rooms: readonly T[],
   point: Point2D,
 ): T | undefined {
@@ -275,7 +362,7 @@ export function smallestRoomAt<T extends { polygon: Point2D[] }>(
   let area = Infinity;
   for (const room of rooms) {
     const size = roomArea(room);
-    if (size < area && containsPoint(room.polygon, point)) {
+    if (size < area && roomContains(room, point)) {
       smallest = room;
       area = size;
     }
@@ -340,11 +427,17 @@ export function planBounds(
   return { left, top, width, height };
 }
 
-export function roomLabelLayout(polygon: Point2D[]): {
+export function roomLabelLayout(
+  polygon: Point2D[],
+  holes: readonly Point2D[][] = [],
+): {
   point: Point2D;
   width: number;
 } {
-  const levels = [...new Set(polygon.map(([, y]) => y))].sort((a, b) => a - b);
+  const rings = [polygon, ...holes];
+  const levels = [...new Set(rings.flat().map(([, y]) => y))].sort(
+    (a, b) => a - b,
+  );
   const middle = (levels[0] ?? 0) / 2 + (levels.at(-1) ?? 0) / 2;
   // Try scanlines between vertex elevations, starting near the middle.
   const lines = levels
@@ -353,16 +446,18 @@ export function roomLabelLayout(polygon: Point2D[]): {
   lines.sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle));
   for (const y of lines) {
     const crossings: number[] = [];
-    let previous = polygon.at(-1);
-    for (const current of polygon) {
-      if (previous && previous[1] > y !== current[1] > y) {
-        crossings.push(
-          previous[0] +
-            ((y - previous[1]) / (current[1] - previous[1])) *
-              (current[0] - previous[0]),
-        );
+    for (const ring of rings) {
+      let previous = ring.at(-1);
+      for (const current of ring) {
+        if (previous && previous[1] > y !== current[1] > y) {
+          crossings.push(
+            previous[0] +
+              ((y - previous[1]) / (current[1] - previous[1])) *
+                (current[0] - previous[0]),
+          );
+        }
+        previous = current;
       }
-      previous = current;
     }
     crossings.sort((a, b) => a - b);
     let width = 0;

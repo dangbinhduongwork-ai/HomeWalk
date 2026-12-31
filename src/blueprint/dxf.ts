@@ -12,7 +12,12 @@ import {
   stairGeometryData,
   wallFootprint,
 } from '../schema/model-geometry';
-import { doorSwingSign, planBounds } from '../schema/plan-geometry';
+import {
+  doorSwingSign,
+  hasSwingLeaf,
+  planBounds,
+  roomLabelLayout,
+} from '../schema/plan-geometry';
 import { railLayout, stairWallSides } from '../schema/rail-layout';
 import { siteOutline } from '../schema/site';
 import { stairTransform } from '../schema/stair-layout';
@@ -235,9 +240,11 @@ export function exportPlanDxf(
     const pts = room.polygon.slice(0, -1).map(toCad);
     if (pts.length >= 3) {
       writer.polyline('DIM', pts, true);
-      const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length;
-      const cy = pts.reduce((s, p) => s + p[1], 0) / pts.length;
-      writer.text('TEXT', [cx, cy], 220, room.name);
+      for (const hole of room.holes ?? [])
+        writer.polyline('DIM', hole.slice(0, -1).map(toCad), true);
+      // The vertex average can lie outside an L-shaped room.
+      const { point } = roomLabelLayout(room.polygon, room.holes);
+      writer.text('TEXT', toCad(point), 220, room.name);
     }
   }
 
@@ -312,7 +319,7 @@ export function exportPlanDxf(
             toCad(localToWorld(b)),
           );
         }
-      } else if (opening.doorStyle !== 'passage') {
+      } else if (hasSwingLeaf(opening)) {
         const sign = doorSwingSign(wall, opening, plan.rooms);
         const w = right - left;
         const hinge = toCad(startPt);

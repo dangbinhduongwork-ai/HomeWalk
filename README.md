@@ -132,14 +132,14 @@ Trong **Chỉnh sửa**, chọn tầng có cửa ra đường, bấm **Đường
 
 - Tại **Vật liệu**, nhập đơn giá theo dòng. Hai tab cùng trình duyệt cập nhật từng dòng riêng. Nếu cùng sửa một dòng, lần lưu cuối có hiệu lực. Dòng cửa đi chỉ ghi kích thước dành cho khung, các kiểu cánh có đơn giá riêng. Lối thông không tính tiền cửa.
 - Chọn tường trong 2D để đặt số mặt sơn, chọn phòng để điều chỉnh sơn trần. Mặc định mái tre không tính sơn. Diện tích mái đã nằm trong trần. Sân và đường tính riêng theo độ dốc. Bật **Tính giá đồ vật và cây** để nhập thêm giá cho các chi tiết nội thất và sân vườn.
-- **Bản vẽ** tự lập bộ hồ sơ gồm mặt bằng từng tầng (bật/tắt **Nội thất**, **Trục định vị**, gắn mã cửa `D1`/`W1`, cos sàn và số bậc cầu thang), 4 mặt đứng, 2 mặt cắt (**A–A** và **B–B**, cho phép chọn lại đường cắt và đảo hướng nhìn, có mốc **Đỉnh mái** và dây kích thước) cùng tờ **Thống kê cửa & diện tích (`TK-1`)**. **PDF tờ này** chỉ yêu cầu tờ đang xem vừa khổ; **Xuất PDF** tạo cả bộ (**Nhẹ** / **Bản in**). Dùng **Xuất SVG** khi cần phóng to nét vector trên trình duyệt, hoặc **Xuất DXF** (chuẩn AutoCAD R12, đơn vị mm) để mở bằng phần mềm CAD.
-- HomeWalk hỗ trợ **PWA / ngoại tuyến**: có thể cài lên màn hình chính trên trình duyệt hỗ trợ; sau lần tải đầu, ứng dụng và tài sản tĩnh được lưu đệm qua Service Worker (`public/sw.js`).
+- **Bản vẽ** tự lập bộ hồ sơ gồm mặt bằng từng tầng (bật/tắt **Nội thất**, **Trục định vị**, gắn mã cửa `D1`/`W1`, cos sàn và số bậc cầu thang), 4 mặt đứng, 2 mặt cắt (**A–A** và **B–B**, cho phép chọn lại đường cắt và đảo hướng nhìn, có mốc **Đỉnh mái** và dây kích thước) cùng tờ **Thống kê cửa & diện tích (`TK-1`)**. **PDF tờ này** chỉ yêu cầu tờ đang xem vừa khổ; **Xuất PDF** tạo cả bộ (**Nhẹ** / **Bản in**). Tỷ lệ tự chọn từ 1:100 đến 1:200 để cả bộ vừa khổ giấy; nếu tự chọn tỷ lệ lớn hơn, các tờ vượt khổ được báo tên và bỏ qua. Bảng thống kê dài tự sang tờ `TK-2`, `TK-3`. Dùng **Xuất SVG** khi cần phóng to nét vector trên trình duyệt, hoặc **Xuất DXF** (chuẩn AutoCAD R12, đơn vị mm) để mở bằng phần mềm CAD.
+- HomeWalk hỗ trợ **PWA / ngoại tuyến**: có thể cài lên màn hình chính trên trình duyệt hỗ trợ; sau lần tải đầu, toàn bộ ứng dụng dùng được khi mất mạng qua Service Worker (`public/sw.js`). Mỗi bản build có bộ đệm riêng do `vite.config.ts` ghi danh sách tệp.
 
 ## Lưu và khôi phục
 
 HomeWalk tự lưu bản đang sửa vào localStorage. Trong **Dự án**, đặt tên và bấm **Lưu bản mới** để giữ riêng từng phương án trong IndexedDB. Mỗi bản lưu riêng là một ảnh chụp dữ liệu tại thời điểm lưu. Việc sửa tiếp chỉ cập nhật bản đang làm.
 
-Trước khi thay thiết kế bằng nhà mới, nhà mẫu, tệp JSON hay bản đã lưu, ứng dụng giữ tối đa 10 bản khôi phục gần nhất, bỏ qua nhà mặc định trống và bản trùng. Khi một tab khác đã thay đổi bản tự lưu, hãy lưu phương án riêng hoặc xuất JSON trước khi tải lại trang.
+Trước khi thay thiết kế bằng nhà mới, nhà mẫu, tệp JSON hay bản đã lưu, ứng dụng giữ tối đa 10 bản khôi phục gần nhất, bỏ qua nhà mặc định trống và bản trùng. Khi một tab khác đã thay đổi bản tự lưu, chọn **Tải bản mới** hoặc **Ghi đè** trên thanh cảnh báo. Bản không được chọn vẫn nằm trong danh sách khôi phục ở **Dự án**.
 
 Dữ liệu chỉ có trong hồ sơ trình duyệt và địa chỉ đã dùng, bao gồm cổng truy cập. Xóa dữ liệu trang hoặc đóng phiên riêng tư có thể làm mất các bản lưu. **Xuất JSON** để giữ bản sao độc lập hoặc chuyển máy. Ảnh nền dùng để đồ lại mặt bằng chỉ có trong phiên làm việc. Đọc [định dạng phiên bản 1](docs/SCHEMA.md) và [cách nhập tệp cũ](docs/house-json.md).
 
