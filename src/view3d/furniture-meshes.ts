@@ -1,10 +1,4 @@
-import {
-  BoxGeometry,
-  CylinderGeometry,
-  Group,
-  Mesh,
-  SphereGeometry,
-} from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh } from 'three';
 import type { Material } from 'three';
 import { cabinetry, cylinder } from './cabinetry';
 import { utilityMesh } from './utility-meshes';
@@ -14,6 +8,7 @@ import { levelGlassRail } from './glass-rail';
 import { normalizeFurnitureKind, sofaSeats } from '../schema/furniture';
 import type { FurnitureItem } from '../schema/house-file';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { standingPerson } from './person/standing';
 import { box, joinBoxes, mesh, scaleBoxUVs } from './meshes';
 import type { createMaterials } from './materials';
 
@@ -24,74 +19,14 @@ function buildPerson(
   materials: Materials,
   shirtMaterial?: Material,
 ): Group {
+  const { body, shirt } = standingPerson();
   const group = new Group();
-  const s = h / 1.65;
-  const sx = w / 0.48;
-  const sz = d / 0.32;
-  const shirt = shirtMaterial ?? materials.fabric;
-
-  // Base disc (y = 0)
-  const base = new CylinderGeometry(
-    0.2 * sx,
-    0.2 * sx,
-    0.014 * s,
-    20,
-  ).translate(0, 0.007 * s, 0);
-  group.add(mesh(base, materials.concrete, false));
-
-  // Shoes (y = 0.014 .. 0.08 * s)
-  const shoes = joinBoxes([
-    box(0.095 * sx, 0.066 * s, 0.22 * sz, -0.09 * sx, 0.047 * s, 0.03 * sz),
-    box(0.095 * sx, 0.066 * s, 0.22 * sz, 0.09 * sx, 0.047 * s, 0.03 * sz),
-  ]);
-  group.add(mesh(shoes, materials.shoes));
-
-  // Legs + hips (y = 0.08 .. 0.85 * s)
-  const legs = joinBoxes([
-    box(0.115 * sx, 0.72 * s, 0.13 * sz, -0.09 * sx, 0.44 * s, 0),
-    box(0.115 * sx, 0.72 * s, 0.13 * sz, 0.09 * sx, 0.44 * s, 0),
-    box(0.3 * sx, 0.14 * s, 0.18 * sz, 0, 0.8 * s, 0),
-  ]);
-  group.add(mesh(legs, materials.pants));
-
-  // Torso & upper sleeves (y = 0.85 .. 1.38 * s)
-  const torso = joinBoxes([
-    box(0.36 * sx, 0.51 * s, 0.2 * sz, 0, 1.12 * s, 0),
-    box(0.085 * sx, 0.28 * s, 0.1 * sz, -0.225 * sx, 1.21 * s, 0),
-    box(0.085 * sx, 0.28 * s, 0.1 * sz, 0.225 * sx, 1.21 * s, 0),
-  ]);
-  group.add(mesh(torso, shirt));
-
-  // Forearms, hands & neck
-  const skinParts: BoxGeometry[] = [
-    box(0.072 * sx, 0.27 * s, 0.082 * sz, -0.225 * sx, 0.94 * s, 0.015 * sz),
-    box(0.072 * sx, 0.27 * s, 0.082 * sz, 0.225 * sx, 0.94 * s, 0.015 * sz),
-    box(0.09 * sx, 0.08 * s, 0.09 * sz, 0, 1.41 * s, 0),
-  ];
-  group.add(mesh(joinBoxes(skinParts), materials.skin));
-
-  // Head + hair crown flush at exact y = h
-  const headRadius = 0.102 * s;
-  const headCenterY = h - headRadius - 0.018 * s;
-  const head = new SphereGeometry(headRadius, 18, 14);
-  head.scale(0.92, 1.05, 0.98);
-  head.translate(0, headCenterY, 0.01 * sz);
-  group.add(mesh(head, materials.skin));
-
-  const hairRadius = 0.106 * s;
-  const hair = new SphereGeometry(
-    hairRadius,
-    18,
-    10,
-    0,
-    Math.PI * 2,
-    0,
-    Math.PI * 0.58,
+  group.add(
+    mesh(body, materials.person),
+    mesh(shirt, shirtMaterial ?? materials.fabric),
   );
-  hair.scale(0.94, 1, 1.02);
-  hair.translate(0, h - hairRadius, -0.005 * sz);
-  group.add(mesh(hair, materials.hair));
-
+  // The preset is 0.48 m wide and 0.32 m deep for a height of 1.65 m.
+  group.scale.set((w / 0.48) * 1.65, h, (d / 0.32) * 1.65);
   return group;
 }
 

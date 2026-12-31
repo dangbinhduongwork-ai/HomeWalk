@@ -47,6 +47,7 @@ export function mountWalkthrough(
   wake: () => void,
   onToggleMode?: () => void,
   hasGeometry: () => boolean = () => true,
+  compact = false,
 ) {
   const toolbar = document.createElement('div');
   toolbar.className = 'walk-actions';
@@ -115,7 +116,7 @@ export function mountWalkthrough(
   let position: WalkPosition | undefined;
   let yaw = 0;
   let pitch = 0;
-  const avatar = createAvatar();
+  const avatar = createAvatar(compact ? 'low' : 'high');
   const chase = createChaseCamera(camera, house.model);
   let player = newPlayer();
   let third = true;

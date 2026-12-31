@@ -9,6 +9,7 @@ import {
 import { sprayTexture } from './garden-trees';
 import { createTextureLibrary, type PbrTextures } from './textures';
 
+import { personMaterial } from './person/material';
 import { DEFAULT_FINISH_COLORS } from '../schema/finishes';
 export {
   DEFAULT_FINISH_COLORS,
@@ -141,14 +142,7 @@ export function createMaterials(
       roughness: 0.26,
       metalness: 0.36,
     }),
-    skin: new MeshStandardMaterial({
-      color: 0xe2b494,
-      roughness: 0.68,
-    }),
-    hair: new MeshStandardMaterial({
-      color: 0x26201c,
-      roughness: 0.85,
-    }),
+    person: personMaterial(),
     pants: new MeshStandardMaterial(finish('#2c3b4d', textures?.fabric, 0.92)),
     shoes: new MeshStandardMaterial({
       color: 0x222222,
