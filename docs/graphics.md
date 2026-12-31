@@ -23,7 +23,7 @@ Cỏ thu nhỏ từ 13 đến 18 m ở tầm nhìn đầy đủ. Những lớp l
 
 ### Chế độ đi bộ
 
-- Nhân vật cao 1,65 m. Các chi tiết cứng cùng chuyển động được gộp theo từng khớp, giữ nguyên 18.808 tam giác và giảm từ 67 xuống 15 lượt vẽ khi thấy toàn thân. Máy đo và các khớp tay chân vẫn hoạt động riêng.
+- Nhân vật cao 1,65 m, được tạc bằng công thức trong `src/view3d/person` (không dùng tệp mô hình bên ngoài): khuôn mặt, mắt, tai, tóc từng lọn, bàn tay đủ năm ngón, quần áo có nếp gấp và giày có dây. Toàn thân là một lưới có xương, vẽ trong một lượt, thêm một lượt cho bóng tiếp xúc. Đồ họa **Cao** dùng khoảng 150.000 tam giác, **Vừa** và **Thấp** khoảng 60.000. Hình được dựng một lần khi vào chế độ đi bộ rồi dùng lại. Khớp trung gian ở vai, khuỷu, hông và gối giữ thể tích khi gập. Vật dụng `person` dùng chung bộ dựng này ở mức nhẹ; màu và chất liệu của vật dụng áp vào áo.
 - Camera toàn thân kiểm tra vật cản theo ô 3 × 3 m. Tường và đồ vật cố định dùng lại hộp bao cho đến khi sửa mô hình. Cánh cửa trượt được kiểm tra ở vị trí hiện tại.
 - Cả ba mức đồ họa đều gộp các chi tiết tĩnh cùng vật liệu. Mức Cao giữ riêng các dải bóng sát tường để kính và bóng được vẽ đúng thứ tự. Khi đo đạc hay chọn đồ vật, ứng dụng vẫn dùng hình học gốc.
 - Khi camera ở trong nhà, ứng dụng xét phần khung hình có thể nhìn qua từng cửa, cửa sổ và ô thang để lọc nội thất và cây ngoài sân. Vị trí camera quyết định tầm nhìn ngay cả khi nhân vật ở tầng khác. Lan can kính vẫn cho nhìn xuyên qua. Các mặt nghiêng hoặc hình phức tạp được coi là khoảng mở nếu chưa xác định được phần che khuất.

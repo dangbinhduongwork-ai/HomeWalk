@@ -141,8 +141,12 @@ describe('walkthrough character', () => {
     expect(alignProne(player, world, lawn, Math.PI / 2)).toBe(true);
     expect(player.proneYaw).toBe(Math.PI / 2);
   });
-  it('draws the full character in 15 meshes without a triangle reduction', () => {
-    const avatar = createAvatar();
+  it.each([
+    ['high', 170_000],
+    ['low', 65_000],
+  ] as const)('draws the %s detail character in 2 meshes', (detail, budget) => {
+    const avatar = createAvatar(detail);
+    avatar.pose(newPlayer(), lawn, 0);
     let draws = 0,
       triangles = 0;
     avatar.root.traverseVisible((node) => {
@@ -152,7 +156,9 @@ describe('walkthrough character', () => {
         (node.geometry.index?.count ??
           node.geometry.getAttribute('position').count) / 3;
     });
-    expect({ draws, triangles }).toEqual({ draws: 15, triangles: 18808 });
+    expect(draws).toBe(2);
+    expect(triangles).toBeGreaterThan(18_808);
+    expect(triangles).toBeLessThan(budget);
     avatar.dispose();
   });
   it('measures exactly 1.65 m from soles to crown at any floor elevation', () => {
@@ -182,7 +188,7 @@ describe('walkthrough character', () => {
     expect(canPass(1.66)).toBe(true);
   });
   it('keeps the animated body above ground and matches collision heights', () => {
-    const avatar = createAvatar();
+    const avatar = createAvatar('low');
     const player = newPlayer();
     for (let i = 0; i <= 20; i++) {
       player.pose = i / 10;

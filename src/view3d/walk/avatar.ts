@@ -1,115 +1,46 @@
 import {
-  type BufferGeometry,
+  BufferGeometry,
   type PerspectiveCamera,
   Box3,
-  CircleGeometry,
-  DataTexture,
   Float32BufferAttribute,
-  LinearFilter,
-  LinearMipmapLinearFilter,
-  RepeatWrapping,
-  SRGBColorSpace,
   Group,
-  LatheGeometry,
+  Matrix4,
   Mesh,
   MeshBasicMaterial,
   MeshStandardMaterial,
+  Quaternion,
+  RingGeometry,
+  SkinnedMesh,
   SphereGeometry,
-  Vector2,
+  Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { createFigure, createGrip, type Detail } from '../person/figure';
+import { personMaterial } from '../person/material';
+import { joints } from '../person/anatomy';
+import { createRig } from '../person/skeleton';
 import { BODY_HEIGHT } from './collision';
 import { interpolatePose, newPlayer, type Player } from './player';
 import type { WalkPosition } from './navigation';
 
-// The torso UV runs once around the body, from the centre back. Draw
-// the scooped neckline and two bound armholes on the curved surface.
-function tankTop(skin: number) {
-  const width = 512,
-    height = 256;
-  const pixels = new Uint8Array(width * height * 4);
-  for (let i = 0; i < width; i++) {
-    const angle = (2 * Math.PI * (i + 0.5)) / width;
-    const across = Math.sin(angle),
-      depth = Math.cos(angle);
-    const scoop = depth > 0 ? 0.104 : 0.15;
-    for (let j = 0; j < height; j++) {
-      const y = ((j + 0.5) / height) * 0.56;
-      const neck = Math.hypot(across / 0.49, (y - 0.53) / scoop);
-      const arm = Math.hypot(depth / 0.68, (y - 0.407) / 0.113);
-      const edge = Math.min(arm, neck);
-      const color =
-        edge < 1 ? skin : edge < 1.09 || y < 0.019 ? 0xb00e1d : 0xe71928;
-      const index = (width * j + i) * 4;
-      pixels[index] = color >> 16;
-      pixels[index + 1] = (color >> 8) & 255;
-      pixels[index + 2] = color & 255;
-      pixels[index + 3] = 255;
-    }
-  }
-  const map = new DataTexture(pixels, width, height);
-  map.colorSpace = SRGBColorSpace;
-  map.wrapS = RepeatWrapping;
-  map.magFilter = LinearFilter;
-  map.minFilter = LinearMipmapLinearFilter;
-  map.generateMipmaps = true;
-  map.needsUpdate = true;
-  return map;
-}
-
-// All untextured body pieces share a finish. Bake their local transforms
-// and linear colours once, without merging across articulated joints.
-function batchJoints(root: Group, shadow: Group, ink: MeshBasicMaterial) {
-  const colors = new MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 0.82,
-  });
-  function batch(group: Group) {
-    const parts: Mesh<
-      BufferGeometry,
-      MeshStandardMaterial | MeshBasicMaterial
-    >[] = [];
-    for (const child of group.children) {
-      if (child instanceof Group) batch(child);
-      else if (child instanceof Mesh && !child.material.map) parts.push(child);
-    }
-    if (parts.length < 2) return;
-    const geometries = parts.map((part) => {
-      part.updateMatrix();
-      const geometry = part.geometry.applyMatrix4(part.matrix);
-      const count = geometry.getAttribute('position').count;
-      if (!geometry.index)
-        geometry.setIndex(Array.from({ length: count }, (_, i) => i));
-      if (group !== shadow) {
-        const c = part.material.color;
-        const color = new Float32BufferAttribute(
-          new Float32Array(count * 3),
-          3,
-        );
-        for (let i = 0; i < count; i++) color.setXYZ(i, c.r, c.g, c.b);
-        geometry.setAttribute('color', color);
-      }
-      return geometry;
-    });
-    const joined = new Mesh(
-      mergeGeometries(geometries),
-      group === shadow ? ink : colors,
-    );
-    joined.receiveShadow = group !== shadow;
-    for (const part of parts) {
-      part.removeFromParent();
-      part.geometry.dispose();
-    }
-    group.add(joined);
-  }
-  batch(root);
-  return colors;
-}
+// The meter lies along the right palm. The fingers point forward and to the
+// left under it, so they close around its left edge.
+const reach = new Vector3(-Math.sin(0.6), 0, -Math.cos(0.6));
+const palmUp = new Vector3(0, -1, 0);
+const gripTurn = new Quaternion().setFromRotationMatrix(
+  new Matrix4().makeBasis(
+    palmUp,
+    reach.clone().negate(),
+    palmUp.clone().cross(reach).negate(),
+  ),
+);
+// The centre of the palm in the space of the straight arm.
+const palm = new Vector3(-0.0165, -0.592, 0);
+const underMeter = new Vector3(0.004, -0.006, 0.012);
 
 // Y is up. The figure looks along local -Z, like a Three.js camera.
 // Dimensions and joint origins are in metres.
-export function createAvatar() {
+export function createAvatar(detail: Detail = 'high') {
   const root = new Group();
   root.name = 'walker';
   const part = (parent: Group, x = 0, y = 0, z = 0) => {
@@ -159,226 +90,44 @@ export function createAvatar() {
     h: number,
     d: number,
   ) => put(p, new SphereGeometry(1, 16, 12).scale(w, h, d), c, x, y, z);
-  function form(
-    parent: Group,
-    color: number,
-    profile: [number, number][],
-    depth = 1,
-  ) {
-    const geometry = new LatheGeometry(
-      profile.map(([h, r]) => new Vector2(r, h)),
-      20,
-    );
-    geometry.scale(1, 1, depth);
-    return put(parent, geometry, color, 0, 0, 0);
-  }
-
   const dark = 0x222e38,
-    shorts = 0x101115,
-    hem = 0x202126,
-    skin = 0xc88357,
-    hair = 0x251d1c,
     cream = 0xf4eedb;
-  const body = part(root),
-    hips = part(body),
-    chest = part(hips),
-    head = part(chest, 0, 0.565, -0.012);
-  oval(hips, shorts, 0, 0.008, 0, 0.17, 0.126, 0.117);
-  const tank = form(
-    chest,
-    0xffffff,
-    [
-      [0, 0],
-      [0, 0.174],
-      [0.008, 0.181],
-      [0.022, 0.179],
-      [0.052, 0.175],
-      [0.062, 0.172],
-      [0.075, 0.176],
-      [0.16, 0.159],
-      [0.195, 0.158],
-      [0.29, 0.177],
-      [0.368, 0.191],
-      [0.443, 0.196],
-      [0.478, 0.187],
-      [0.502, 0.163],
-      [0.518, 0.134],
-      [0.535, 0.086],
-      [0.536, 0.054],
-    ],
-    0.65,
-  );
-  // Use actual height rather than the uneven spacing of the lathe rings.
-  const vertices = tank.geometry.getAttribute('position');
-  const uv = tank.geometry.getAttribute('uv');
-  for (let i = 0; i < vertices.count; i++) uv.setY(i, vertices.getY(i) / 0.56);
-  tank.material.map = tankTop(skin);
-  form(chest, skin, [
-    [0.49, 0.072],
-    [0.62, 0.062],
-  ]);
-
-  // Short layered hair, ears, brows and a softly tapered jaw.
-  oval(head, skin, 0, 0.104, -0.006, 0.094, 0.124, 0.108);
-  oval(head, skin, 0, 0.057, -0.044, 0.077, 0.078, 0.073);
-  oval(head, skin, 0, 0.082, -0.113, 0.017, 0.025, 0.016);
-  oval(head, hair, 0, 0.16, 0.003, 0.103, 0.087, 0.116);
-  oval(head, hair, 0, 0.113, 0.049, 0.098, 0.11, 0.077);
-  for (const side of [-1, 1]) {
-    oval(head, skin, side * 0.094, 0.086, 0.002, 0.017, 0.028, 0.019);
-    oval(
-      head,
-      hair,
-      side * 0.087,
-      0.135,
-      -0.013,
-      0.017,
-      0.059,
-      0.066,
-    ).rotation.x = 0.4;
-    oval(head, 0x2d2421, side * 0.038, 0.098, -0.108, 0.009, 0.006, 0.005);
-    oval(
-      head,
-      hair,
-      side * 0.038,
-      0.118,
-      -0.104,
-      0.024,
-      0.006,
-      0.005,
-    ).rotation.z = side * 0.09;
-  }
-  oval(head, 0x82422e, 0, 0.041, -0.114, 0.019, 0.003, 0.003);
-  for (let i = 0; i < 9; i++) {
-    const t = (i - 4) / 4;
-    oval(
-      head,
-      i % 2 ? 0x302421 : 0x362924,
-      t * 0.076,
-      0.205 - 0.035 * t * t,
-      -0.016,
-      0.037,
-      0.052,
-      0.095,
-    ).rotation.z = -0.38;
-  }
-
-  const wrist = new Group();
-  const limbs = [-1, 1].map((side) => {
-    const thigh = part(hips, 0.092 * side, 0);
-    const shin = part(thigh, 0, -0.41);
-    const foot = part(shin, 0, -0.405);
-    // Loose shorts end above the knee. The hem follows the thigh
-    // independently from the exposed lower leg as the knee bends.
-    form(
-      thigh,
-      shorts,
-      [
-        [-0.294, 0.067],
-        [-0.294, 0.093],
-        [-0.275, 0.092],
-        [-0.172, 0.09],
-        [-0.102, 0.096],
-        [-0.04, 0.092],
-        [0.012, 0.08],
-        [0.05, 0],
-      ],
-      1.12,
-    );
-    form(
-      thigh,
-      hem,
-      [
-        [-0.292, 0.094],
-        [-0.28, 0.0935],
-      ],
-      1.12,
-    );
-    form(
-      thigh,
-      skin,
-      [
-        [-0.421, 0.051],
-        [-0.373, 0.057],
-        [-0.3, 0.067],
-        [-0.26, 0.074],
-      ],
-      1.09,
-    );
-    oval(shin, skin, 0, 0, 0, 0.056, 0.058, 0.061);
-    form(
-      shin,
-      skin,
-      [
-        [-0.397, 0.039],
-        [-0.335, 0.038],
-        [-0.267, 0.041],
-        [-0.173, 0.058],
-        [-0.126, 0.062],
-        [-0.084, 0.058],
-        [-0.05, 0.051],
-        [0, 0.054],
-      ],
-      1.08,
-    );
-    form(shin, dark, [
-      [-0.4, 0.043],
-      [-0.34, 0.041],
-    ]);
-    soft(foot, cream, 0, -0.066, -0.047, 0.12, 0.038, 0.258, 0.017);
-    soft(foot, dark, 0, -0.025, -0.047, 0.116, 0.09, 0.252, 0.039);
-    soft(foot, 0xebe6d9, 0, -0.025, 0.076, 0.099, 0.044, 0.012);
-    for (let n = 0; n < 3; n++)
-      soft(foot, cream, 0, 0.017, -0.04 - n * 0.023, 0.072, 0.007, 0.009);
-
-    const arm = part(chest, side * 0.192, 0.436, 0);
-    const elbow = part(arm, 0, -0.288);
-    oval(arm, skin, 0, 0, 0, 0.067, 0.069, 0.073);
-    form(
-      arm,
-      skin,
-      [
-        [-0.29, 0.042],
-        [-0.245, 0.044],
-        [-0.173, 0.056],
-        [-0.128, 0.06],
-        [-0.089, 0.056],
-        [-0.048, 0.064],
-        [0, 0.066],
-      ],
-      1.09,
-    );
-    oval(elbow, skin, 0, 0, 0, 0.044, 0.048, 0.047);
-    form(elbow, skin, [
-      [-0.27, 0.031],
-      [-0.234, 0.032],
-      [-0.184, 0.035],
-      [-0.084, 0.049],
-      [-0.049, 0.05],
-      [0, 0.043],
-    ]);
-    oval(elbow, skin, 0, -0.303, -0.006, 0.037, 0.081, 0.046);
-    oval(elbow, skin, -side * 0.023, -0.291, -0.039, 0.02, 0.044, 0.021);
-    if (side === 1) {
-      wrist.position.set(0, -0.326, 0);
-      elbow.add(wrist);
-    }
-    return { side, thigh, shin, foot, arm, elbow };
-  });
+  const body = part(root);
+  const rig = createRig();
+  const { hips, pelvis, chest, head, limbs } = rig;
+  // One draw call for the whole figure. It moves far outside its rest bounds.
+  const skin = personMaterial();
+  const figure = new SkinnedMesh(new BufferGeometry(), skin);
+  figure.frustumCulled = false;
+  figure.receiveShadow = true;
+  body.add(hips, figure);
+  figure.bind(rig.skeleton);
 
   // A soft contact shadow also works indoors where the sun is occluded.
   const shadow = part(root);
   const ink = new MeshBasicMaterial({
     color: 0x241a12,
     transparent: true,
-    opacity: 0.065,
+    opacity: 0.42,
+    vertexColors: true,
     depthWrite: false,
   });
-  for (let n = 0; n < 5; n++) {
-    const disk = new Mesh(new CircleGeometry(0.17 + n * 0.045, 32), ink);
-    disk.rotation.x = -Math.PI / 2;
-    shadow.add(disk);
+  const disk = new RingGeometry(0, 0.36, 40, 8).rotateX(-Math.PI / 2);
+  const reachOut = disk.getAttribute('position');
+  const fade = new Float32BufferAttribute(
+    new Float32Array(reachOut.count * 4),
+    4,
+  );
+  for (let i = 0; i < reachOut.count; i++) {
+    const r = Math.hypot(reachOut.getX(i), reachOut.getZ(i)) / 0.36;
+    fade.setXYZW(i, 1, 1, 1, (1 - r * r) ** 2);
   }
+  disk.setAttribute('color', fade);
+  shadow.add(new Mesh(disk, ink));
+
+  const forearm = new Quaternion(),
+    aim = new Quaternion(),
+    offset = new Vector3();
   function articulate(player: Player, yaw: number, holding = false) {
     const { lift, pose, gait, stride, landing } = player;
     const down = Math.max(0, pose - 1);
@@ -401,7 +150,7 @@ export function createAvatar() {
           speed
         : 0;
     const bend =
-      blend(-0.035, -0.68, -1.46) -
+      blend(-0.035, -0.665, -1.46) -
       air * 0.2 -
       landing * 0.15 -
       gait * 0.09 * (1 - down);
@@ -423,11 +172,14 @@ export function createAvatar() {
     root.rotation.y = facing;
     shadow.position.set(0, 0.011, hipZ * body.scale.z + player.offset * down);
     shadow.scale.set(1, 1, blend(0.76, 1.06, 2.62));
-    ink.opacity = 0.066 / (1 + lift * 2);
+    ink.opacity = 0.42 / (1 + lift * 2);
     hips.position.set(0.025 * cycle, hipY, hipZ);
+    // The pelvis tips with the back when crouching and lies flat when prone.
+    pelvis.rotation.set(blend(0, -0.2, -1.5), -0.05 * cycle, 0);
     chest.rotation.set(bend, 0.1 * cycle, -0.045 * cycle);
     head.rotation.set(-bend * blend(0.82, 0.83, 0.46), -0.1 * cycle, 0);
-    for (const { side, thigh, shin, foot, arm, elbow } of limbs) {
+    for (const limb of limbs) {
+      const { side, thigh, shin, foot, arm, elbow, hand } = limb;
       const swing = cycle * side;
       const recovery = Math.max(0, Math.cos(stride) * side) * gait * (1 - air);
       const kneeLift = air * (side === 1 ? 0.92 : 0.41) + landing * 0.43;
@@ -453,7 +205,11 @@ export function createAvatar() {
         // Bend and lift the right arm, keeping the instrument clear of the torso.
         const raised = blend(0.24, 0.64, 1.32);
         arm.rotation.set(raised - bend, 0, blend(0.65, 0.56, 0.45));
-        elbow.rotation.set(2.1 - raised, -0.5, 0);
+        // Turn the forearm until the palm faces up.
+        elbow.rotation.set(2.1 - raised, -1.3, 0);
+        limb.fingers.rotation.z = -0.45;
+        limb.tips.rotation.z = -0.95;
+        limb.thumb.rotation.z = -0.3;
         continue;
       }
       const shoulder =
@@ -468,18 +224,33 @@ export function createAvatar() {
         0,
         0,
       );
+      hand.rotation.set(0.06, 0, side * 0.05);
+      // Fingers close a little while running and flatten when crawling.
+      const curl = 0.3 * gait * (1 - down) - 0.2 * down;
+      limb.fingers.rotation.z = -side * curl;
+      limb.tips.rotation.z = -side * curl * 1.4;
+      limb.thumb.rotation.z = 0;
     }
+    rig.settle();
   }
 
+  // Sculpt on first use, so the 3D tab opens without waiting for the walker.
   // Calibrate once in the neutral pose, including shoes and hair but
   // excluding the shadow. World-space motion must not scale with the rig.
-  articulate(newPlayer(), 0);
-  const bounds = new Box3().setFromObject(body, true);
-  const scale = BODY_HEIGHT / (bounds.max.y - bounds.min.y);
-  const sole = -bounds.min.y * scale;
-  body.scale.setScalar(scale);
-  body.position.y = sole;
-  const jointMaterial = batchJoints(root, shadow, ink);
+  let scale = 0,
+    sole = 0;
+  function prepare() {
+    if (scale) return;
+    figure.geometry = createFigure('sport', detail);
+    grip.geometry = createGrip(detail);
+    articulate(newPlayer(), 0);
+    root.position.set(0, 0, 0);
+    root.updateMatrixWorld(true);
+    const bounds = new Box3().setFromObject(body, true);
+    scale = BODY_HEIGHT / (bounds.max.y - bounds.min.y);
+    sole = -bounds.min.y * scale;
+    body.scale.setScalar(scale);
+  }
   // A rubber-edged laser meter, mounted above the player's right palm.
   // Keep it separate from the body bounds and from the measurement ray.
   const meter = new Group();
@@ -494,12 +265,11 @@ export function createAvatar() {
   for (const side of [-1, 1])
     soft(meter, cream, side * 0.014, 0.061, 0.034, 0.019, 0.005, 0.009);
   const tip = oval(meter, 0xff382c, 0, 0.028, -0.094, 0.009, 0.009, 0.004);
-  const grip = part(meter);
-  oval(grip, skin, 0.012, -0.035, 0.005, 0.05, 0.042, 0.062);
-  oval(grip, skin, 0.037, -0.079, 0.076, 0.043, 0.051, 0.11).rotation.x = 0.55;
-  oval(grip, skin, 0.045, 0.002, 0.02, 0.016, 0.033, 0.023);
-  for (let i = 0; i < 4; i++)
-    oval(grip, skin, -0.04, -0.012, 0.035 - i * 0.022, 0.014, 0.027, 0.011);
+  const grip = new Mesh(new BufferGeometry(), skin);
+  grip.quaternion.copy(gripTurn);
+  grip.position.copy(palm).applyQuaternion(gripTurn).negate().add(underMeter);
+  meter.add(grip);
+  const { hand: rightHand, elbow: rightElbow } = limbs[1]!;
 
   return {
     root,
@@ -511,6 +281,7 @@ export function createAvatar() {
       yaw: number,
       measuring = false,
     ) {
+      prepare();
       root.position.set(position.point[0], position.feet, position.point[1]);
       body.position.y = sole + player.lift;
       body.position.z = player.offset * Math.max(0, player.pose - 1);
@@ -518,14 +289,25 @@ export function createAvatar() {
       meter.visible = measuring;
       if (measuring) {
         grip.visible = false;
-        wrist.getWorldPosition(meter.position);
         meter.quaternion.copy(root.quaternion);
         meter.rotateY(-0.47);
         meter.rotateX(0.41);
+        // Bend the wrist to the instrument, then rest it on the palm.
+        rightElbow.getWorldQuaternion(forearm).invert();
+        aim.copy(meter.quaternion).multiply(gripTurn);
+        rightHand.quaternion.copy(forearm).multiply(aim);
+        rightHand.getWorldPosition(meter.position);
+        offset.copy(palm);
+        offset.y += joints.wrist;
+        meter.position.add(offset.multiplyScalar(scale).applyQuaternion(aim));
+        offset.copy(underMeter).applyQuaternion(meter.quaternion);
+        meter.position.sub(offset);
         meter.scale.setScalar(1);
       }
+      root.updateMatrixWorld(true);
     },
     showMeterInFirstPerson(camera: PerspectiveCamera) {
+      prepare();
       // A small camera-relative copy of the grip fits between the near
       // plane and a wall at arm's reach. Keep it in frame on narrow screens.
       const size = Math.min(1, camera.aspect);
@@ -546,8 +328,8 @@ export function createAvatar() {
         });
       }
       for (const material of materials.values()) material.dispose();
-      tank.material.map?.dispose();
-      jointMaterial.dispose();
+      skin.dispose();
+      rig.skeleton.dispose();
       ink.dispose();
     },
   };

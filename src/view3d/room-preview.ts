@@ -411,6 +411,7 @@ function buildPreview(
     requestRender,
     () => setMode(false),
     () => !bounds.isEmpty(),
+    mobileGraphics,
   );
   walk.bindFullscreen(fullscreenButton);
   scene.add(walk.avatar, walk.meter);
